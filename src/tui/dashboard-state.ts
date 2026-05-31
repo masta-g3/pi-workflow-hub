@@ -1,5 +1,12 @@
 import type { TicketArtifactInventory } from "../core/artifacts.js";
-import type { FeatureStatus, WorkflowEpic, WorkflowSnapshot, WorkflowTicket } from "../core/features.js";
+import type {
+  FeatureStatus,
+  WorkflowDependencyBlocker,
+  WorkflowEpic,
+  WorkflowNextWorkSummary,
+  WorkflowSnapshot,
+  WorkflowTicket,
+} from "../core/features.js";
 import type { WorkflowSessionStatus } from "../core/registry.js";
 import type { WorkflowStage } from "../core/workflow-stage.js";
 
@@ -58,7 +65,11 @@ export interface DashboardView {
     visibleTickets: number;
     hiddenCompletedTickets: number;
     filteredOutTickets: number;
+    activeTickets: number;
+    readyTickets: number;
+    blockedTickets: number;
   };
+  nextWork: WorkflowNextWorkSummary;
 }
 
 export interface DashboardEpicRow {
@@ -71,6 +82,8 @@ export interface DashboardEpicRow {
   filteredOutCount: number;
   activeCount: number;
   pendingCount: number;
+  readyCount: number;
+  blockedCount: number;
   doneCount: number;
   tickets: DashboardTicketCard[];
 }
@@ -87,6 +100,7 @@ export interface DashboardTicketCard {
   description: string;
   blocked: boolean;
   blockedBy: string[];
+  blockerReasons: WorkflowDependencyBlocker[];
   terminal: boolean;
   artifactLabel: string;
   artifacts?: TicketArtifactInventory;
@@ -148,7 +162,16 @@ export function resolveDashboardView(
     selectedTicket,
     selectedTicketMoved,
     emptyReason,
-    totals: { totalTickets, visibleTickets, hiddenCompletedTickets, filteredOutTickets },
+    totals: {
+      totalTickets,
+      visibleTickets,
+      hiddenCompletedTickets,
+      filteredOutTickets,
+      activeTickets: snapshot.nextWork.activeCount,
+      readyTickets: snapshot.nextWork.readyCount,
+      blockedTickets: snapshot.nextWork.blockedCount,
+    },
+    nextWork: snapshot.nextWork,
   };
 }
 
@@ -229,6 +252,8 @@ function toEpicRow(
     filteredOutCount: candidate.filteredOutCount,
     activeCount: tickets.filter((ticket) => ticket.status === "in_progress").length,
     pendingCount: tickets.filter((ticket) => ticket.status === "pending").length,
+    readyCount: candidate.source.readyCount,
+    blockedCount: candidate.source.blockedCount,
     doneCount: candidate.source.tickets.filter((ticket) => ticket.successful).length,
     tickets,
   };
@@ -247,6 +272,7 @@ function toTicketCard(ticket: WorkflowTicket, index: number, selected: boolean, 
     description: ticket.ticket.description,
     blocked: ticket.blocked,
     blockedBy: [...ticket.blockedBy, ...ticket.blockedByMissing],
+    blockerReasons: [...ticket.blockerReasons],
     terminal: ticket.terminal,
     artifactLabel: ticket.artifact.kind,
     artifacts: ticketArtifacts(options, ticket.ticket.id),

@@ -432,13 +432,13 @@
     fields and comments where practical.
   plan_file: agent-work/history/20260531_flow-004_feature_mutations.md
 - id: flow-005
-  status: pending
+  status: done
   description: Compute dependency blockers and next-ticket recommendations.
   priority: 2
   depends_on:
   - flow-004
   created_at: '2026-05-30'
-  completed_at: null
+  completed_at: '2026-05-31'
   epic: flow
   references:
   - agent-work/plans/flow-000.md
@@ -453,6 +453,7 @@
   it_works_when: It works when blocked tickets, ready tickets, hidden completed counts,
     active tickets, and recommended next work are visible and match workflow helper
     behavior in fixture tests.
+  plan_file: agent-work/history/20260531_flow-005_next_work.md
 - id: flow-006
   status: pending
   description: Render archive/outcome data and wire open-plan/open-archive actions.

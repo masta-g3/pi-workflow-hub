@@ -26,7 +26,9 @@ export type {
   FeatureTicket,
   ParseFeaturesOptions,
   WorkflowArtifact,
+  WorkflowDependencyBlocker,
   WorkflowEpic,
+  WorkflowNextWorkSummary,
   WorkflowSnapshot,
   WorkflowTicket,
 } from "./core/features.js";

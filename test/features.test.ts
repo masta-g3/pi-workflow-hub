@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   buildWorkflowSnapshot,
+  deriveWorkflowTickets,
   isSuccessfulStatus,
   isTerminalStatus,
   parseFeaturesYaml,
@@ -193,6 +194,154 @@ test("derives terminal, successful, and blocked ticket state", () => {
   assert.deepEqual(child?.blockedBy, ["pending-001", "abandoned-001"]);
   assert.equal(child?.blocked, true);
   assert.equal(child?.blockedByMissing.length, 0);
+});
+
+test("derives empty next work summary for an empty snapshot", () => {
+  assert.deepEqual(buildWorkflowSnapshot([]).nextWork, {
+    activeCount: 0,
+    readyCount: 0,
+    blockedCount: 0,
+    recommendedTicketId: undefined,
+    suggestedPlanFile: undefined,
+  });
+});
+
+test("derives helper-compatible next work counts, recommendations, and blocker reasons", () => {
+  const snapshot = buildWorkflowSnapshot(
+    parseFeaturesYaml(`
+- id: done-dep
+  status: done
+  description: Done dependency
+  priority: 1
+  depends_on: []
+  completed_at: '2026-05-31'
+  epic: flow
+- id: pending-dep
+  status: pending
+  description: Pending dependency
+  priority: 9
+  depends_on: []
+  created_at: '2026-05-30'
+  epic: flow
+- id: active-dep
+  status: in_progress
+  description: Active dependency
+  priority: 9
+  depends_on: []
+  created_at: '2026-05-30'
+  epic: flow
+- id: abandoned-dep
+  status: abandoned
+  description: Abandoned dependency
+  priority: 1
+  depends_on: []
+  completed_at: '2026-05-31'
+  epic: flow
+- id: superseded-dep
+  status: superseded
+  description: Superseded dependency
+  priority: 1
+  depends_on: []
+  completed_at: '2026-05-31'
+  epic: flow
+- id: ready-ticket
+  status: pending
+  description: Ready despite done dependency
+  priority: 1
+  depends_on:
+  - done-dep
+  created_at: '2026-05-29'
+  epic: flow
+- id: active-current
+  status: in_progress
+  description: Active work beats ready work
+  priority: 8
+  depends_on: []
+  created_at: '2026-05-30'
+  epic: flow
+- id: blocked-child
+  status: pending
+  description: Blocked by direct dependency states
+  priority: 1
+  depends_on:
+  - done-dep
+  - pending-dep
+  - active-dep
+  - abandoned-dep
+  - superseded-dep
+  created_at: '2026-05-30'
+  epic: flow
+`),
+  );
+
+  assert.deepEqual(snapshot.nextWork, {
+    activeCount: 2,
+    readyCount: 2,
+    blockedCount: 1,
+    recommendedTicketId: "active-current",
+    suggestedPlanFile: "agent-work/plans/active-current.md",
+  });
+
+  const flow = snapshot.epics.find((epic) => epic.id === "flow");
+  assert.equal(flow?.readyCount, 2);
+  assert.equal(flow?.blockedCount, 1);
+
+  const blocked = snapshot.tickets.find((ticket) => ticket.ticket.id === "blocked-child");
+  assert.deepEqual(blocked?.blockedBy, ["pending-dep", "active-dep", "abandoned-dep", "superseded-dep"]);
+  assert.deepEqual(blocked?.blockerReasons, [
+    { id: "pending-dep", missing: false, status: "pending", description: "Pending dependency" },
+    { id: "active-dep", missing: false, status: "in_progress", description: "Active dependency" },
+    { id: "abandoned-dep", missing: false, status: "abandoned", description: "Abandoned dependency" },
+    { id: "superseded-dep", missing: false, status: "superseded", description: "Superseded dependency" },
+  ]);
+});
+
+test("preserves missing dependency blocker reasons for programmatic tickets", () => {
+  const tickets = deriveWorkflowTickets([
+    {
+      id: "missing-child",
+      status: "pending",
+      description: "Blocked by missing dependency",
+      priority: 1,
+      depends_on: ["missing-dep"],
+    },
+  ]);
+
+  assert.deepEqual(tickets[0]?.blockedByMissing, ["missing-dep"]);
+  assert.deepEqual(tickets[0]?.blockerReasons, [{ id: "missing-dep", missing: true }]);
+});
+
+test("sorts ready recommendations like the workflow helper", () => {
+  const snapshot = buildWorkflowSnapshot(
+    parseFeaturesYaml(`
+- id: ready-b
+  status: pending
+  description: Same key sorts by id second
+  priority: 2
+  depends_on: []
+  created_at: '2026-05-30'
+- id: ready-float
+  status: pending
+  description: Float priority falls back after integer priorities
+  priority: 1.5
+  depends_on: []
+  created_at: '2026-05-01'
+- id: ready-a
+  status: pending
+  description: Same key sorts by id first
+  priority: 2
+  depends_on: []
+  created_at: '2026-05-30'
+`),
+  );
+
+  assert.deepEqual(snapshot.nextWork, {
+    activeCount: 0,
+    readyCount: 3,
+    blockedCount: 0,
+    recommendedTicketId: "ready-a",
+    suggestedPlanFile: "agent-work/plans/ready-a.md",
+  });
 });
 
 test("groups tickets into epics, filters completed work, and sorts visible rows", () => {

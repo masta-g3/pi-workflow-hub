@@ -115,11 +115,27 @@ test("dashboard view hides completed work by default and preserves core ticket s
   assert.equal(view.totals.visibleTickets, 5);
   assert.equal(view.totals.hiddenCompletedTickets, 2);
   assert.equal(view.totals.filteredOutTickets, 0);
+  assert.equal(view.totals.activeTickets, 1);
+  assert.equal(view.totals.readyTickets, 3);
+  assert.equal(view.totals.blockedTickets, 1);
+  assert.deepEqual(view.nextWork, {
+    activeCount: 1,
+    readyCount: 3,
+    blockedCount: 1,
+    recommendedTicketId: "dash-active",
+    suggestedPlanFile: "agent-work/plans/dash-active.md",
+  });
+
+  const completedShown = resolveDashboardView(snapshot(), { ...defaultDashboardState, showCompleted: true }, { modelByTicketId });
+  assert.equal(completedShown.totals.hiddenCompletedTickets, 0);
+  assert.equal(completedShown.totals.readyTickets, 3);
 
   const dash = view.epics.find((epic) => epic.id === "dash");
   assert.equal(dash?.visibleCount, 4);
   assert.equal(dash?.hiddenCompletedCount, 1);
   assert.equal(dash?.activeCount, 1);
+  assert.equal(dash?.readyCount, 2);
+  assert.equal(dash?.blockedCount, 1);
   assert.deepEqual(
     dash?.tickets.map((card) => card.id),
     ["dash-active", "dash-ready", "dash-blocker", "dash-blocked"],
@@ -127,6 +143,16 @@ test("dashboard view hides completed work by default and preserves core ticket s
   assert.equal(view.selectedEpic?.id, "dash");
   assert.equal(view.selectedTicket?.id, "dash-active");
   assert.deepEqual(view.selectedTicket?.artifacts, artifactsByTicketId["dash-active"]);
+
+  const blocked = resolveDashboardView(snapshot(), { ...defaultDashboardState, selectedEpicId: "dash", selectedTicketId: "dash-blocked" }, { modelByTicketId });
+  assert.deepEqual(blocked.selectedTicket?.blockerReasons, [
+    { id: "dash-blocker", missing: false, status: "pending", description: "Waiting dependency" },
+  ]);
+
+  const filtered = resolveDashboardView(snapshot(), { ...defaultDashboardState, filter: { ...defaultDashboardState.filter, text: "dash-ready" } }, { modelByTicketId });
+  assert.equal(filtered.epics[0]?.visibleCount, 1);
+  assert.equal(filtered.epics[0]?.readyCount, 2);
+  assert.equal(filtered.epics[0]?.blockedCount, 1);
 });
 
 test("dashboard view exposes injected preview lines and session rows without inferring models", () => {

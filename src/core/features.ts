@@ -29,6 +29,21 @@ export type WorkflowArtifact =
   | { kind: "plan"; path: string; missing?: boolean }
   | { kind: "history"; path: string; missing?: boolean };
 
+export interface WorkflowDependencyBlocker {
+  id: string;
+  missing: boolean;
+  status?: FeatureStatus;
+  description?: string;
+}
+
+export interface WorkflowNextWorkSummary {
+  activeCount: number;
+  readyCount: number;
+  blockedCount: number;
+  recommendedTicketId?: string;
+  suggestedPlanFile?: string;
+}
+
 export interface WorkflowTicket {
   ticket: FeatureTicket;
   index: number;
@@ -37,6 +52,7 @@ export interface WorkflowTicket {
   successful: boolean;
   blockedBy: string[];
   blockedByMissing: string[];
+  blockerReasons: WorkflowDependencyBlocker[];
   blocked: boolean;
   artifact: WorkflowArtifact;
   stage: WorkflowStageState;
@@ -52,12 +68,15 @@ export interface WorkflowEpic {
   terminalCount: number;
   activeCount: number;
   pendingCount: number;
+  readyCount: number;
+  blockedCount: number;
 }
 
 export interface WorkflowSnapshot {
   tickets: WorkflowTicket[];
   epics: WorkflowEpic[];
   showCompleted: boolean;
+  nextWork: WorkflowNextWorkSummary;
 }
 
 export interface ParseFeaturesOptions {
@@ -142,10 +161,12 @@ export function buildWorkflowSnapshot(tickets: FeatureTicket[], options: BuildWo
       terminalCount: epicTickets.filter((ticket) => ticket.terminal).length,
       activeCount: epicTickets.filter((ticket) => ticket.ticket.status === "in_progress").length,
       pendingCount: epicTickets.filter((ticket) => ticket.ticket.status === "pending").length,
+      readyCount: epicTickets.filter((ticket) => ticket.ticket.status === "pending" && !ticket.blocked).length,
+      blockedCount: epicTickets.filter((ticket) => ticket.ticket.status === "pending" && ticket.blocked).length,
     });
   }
 
-  return { tickets: sortWorkflowTickets(workflowTickets), epics, showCompleted };
+  return { tickets: sortWorkflowTickets(workflowTickets), epics, showCompleted, nextWork: deriveNextWorkSummary(workflowTickets) };
 }
 
 export function deriveWorkflowTickets(
@@ -155,11 +176,9 @@ export function deriveWorkflowTickets(
   const ticketById = new Map(tickets.map((ticket) => [ticket.id, ticket]));
 
   return tickets.map((ticket, index) => {
-    const blockedByMissing = ticket.depends_on.filter((id) => !ticketById.has(id));
-    const blockedBy = ticket.depends_on.filter((id) => {
-      const dependency = ticketById.get(id);
-      return dependency !== undefined && !isSuccessfulStatus(dependency.status);
-    });
+    const blockerReasons = deriveBlockerReasons(ticket, ticketById);
+    const blockedByMissing = blockerReasons.filter((reason) => reason.missing).map((reason) => reason.id);
+    const blockedBy = blockerReasons.filter((reason) => !reason.missing).map((reason) => reason.id);
 
     return {
       ticket,
@@ -169,7 +188,8 @@ export function deriveWorkflowTickets(
       successful: isSuccessfulStatus(ticket.status),
       blockedBy,
       blockedByMissing,
-      blocked: blockedBy.length > 0 || blockedByMissing.length > 0,
+      blockerReasons,
+      blocked: blockerReasons.length > 0,
       artifact: selectWorkflowArtifact(ticket),
       stage: deriveWorkflowStage({
         ticket,
@@ -179,6 +199,46 @@ export function deriveWorkflowTickets(
       }),
     };
   });
+}
+
+function deriveBlockerReasons(ticket: FeatureTicket, ticketById: ReadonlyMap<string, FeatureTicket>): WorkflowDependencyBlocker[] {
+  return ticket.depends_on.flatMap<WorkflowDependencyBlocker>((id) => {
+    const dependency = ticketById.get(id);
+    if (!dependency) return [{ id, missing: true }];
+    if (isSuccessfulStatus(dependency.status)) return [];
+    return [{ id, missing: false, status: dependency.status, description: dependency.description }];
+  });
+}
+
+function deriveNextWorkSummary(tickets: WorkflowTicket[]): WorkflowNextWorkSummary {
+  const active = tickets.filter((ticket) => ticket.ticket.status === "in_progress").sort(compareHelperNextCandidates);
+  const ready = tickets.filter((ticket) => ticket.ticket.status === "pending" && !ticket.blocked).sort(compareHelperNextCandidates);
+  const blocked = tickets.filter((ticket) => ticket.ticket.status === "pending" && ticket.blocked);
+  const recommended = active[0] ?? ready[0];
+
+  return {
+    activeCount: active.length,
+    readyCount: ready.length,
+    blockedCount: blocked.length,
+    recommendedTicketId: recommended?.ticket.id,
+    suggestedPlanFile: recommended ? `agent-work/plans/${recommended.ticket.id}.md` : undefined,
+  };
+}
+
+function compareHelperNextCandidates(left: WorkflowTicket, right: WorkflowTicket): number {
+  return (
+    helperPriority(left.ticket.priority) - helperPriority(right.ticket.priority) ||
+    compareStrings(left.ticket.created_at ?? "", right.ticket.created_at ?? "") ||
+    compareStrings(left.ticket.id, right.ticket.id)
+  );
+}
+
+function helperPriority(priority: number): number {
+  return Number.isInteger(priority) ? priority : 999;
+}
+
+function compareStrings(left: string, right: string): number {
+  return left < right ? -1 : left > right ? 1 : 0;
 }
 
 function parseFeatureRow(row: unknown, index: number, sourceLabel: string): FeatureTicket {
