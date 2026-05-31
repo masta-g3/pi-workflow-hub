@@ -1,0 +1,8 @@
+Reference target visual grammar from sess-007 plan:
+
+ AGENT SESSIONS (tmux)
+ waiting  main  opus  fresh  wf-pi-ticket-session  waiting for review
+   ↳ running  frontend-designer  opus  fresh  pi-agent-hub-child  compact row plan
+   ↳ stopped  plan-critic  —  done  pi-agent-hub-critic
+
+Required visual properties: nested subagent indentation, explicit freshness labels, tmux session visibility, and no result/task file path content.

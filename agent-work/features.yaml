@@ -639,7 +639,7 @@
     sessions.
   plan_file: agent-work/history/20260531_sess-006_mcp_picker.md
 - id: sess-007
-  status: pending
+  status: done
   description: Show multi-agent and subagent rows nested under tickets with live status.
   priority: 3
   depends_on:
@@ -648,7 +648,7 @@
   - sess-006
   - dash-004
   created_at: '2026-05-30'
-  completed_at: null
+  completed_at: '2026-05-31'
   epic: sess
   references:
   - agent-work/plans/sess-000.md
@@ -667,6 +667,7 @@
   planning_note: Before implementation, involve the frontend-designer sub-agent to
     produce a detailed terminal UI/UX plan and component-level implementation guidance;
     execute against that plan.
+  plan_file: agent-work/history/20260531_sess-007_subagent_session_rows.md
 - id: ship-001
   status: done
   description: Finish CLI commands and package manifest for local and Pi package installation.

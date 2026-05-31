@@ -12,6 +12,7 @@ import type { WorkflowSessionMcpSnapshot, WorkflowSessionSkillsSnapshot, Workflo
 import type { ProjectSkillsSummary } from "../skills/attach.js";
 import type { ProjectMcpSummary } from "../mcp/config.js";
 import type { WorkflowStage } from "../core/workflow-stage.js";
+import type { DashboardSessionFreshness } from "../core/subagent-jobs.js";
 
 export type DashboardStatusFilter = FeatureStatus | WorkflowStage;
 
@@ -39,13 +40,22 @@ export type DashboardAction =
   | { type: "moveEpic"; delta: -1 | 1 }
   | { type: "moveTicket"; delta: -1 | 1 };
 
+export type DashboardSessionKind = "main" | "subagent";
+
 export interface DashboardTicketSessionRow {
   id: string;
+  kind?: DashboardSessionKind;
+  parentId?: string;
+  depth?: number;
+  agentName?: string;
+  taskPreview?: string;
   status: WorkflowSessionStatus;
   tmuxSession: string;
   modelLabel?: string;
   piSessionFile?: string;
   updatedAt?: number;
+  freshness?: DashboardSessionFreshness;
+  statusNote?: string;
   message?: string;
   skills?: WorkflowSessionSkillsSnapshot;
   restartToApplySkills?: boolean;

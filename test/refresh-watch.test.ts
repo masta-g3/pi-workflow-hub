@@ -108,3 +108,25 @@ test("dashboard refresh watcher reports scanner errors", async () => {
   assert.deepEqual(errors, ["scan failed"]);
   watcher.stop();
 });
+
+test("dashboard source fingerprint changes for project subagent metadata heartbeat and result stats", async () => {
+  const projectRoot = await tempProject();
+  const jobsRoot = join(projectRoot, "subagent-jobs");
+  await mkdir(join(jobsRoot, "child"), { recursive: true });
+  await writeFile(join(jobsRoot, "child", "metadata.json"), JSON.stringify({ job: { id: "child", parentId: "main-session", cwd: projectRoot, tmuxSession: "tmux-child" } }), "utf8");
+  const metadataChanged = await readDashboardSourceFingerprint(projectRoot, { subagentJobsRoot: jobsRoot });
+
+  await writeFile(join(jobsRoot, "child", "heartbeat.json"), JSON.stringify({ jobId: "child", cwd: projectRoot, state: "running", stateSince: 1, updatedAt: 2 }), "utf8");
+  const heartbeatChanged = await readDashboardSourceFingerprint(projectRoot, { subagentJobsRoot: jobsRoot });
+  assert.notEqual(heartbeatChanged, metadataChanged);
+
+  await writeFile(join(jobsRoot, "child", "result.md"), "# done\n", "utf8");
+  const resultChanged = await readDashboardSourceFingerprint(projectRoot, { subagentJobsRoot: jobsRoot });
+  assert.notEqual(resultChanged, heartbeatChanged);
+
+  await mkdir(join(jobsRoot, "other"), { recursive: true });
+  await writeFile(join(jobsRoot, "other", "metadata.json"), JSON.stringify({ job: { id: "other", parentId: "main-session", cwd: join(projectRoot, "other"), tmuxSession: "tmux-other" } }), "utf8");
+  await writeFile(join(jobsRoot, "other", "heartbeat.json"), JSON.stringify({ jobId: "other", cwd: join(projectRoot, "other"), state: "running", stateSince: 1, updatedAt: 2 }), "utf8");
+  const unrelatedIgnored = await readDashboardSourceFingerprint(projectRoot, { subagentJobsRoot: jobsRoot });
+  assert.equal(unrelatedIgnored, resultChanged);
+});

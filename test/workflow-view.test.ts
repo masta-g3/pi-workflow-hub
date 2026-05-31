@@ -396,7 +396,7 @@ test("workflow dashboard render shows realistic fixture data without full-screen
   assert.match(rendered, /telemetry/);
   assert.match(rendered, /planner/);
   assert.match(rendered, /CLI open-plan agent-work\/plans\/agents-001\.md/);
-  assert.match(rendered, /waiting\s+opus\s+wf-pi-ticket-fixture-agents-001/);
+  assert.match(rendered, /waiting\s+main\s+opus\s+unknown heartbeat\s+wf-pi-ticket/);
   assert.match(rendered, /SKILLS/);
   assert.match(rendered, /2 enabled .*docs, tests/);
   assert.match(rendered, /MCP/);
@@ -584,8 +584,8 @@ test("workflow dashboard render shows injected selected-ticket detail boxes", ()
   assert.match(output, /summary agent-work\/tickets\/dash-002\/summary\.md/);
   assert.match(output, /missing agent-work\/plans\/missing-dash-002\.md/);
   assert.match(output, /AGENT SESSIONS \(tmux\)/);
-  assert.match(output, /running\s+opus\s+wf-pi-ticket-running-session/);
-  assert.match(output, /stopped\s+gpt-5\.5\s+restart: resume\/new/);
+  assert.match(output, /running\s+main\s+opus\s+unknown heartbeat\s+wf-pi-ticket/);
+  assert.match(output, /stopped\s+main\s+gpt-5\.5\s+restart: resume\/new\s+unknown h/);
   assert.match(output, /SKILLS/);
   assert.match(output, /SKILLS/);
   assert.match(output, /4 enabled \(project\)\s+s edit: docs/);
@@ -610,7 +610,7 @@ test("workflow dashboard render shows injected selected-ticket detail boxes", ()
   });
   assert.equal(lines.every((line) => visibleWidth(line) === 100), true);
   const compact = lines.join("\n");
-  assert.match(compact, /stopped\s+gpt-5\.5/);
+  assert.match(compact, /stopped\s+main\s+gpt-5\.5/);
   assert.match(compact, /METADATA/);
   assert.match(compact, /References 2/);
 });
@@ -636,7 +636,7 @@ test("workflow dashboard render shows new-conversation restart choice for errore
     },
   });
 
-  assert.match(output, /error\s+sonnet\s+restart: new/);
+  assert.match(output, /error\s+main\s+sonnet\s+restart: new\s+unknown heartbeat/);
   assert.doesNotMatch(output, /restart: resume\/new/);
 });
 
@@ -888,4 +888,31 @@ test("workflow dashboard render handles empty and CJK snapshots safely", () => {
   const styled = renderWorkflowDashboardLines({ snapshot: cjkSnapshot, columns: 100, rows: 30, selectedEpicId: "界面", selectedTicketId: "dash-cjk", styles: semanticStyles });
   assert.equal(styled.every((line) => visibleWidth(line) === 100), true);
   assert.match(styled.join("\n"), /dash-cjk/);
+});
+
+test("workflow dashboard render shows compact nested subagent rows with honest freshness and overflow", () => {
+  const snapshot = buildWorkflowSnapshot(fixtureTickets, { showCompleted: true });
+  const output = renderWorkflowDashboard({
+    snapshot,
+    columns: 220,
+    rows: 45,
+    selectedEpicId: "dash",
+    selectedTicketId: "dash-002",
+    sessionsByTicketId: {
+      "dash-002": [
+        { id: "main", kind: "main", depth: 0, status: "waiting", tmuxSession: "wf-pi-ticket-main", modelLabel: "opus", freshness: "fresh", statusNote: "fresh", message: "waiting for review" },
+        { id: "designer", kind: "subagent", parentId: "main", depth: 1, agentName: "frontend-designer", taskPreview: "compact row plan with extra words that should be width fitted", status: "running", tmuxSession: "tmux-designer", modelLabel: "opus", freshness: "fresh", statusNote: "fresh" },
+        { id: "critic", kind: "subagent", parentId: "designer", depth: 2, agentName: "critic", taskPreview: "https://example.test/secret?token=123 raw result should not appear", status: "running", tmuxSession: "tmux-critic", freshness: "stale", statusNote: "stale 3m" },
+        { id: "smoke", kind: "subagent", parentId: "main", depth: 1, agentName: "smoke", status: "stopped", tmuxSession: "tmux-smoke", freshness: "done", statusNote: "done" },
+        { id: "extra", kind: "subagent", parentId: "main", depth: 1, agentName: "extra", status: "stopped", tmuxSession: "tmux-extra", freshness: "missing", statusNote: "unknown heartbeat", taskPreview: "https://example.test/secret?token=123 raw result should not appear" },
+      ],
+    },
+  });
+
+  assert.match(output, /waiting\s+main\s+opus\s+fresh\s+wf-pi-ticket-main/);
+  assert.match(output, /↳ frontend-designer\s+opus\s+fresh\s+tmux-desi/);
+  assert.match(output, /↳ critic\s+—\s+stale 3m\s+tmux-critic/);
+  assert.match(output, /↳ smoke\s+—\s+done\s+tmux-smoke/);
+  assert.match(output, /\+1 more agent rows/);
+  assert.doesNotMatch(output, /https:\/\/example\.test|token=123|raw result should not appear/);
 });

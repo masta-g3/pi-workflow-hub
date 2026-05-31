@@ -58,6 +58,7 @@ test("dashboard refresh data reads realistic fixture project artifacts, actions,
   const data = await readDashboardRefreshData({
     projectRoot,
     state: { ...defaultDashboardState, selectedEpicId: "telemetry", selectedTicketId: tickets.blockedTelemetry },
+    now: 2_000,
   });
 
   assert.equal(data.sourcePath, "agent-work/features.yaml");
@@ -86,10 +87,14 @@ test("dashboard refresh data reads realistic fixture project artifacts, actions,
   assert.deepEqual(data.sessionsByTicketId.get(tickets.activeSession), [
     {
       id: session.id,
+      kind: "main",
+      depth: 0,
       status: "waiting",
       tmuxSession: session.tmuxSession,
       modelLabel: "opus",
       updatedAt: 2_000,
+      freshness: "fresh",
+      statusNote: "fresh",
       message: "waiting for review",
       skills: { statePath: projectSkillsStatePath(projectRoot), names: ["docs"] },
       restartToApplySkills: true,
@@ -148,6 +153,7 @@ test("dashboard refresh data loads artifacts, outcomes, stage hints, and session
   const data = await readDashboardRefreshData({
     projectRoot,
     state: { ...defaultDashboardState, selectedEpicId: "flow", selectedTicketId: "flow-007", filter: { ...defaultDashboardState.filter, text: "refresh" } },
+    now: 30,
   });
 
   assert.equal(data.sourcePath, "agent-work/features.yaml");
@@ -164,10 +170,14 @@ test("dashboard refresh data loads artifacts, outcomes, stage hints, and session
   assert.deepEqual(data.sessionsByTicketId.get("flow-007"), [
     {
       id: "session-1",
+      kind: "main",
+      depth: 0,
       status: "waiting",
       tmuxSession: session.tmuxSession,
       modelLabel: "opus",
       updatedAt: 30,
+      freshness: "fresh",
+      statusNote: "fresh",
       message: "idle for review",
       skills: { statePath: projectSkillsStatePath(projectRoot), names: [] },
       restartToApplySkills: true,
@@ -262,4 +272,72 @@ test("dashboard refresh data reports corrupt heartbeat with path context", async
     () => readDashboardRefreshData({ projectRoot, state: defaultDashboardState }),
     /heartbeat\.json.*unsupported/,
   );
+});
+
+test("dashboard refresh data nests explicitly linked subagent rows and counts only fresh live sessions", async () => {
+  const projectRoot = await tempProject(`- id: flow-007
+  status: in_progress
+  description: Refresh dashboard files
+  priority: 3
+  depends_on: []
+  epic: flow
+`);
+  const jobsRoot = join(projectRoot, "subagent-jobs");
+  const session = createWorkflowSessionRecord({ ticketId: "flow-007", projectCwd: projectRoot, sessionId: "session-1", piSessionFile: ".pi/sessions/session-1.json", piSessionId: "pi-session-1", now: 1_000 });
+  await saveTicketSessionRegistry(projectRoot, "flow-007", { version: 1, session: { ...session, status: "running", model: "sonnet", updatedAt: 1_000 } });
+  await writeWorkflowHeartbeat(projectRoot, "flow-007", {
+    version: 1,
+    workflowSessionId: "session-1",
+    ticketId: "flow-007",
+    projectCwd: projectRoot,
+    piSessionId: "pi-session-1",
+    state: "running",
+    stateSince: 1_000,
+    updatedAt: 2_000,
+    model: "opus",
+  });
+  await mkdir(join(jobsRoot, "designer"), { recursive: true });
+  await writeFile(join(jobsRoot, "designer", "metadata.json"), JSON.stringify({ job: { id: "designer", parentId: "pi-session-1", cwd: projectRoot, agentName: "frontend-designer", taskPreview: "compact rows", tmuxSession: "tmux-designer", model: "opus", createdAt: 1_500 } }), "utf8");
+  await writeFile(join(jobsRoot, "designer", "heartbeat.json"), JSON.stringify({ jobId: "designer", cwd: projectRoot, state: "waiting", stateSince: 2_000, updatedAt: 2_500 }), "utf8");
+  await mkdir(join(jobsRoot, "critic"), { recursive: true });
+  await writeFile(join(jobsRoot, "critic", "metadata.json"), JSON.stringify({ job: { id: "critic", parentId: "designer", cwd: projectRoot, agentName: "critic", tmuxSession: "tmux-critic", createdAt: 2_000 } }), "utf8");
+  await writeFile(join(jobsRoot, "critic", "result.md"), "# done without row text\n", "utf8");
+  await mkdir(join(jobsRoot, "orphan"), { recursive: true });
+  await writeFile(join(jobsRoot, "orphan", "metadata.json"), JSON.stringify({ job: { id: "orphan", parentId: "missing", cwd: projectRoot, agentName: "orphan", tmuxSession: "tmux-orphan" } }), "utf8");
+
+  const data = await readDashboardRefreshData({ projectRoot, state: defaultDashboardState, subagentJobsRoot: jobsRoot, now: 3_000 });
+
+  assert.equal(data.liveSessionCount, 2);
+  assert.deepEqual(data.sessionsByTicketId.get("flow-007")?.map((row) => [row.id, row.kind, row.depth, row.status, row.freshness, row.statusNote]), [
+    ["session-1", "main", 0, "running", "fresh", "fresh"],
+    ["designer", "subagent", 1, "waiting", "fresh", "fresh"],
+    ["critic", "subagent", 2, "stopped", "done", "done"],
+  ]);
+});
+
+test("dashboard refresh data does not count stale main rows as live", async () => {
+  const projectRoot = await tempProject(`- id: flow-007
+  status: in_progress
+  description: Refresh dashboard files
+  priority: 3
+  depends_on: []
+  epic: flow
+`);
+  const session = createWorkflowSessionRecord({ ticketId: "flow-007", projectCwd: projectRoot, sessionId: "session-1", now: 1_000 });
+  await saveTicketSessionRegistry(projectRoot, "flow-007", { version: 1, session: { ...session, status: "running", updatedAt: 1_000 } });
+  await writeWorkflowHeartbeat(projectRoot, "flow-007", {
+    version: 1,
+    workflowSessionId: "session-1",
+    ticketId: "flow-007",
+    projectCwd: projectRoot,
+    state: "running",
+    stateSince: 1_000,
+    updatedAt: 1_000,
+  });
+
+  const data = await readDashboardRefreshData({ projectRoot, state: defaultDashboardState, now: 62_000 });
+
+  assert.equal(data.liveSessionCount, 0);
+  assert.equal(data.sessionsByTicketId.get("flow-007")?.[0]?.freshness, "stale");
+  assert.equal(data.sessionsByTicketId.get("flow-007")?.[0]?.statusNote, "stale 1m");
 });

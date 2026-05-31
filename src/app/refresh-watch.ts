@@ -1,6 +1,7 @@
 import { readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { DEFAULT_FEATURES_PATH } from "../core/features.js";
+import { readSubagentJobsFingerprint } from "../core/subagent-jobs.js";
 
 export const DEFAULT_DASHBOARD_POLL_INTERVAL_MS = 1_000;
 export const DEFAULT_DASHBOARD_DEBOUNCE_MS = 250;
@@ -121,7 +122,7 @@ export function createDashboardRefreshWatcher(options: CreateDashboardRefreshWat
   };
 }
 
-export async function readDashboardSourceFingerprint(projectRoot: string): Promise<string> {
+export async function readDashboardSourceFingerprint(projectRoot: string, options: { subagentJobsRoot?: string } = {}): Promise<string> {
   const entries: FingerprintEntry[] = [];
   entries.push(await statEntry(projectRoot, DEFAULT_FEATURES_PATH, { missingAllowed: true }));
   entries.push(await statEntry(projectRoot, ".pi/sessions/skills.json", { missingAllowed: true }));
@@ -135,6 +136,8 @@ export async function readDashboardSourceFingerprint(projectRoot: string): Promi
   for (const entry of ticketRootEntries.filter((item) => item.directory && !item.missing)) {
     entries.push(...(await directEntries(projectRoot, entry.path, { optional: true })));
   }
+
+  entries.push(...(await readSubagentJobsFingerprint(projectRoot, { jobsRoot: options.subagentJobsRoot })));
 
   return entries
     .sort((left, right) => left.path.localeCompare(right.path))

@@ -432,19 +432,44 @@ function renderArtifacts(card: DashboardTicketCard): string[] {
   return lines;
 }
 
+const MAX_RENDERED_SESSION_ROWS = 4;
+
 function renderSessions(card: DashboardTicketCard): string[] {
   const lines = [" AGENT SESSIONS (tmux)"];
   if (card.sessions.length === 0) return [...lines, " No active session"];
 
-  return [
-    ...lines,
-    ...card.sessions.slice(0, 3).map((session) => {
-      const model = session.modelLabel?.trim() || (card.modelLabel !== "—" ? card.modelLabel : "—");
-      const restart = restartChoices(session);
-      const message = session.message?.trim() ? `  ${session.message.trim()}` : "";
-      return ` ${session.status}  ${model}${restart}  ${session.tmuxSession}${message}`;
-    }),
-  ];
+  const visible = card.sessions.slice(0, MAX_RENDERED_SESSION_ROWS).map((session) => renderSessionRow(card, session));
+  const overflow = card.sessions.length > MAX_RENDERED_SESSION_ROWS ? [` +${card.sessions.length - MAX_RENDERED_SESSION_ROWS} more agent rows`] : [];
+  return [...lines, ...visible, ...overflow];
+}
+
+function renderSessionRow(card: DashboardTicketCard, session: DashboardTicketSessionRow): string {
+  const model = sessionModelLabel(card, session);
+  const label = sessionLabel(session);
+  const note = session.statusNote ?? session.freshness ?? "unknown heartbeat";
+  const restart = session.kind === "subagent" ? "" : restartChoices(session);
+  const detail = safeSessionDetail(session.kind === "subagent" ? session.taskPreview : session.message);
+  return ` ${session.status}  ${label}  ${model}${restart}  ${note}  ${session.tmuxSession}${detail ? `  ${detail}` : ""}`;
+}
+
+function sessionModelLabel(card: DashboardTicketCard, session: DashboardTicketSessionRow): string {
+  const model = session.modelLabel?.trim();
+  if (model) return model;
+  if (session.kind === "subagent") return "—";
+  return card.modelLabel !== "—" ? card.modelLabel : "—";
+}
+
+function safeSessionDetail(value: string | undefined): string | undefined {
+  const detail = value?.trim();
+  if (!detail) return undefined;
+  if (/https?:\/\/|authorization|token=|\btoken\b|api[_-]?key|task\.md|result\.md/i.test(detail)) return undefined;
+  return detail;
+}
+
+function sessionLabel(session: DashboardTicketSessionRow): string {
+  if (session.kind !== "subagent") return session.agentName?.trim() || "main";
+  const depth = Math.max(1, session.depth ?? 1);
+  return `${"  ".repeat(depth)}↳ ${session.agentName?.trim() || session.id}`;
 }
 
 function renderSkills(card: DashboardTicketCard): string[] {

@@ -1,0 +1,6 @@
+Before/current baseline observed before sess-007 implementation:
+
+ AGENT SESSIONS (tmux)
+ waiting  opus  wf-pi-ticket-session  waiting for review
+
+Only the main workflow session row rendered. There was no row kind/parent/depth grammar, no subagent rows, and no explicit freshness label separating fresh, stale, missing, or done status.

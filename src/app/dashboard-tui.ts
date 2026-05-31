@@ -17,7 +17,7 @@ import {
   type PickerState,
 } from "../tui/two-column-picker.js";
 import { readDashboardRefreshData, type DashboardRefreshData, type ReadDashboardRefreshDataInput } from "./dashboard-refresh.js";
-import { createDashboardRefreshWatcher, type DashboardRefreshWatcher } from "./refresh-watch.js";
+import { createDashboardRefreshWatcher, type DashboardRefreshWatcher, type RefreshTimerApi } from "./refresh-watch.js";
 
 export interface RunDashboardTuiInput {
   cwd: string;
@@ -58,6 +58,8 @@ export interface DashboardMcpDeps {
   setProjectMcpServers(projectRoot: string, enabledServers: string[]): Promise<ProjectMcpState>;
 }
 
+export const DEFAULT_DASHBOARD_STATUS_REFRESH_MS = 15_000;
+
 export interface StartDashboardTuiOptions {
   cwd: string;
   columns?: number;
@@ -66,6 +68,8 @@ export interface StartDashboardTuiOptions {
   now?: () => number;
   readData?: (input: ReadDashboardRefreshDataInput) => Promise<DashboardRefreshData>;
   createWatcher?: (input: DashboardTuiWatcherInput) => DashboardTuiWatcher;
+  timers?: Pick<RefreshTimerApi, "setInterval" | "clearInterval">;
+  statusRefreshIntervalMs?: number;
   input?: DashboardTuiInputStream;
   sendPromptToTicketSession?: typeof sendPromptToTicketSession;
   skills?: DashboardSkillsDeps;
@@ -78,11 +82,21 @@ export interface DashboardTuiController {
   stop(): void;
 }
 
+const realStatusRefreshTimers: Pick<RefreshTimerApi, "setInterval" | "clearInterval"> = {
+  setInterval(callback, ms) {
+    return setInterval(callback, ms);
+  },
+  clearInterval(handle) {
+    clearInterval(handle as ReturnType<typeof setInterval>);
+  },
+};
+
 export function startDashboardTui(options: StartDashboardTuiOptions): DashboardTuiController {
   const output = options.output ?? process.stdout;
   const now = options.now ?? Date.now;
   const readData = options.readData ?? readDashboardRefreshData;
   const sendPrompt = options.sendPromptToTicketSession ?? sendPromptToTicketSession;
+  const timers = options.timers ?? realStatusRefreshTimers;
   const skillsDeps = options.skills ?? defaultSkillsDeps;
   const mcpDeps = options.mcp ?? defaultMcpDeps;
   let dashboardState: DashboardState = defaultDashboardState;
@@ -100,6 +114,7 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
   let pickerMode: "skills" | "mcp" | undefined;
   let picker: PickerState | undefined;
   let applyingPicker = false;
+  let statusRefreshInterval: unknown;
   let resolveDone!: () => void;
   const done = new Promise<void>((resolve) => {
     resolveDone = resolve;
@@ -173,6 +188,10 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
     options.input.resume?.();
     if (options.input.isTTY && options.input.setRawMode) options.input.setRawMode(true);
   }
+
+  statusRefreshInterval = timers.setInterval(() => {
+    if (!stopped && lastRefreshHadSessionRows(lastData)) void requestLoad();
+  }, options.statusRefreshIntervalMs ?? DEFAULT_DASHBOARD_STATUS_REFRESH_MS);
 
   const watcher = (options.createWatcher ?? defaultWatcherFactory(options.cwd))({
     onChange() {
@@ -468,6 +487,8 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
     if (stopped) return;
     stopped = true;
     watcher.stop();
+    if (statusRefreshInterval !== undefined) timers.clearInterval(statusRefreshInterval);
+    statusRefreshInterval = undefined;
     if (options.input) {
       options.input.off("data", onInput);
       if (options.input.isTTY && options.input.setRawMode) options.input.setRawMode(false);
@@ -502,6 +523,10 @@ export async function runDashboardTui(input: RunDashboardTuiInput): Promise<void
     process.off("SIGINT", requestStop);
     process.off("SIGTERM", requestStop);
   }
+}
+
+function lastRefreshHadSessionRows(data: DashboardRefreshData | undefined): boolean {
+  return [...(data?.sessionsByTicketId.values() ?? [])].some((sessions) => sessions.length > 0);
 }
 
 function defaultWatcherFactory(projectRoot: string): (input: DashboardTuiWatcherInput) => DashboardTuiWatcher {

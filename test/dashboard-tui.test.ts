@@ -752,3 +752,70 @@ test("dashboard TUI renders stale before reload and keeps last data on errors", 
   assert.match(rendered, /Last good dashboard data/);
   controller.stop();
 });
+
+test("dashboard TUI periodically refreshes while session rows are present so freshness can change", async () => {
+  const intervals: Array<() => void> = [];
+  const cleared: unknown[] = [];
+  let calls = 0;
+  const controller = startDashboardTui({
+    cwd: "/repo",
+    columns: 120,
+    rows: 30,
+    output: { write: () => undefined },
+    readData: async () => {
+      calls += 1;
+      return data(
+        "Refresh dashboard files",
+        new Map([["flow-007", [{ id: "session-1", status: "running", tmuxSession: "wf-pi-ticket-session-1", freshness: "fresh" }]]]),
+      );
+    },
+    createWatcher: () => ({ async start() {}, stop() {} }),
+    timers: {
+      setInterval(callback) {
+        intervals.push(callback);
+        return Symbol("status-interval");
+      },
+      clearInterval(handle) {
+        cleared.push(handle);
+      },
+    },
+    statusRefreshIntervalMs: 50,
+  });
+
+  await controller.ready;
+  assert.equal(calls, 1);
+  intervals[0]?.();
+  await waitUntil(() => calls === 2);
+  assert.equal(calls, 2);
+  controller.stop();
+  assert.equal(cleared.length, 1);
+});
+
+test("dashboard TUI status refresh interval skips reloads before session rows exist", async () => {
+  const intervals: Array<() => void> = [];
+  let calls = 0;
+  const controller = startDashboardTui({
+    cwd: "/repo",
+    columns: 120,
+    rows: 30,
+    output: { write: () => undefined },
+    readData: async () => {
+      calls += 1;
+      return data();
+    },
+    createWatcher: () => ({ async start() {}, stop() {} }),
+    timers: {
+      setInterval(callback) {
+        intervals.push(callback);
+        return Symbol("status-interval");
+      },
+      clearInterval() {},
+    },
+  });
+
+  await controller.ready;
+  intervals[0]?.();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(calls, 1);
+  controller.stop();
+});

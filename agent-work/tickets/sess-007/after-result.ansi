@@ -1,0 +1,34 @@
+ wf dashboard                                              source: agent-work/features.yaml                        sync: —  live: 0  completed: hidden
+                              │                                                                │                                                      
+ EPICS                        │ EPIC: sess                                                     │ TICKET sess-007 ACTIVE                               
+                              │ 1 tickets • 0 blocked                                          │ Show multi-agent and subagent rows nested under tick…
+ ▶ sess  1v  1a               │                                                                │ model: opus  stage: plan  artifact: plan             
+                              │ TICKETS (1)                                                    │ ─ SUMMARY ────────────────────────────────────────── 
+                              │ ──────────────────────────────────────────────────────────────…│ Current artifact agent-work/plans/sess-007.md        
+                              │ ╭─ sess-007 ──────────────────────────────────────────────────╮│ Outcome: plan_file is set but file existence is unkn…
+                              │ │ > sess-007  P3  I→[P]→e→r→f→c  ACTIVE   model: opus          │ ─ WORKFLOW ───────────────────────────────────────── 
+                              │ │   ready  plan  Show multi-agent and subagent rows nested und…│ timeline I→[P]→e→r→f→c                               
+                              │ ╰─────────────────────────────────────────────────────────────╯│ status ACTIVE  stage plan                            
+                              │                                                                │ evidence plan_file is set but file existence is unkn…
+                              │                                                                │ ─ PREVIEW ────────────────────────────────────────── 
+                              │                                                                │ No preview available                                 
+                              │                                                                │ ─ ARTIFACTS ──────────────────────────────────────── 
+                              │                                                                │ No workflow artifacts linked                         
+                              │                                                                │ ─ AGENT SESSIONS (tmux) ──────────────────────────── 
+                              │                                                                │ waiting  main  opus  fresh  wf-pi-ticket-session  wa…
+                              │                                                                │ running    ↳ frontend-designer  opus  fresh  pi-agen…
+                              │                                                                │ stopped      ↳ plan-critic  —  done  pi-agent-hub-cr…
+                              │                                                                │ running    ↳ smoke  —  stale 3m  pi-agent-hub-smoke  
+                              │                                                                │ ─ METADATA ───────────────────────────────────────── 
+                              │                                                                │ Priority P3  Created —  Completed —                  
+                              │                                                                │ Dependencies —                                       
+                              │                                                                │ References 0  Plan file agent-work/plans/sess-007.md 
+                              │                                                                │                                                      
+                              │                                                                │                                                      
+                              │                                                                │                                                      
+                              │                                                                │                                                      
+                              │                                                                │                                                      
+                              │                                                                │                                                      
+                              │                                                                │                                                      
+                              │                                                                │                                                      
+ ? help      p send      s skills      m mcp      Ctrl-C quit      CLI open-ticket/restart-ticket/dispatch                                            
