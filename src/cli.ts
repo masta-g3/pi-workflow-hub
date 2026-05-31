@@ -17,6 +17,7 @@ import {
 } from "./app/session-send.js";
 import { cliTuiCommand } from "./core/cli-command.js";
 import { readTicketArtifactInventory, resolveTicketArtifactActions, type TicketArtifactInventory } from "./core/artifacts.js";
+import { doctorHasFailures, formatDoctorReport, runDoctor, type DoctorReport, type RunDoctorInput } from "./core/doctor.js";
 import { DEFAULT_FEATURES_PATH, readFeaturesFile, type FeatureTicket } from "./core/features.js";
 import { CLI_COMMAND } from "./core/names.js";
 import { hasTmux } from "./core/tmux.js";
@@ -28,6 +29,7 @@ export type OpenTicketSessionInput = OpenTicketSessionOptions;
 export type RestartTicketSessionInput = RestartTicketSessionOptions;
 export type DispatchWorkflowActionInput = DispatchWorkflowActionOptions;
 export type SendPromptToTicketSessionInput = SendPromptToTicketSessionOptions;
+export type DoctorInput = RunDoctorInput;
 
 export interface CliInput {
   argv: string[];
@@ -47,8 +49,10 @@ export interface CliDeps {
   sendPromptToTicketSession(input: SendPromptToTicketSessionInput): Promise<SendPromptToTicketSessionResult>;
   readFeaturesFile(path: string): Promise<FeatureTicket[]>;
   readTicketArtifactInventory(cwd: string, ticket: Pick<FeatureTicket, "id" | "plan_file">): Promise<TicketArtifactInventory>;
+  runDoctor(input: DoctorInput): Promise<DoctorReport>;
   readPackageVersion(cliFile: string): Promise<string>;
   print(line: string): void;
+  setExitCode(code: number): void;
 }
 
 export interface CliErrorReporter {
@@ -66,9 +70,13 @@ const realCliDeps: CliDeps = {
   sendPromptToTicketSession,
   readFeaturesFile,
   readTicketArtifactInventory,
+  runDoctor,
   readPackageVersion: readPackageVersionFromCliFile,
   print(line) {
     console.log(line);
+  },
+  setExitCode(code) {
+    process.exitCode = code;
   },
 };
 
@@ -99,6 +107,9 @@ export async function runCli(input: CliInput, deps: CliDeps = realCliDeps): Prom
       return;
     case "send":
       await runSend(input, deps);
+      return;
+    case "doctor":
+      await runDoctorCommand(input, deps);
       return;
     case "help":
     case "--help":
@@ -198,6 +209,12 @@ async function runDispatch(input: CliInput, deps: CliDeps): Promise<void> {
   deps.print(result.sent ? `sent ${result.action} to ${result.tmuxSession}` : `not sent: ${result.reason}`);
 }
 
+async function runDoctorCommand(input: CliInput, deps: CliDeps): Promise<void> {
+  const report = await deps.runDoctor({ cwd: input.cwd, cliFile: input.cliFile });
+  for (const line of formatDoctorReport(report)) deps.print(line);
+  if (doctorHasFailures(report)) deps.setExitCode(1);
+}
+
 async function runOpenArtifactPath(
   cwd: string,
   ticketId: string | undefined,
@@ -238,6 +255,7 @@ Usage:
   ${CLI_COMMAND} send <ticket-id> <prompt...>  send a one-line prompt to a live ticket session
   ${CLI_COMMAND} open-plan <ticket-id>      print resolved active plan path
   ${CLI_COMMAND} open-archive <ticket-id>   print resolved archive path
+  ${CLI_COMMAND} doctor       diagnose project, package, tmux, Pi, and ticket-session prerequisites
   ${CLI_COMMAND} --version    print version
   ${CLI_COMMAND} help         show this help
 `);

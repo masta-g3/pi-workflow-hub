@@ -718,14 +718,14 @@
     requiring live Pi or tmux.
   plan_file: agent-work/history/20260531_ship-002_fixture_tests.md
 - id: ship-003
-  status: pending
+  status: done
   description: Add tmux smoke tests and doctor diagnostics.
   priority: 3
   depends_on:
   - sess-003
   - ship-002
   created_at: '2026-05-30'
-  completed_at: null
+  completed_at: '2026-05-31'
   epic: ship
   references:
   - agent-work/plans/ship-000.md
@@ -740,6 +740,7 @@
   it_works_when: It works when a developer can run diagnostics that report tmux availability,
     stale sessions, missing extension build, invalid feature files, and common PATH/package
     issues with exact remediation.
+  plan_file: agent-work/history/20260531_ship-003_doctor_tmux_smoke.md
 - id: ship-004
   status: pending
   description: Write user and developer docs including Agent Hub reuse guidance.

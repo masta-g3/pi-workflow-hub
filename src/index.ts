@@ -25,6 +25,7 @@ export type {
   TicketOutcomeSection,
   TicketOutcomeSummary,
 } from "./core/outcomes.js";
+export type { DoctorArea, DoctorCheck, DoctorReport, DoctorStatus, RunDoctorInput } from "./core/doctor.js";
 export type {
   FeatureFileMutation,
   FeatureFileMutationResult,
@@ -98,6 +99,7 @@ export { dispatchWorkflowAction } from "./app/workflow-dispatch.js";
 export { isSendableSessionStatus, sendPromptToTicketSession } from "./app/session-send.js";
 export { readJson, readJsonOr, writeJsonAtomic } from "./core/atomic-json.js";
 export { readTicketArtifactInventory, resolveTicketArtifactActions } from "./core/artifacts.js";
+export { doctorHasFailures, formatDoctorReport, runDoctor } from "./core/doctor.js";
 export { extensionPath } from "./core/extension-path.js";
 export { parseTicketOutcomeMarkdown, readTicketOutcomeSummary } from "./core/outcomes.js";
 export { cliTuiCommand, extensionDashboardCommand } from "./core/cli-command.js";

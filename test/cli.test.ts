@@ -9,6 +9,7 @@ import {
   reportCliError,
   runCli,
   type CliDeps,
+  type DoctorInput,
   type DispatchWorkflowActionInput,
   type SendPromptToTicketSessionInput,
   type OpenDashboardInput,
@@ -16,6 +17,7 @@ import {
   type RestartTicketSessionInput,
   type RunDashboardTuiInput,
 } from "../src/cli.js";
+import type { DoctorReport } from "../src/core/doctor.js";
 import { readTicketArtifactInventory } from "../src/core/artifacts.js";
 import { readFeaturesFile } from "../src/core/features.js";
 import { PROJECT_ROOT_ENV } from "../src/core/names.js";
@@ -35,14 +37,16 @@ async function tempProject(features = `- id: infra-004
   return dir;
 }
 
-function deps(overrides: Partial<CliDeps> = {}): CliDeps & { dashboards: OpenDashboardInput[]; tuiRuns: RunDashboardTuiInput[]; ticketSessions: OpenTicketSessionInput[]; restarts: RestartTicketSessionInput[]; dispatches: DispatchWorkflowActionInput[]; sends: SendPromptToTicketSessionInput[]; output: string[] } {
+function deps(overrides: Partial<CliDeps> = {}): CliDeps & { dashboards: OpenDashboardInput[]; tuiRuns: RunDashboardTuiInput[]; ticketSessions: OpenTicketSessionInput[]; restarts: RestartTicketSessionInput[]; dispatches: DispatchWorkflowActionInput[]; sends: SendPromptToTicketSessionInput[]; doctors: DoctorInput[]; output: string[]; exitCodes: number[] } {
   const dashboards: OpenDashboardInput[] = [];
   const tuiRuns: RunDashboardTuiInput[] = [];
   const ticketSessions: OpenTicketSessionInput[] = [];
   const restarts: RestartTicketSessionInput[] = [];
   const dispatches: DispatchWorkflowActionInput[] = [];
   const sends: SendPromptToTicketSessionInput[] = [];
+  const doctors: DoctorInput[] = [];
   const output: string[] = [];
+  const exitCodes: number[] = [];
   return {
     dashboards,
     tuiRuns,
@@ -50,7 +54,9 @@ function deps(overrides: Partial<CliDeps> = {}): CliDeps & { dashboards: OpenDas
     restarts,
     dispatches,
     sends,
+    doctors,
     output,
+    exitCodes,
     async hasTmux() {
       return true;
     },
@@ -76,11 +82,18 @@ function deps(overrides: Partial<CliDeps> = {}): CliDeps & { dashboards: OpenDas
     },
     readFeaturesFile,
     readTicketArtifactInventory,
+    async runDoctor(input) {
+      doctors.push(input);
+      return { checks: [{ status: "ok", area: "features", message: "fixture doctor ok" }] } satisfies DoctorReport;
+    },
     async readPackageVersion() {
       return packageVersion;
     },
     print(line) {
       output.push(line);
+    },
+    setExitCode(code) {
+      exitCodes.push(code);
     },
     ...overrides,
   };
@@ -155,6 +168,35 @@ test("help prints usage without tmux", async () => {
   assert.match(fake.output.join("\n"), /wf-pi restart-ticket <ticket-id> <resume\|new>/);
   assert.match(fake.output.join("\n"), /wf-pi dispatch <ticket-id> <action> \[--yes\]/);
   assert.match(fake.output.join("\n"), /wf-pi send <ticket-id> <prompt\.\.\.>/);
+  assert.match(fake.output.join("\n"), /wf-pi doctor/);
+});
+
+test("doctor command prints report without tmux preflight", async () => {
+  const fake = deps({
+    async hasTmux() {
+      throw new Error("should not check tmux before doctor");
+    },
+  });
+
+  await runCli({ argv: ["doctor"], cwd: "/repo/project", env: {}, nodePath: "/node", cliFile: "/pkg/dist/src/cli.js" }, fake);
+
+  assert.deepEqual(fake.doctors, [{ cwd: "/repo/project", cliFile: "/pkg/dist/src/cli.js" }]);
+  assert.deepEqual(fake.output, ["wf-pi doctor", "ok   features fixture doctor ok"]);
+  assert.deepEqual(fake.exitCodes, []);
+});
+
+test("doctor command sets exit code on diagnostic failures", async () => {
+  const fake = deps({
+    async runDoctor(input) {
+      fake.doctors.push(input);
+      return { checks: [{ status: "fail", area: "tmux", message: "tmux is missing" }] };
+    },
+  });
+
+  await runCli({ argv: ["doctor"], cwd: "/repo/project", env: {}, nodePath: "/node", cliFile: "/pkg/dist/src/cli.js" }, fake);
+
+  assert.deepEqual(fake.output, ["wf-pi doctor", "fail tmux     tmux is missing"]);
+  assert.deepEqual(fake.exitCodes, [1]);
 });
 
 test("open-plan and open-archive print resolved artifact paths without opening anything", async () => {

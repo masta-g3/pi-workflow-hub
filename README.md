@@ -12,6 +12,7 @@ npm test
 npm run build
 node dist/cli.js help
 node dist/cli.js --version
+node dist/cli.js doctor
 pi -e ./dist/src/extension/index.js
 ```
 
@@ -24,6 +25,7 @@ mkdir "$tmp/project" && cd "$tmp/project"
 npm install "$tmp"/wf-pi-extension-*.tgz
 ./node_modules/.bin/wf-pi help
 ./node_modules/.bin/wf-pi --version
+./node_modules/.bin/wf-pi doctor
 ```
 
 To smoke Pi package installation without global settings changes, run from the temporary project above:
@@ -47,15 +49,24 @@ wf-pi dispatch <ticket-id> <action> [--yes]
 wf-pi send <ticket-id> <prompt...>
 wf-pi open-plan <ticket-id>
 wf-pi open-archive <ticket-id>
+wf-pi doctor
 wf-pi --version
 wf-pi help
 ```
 
-`dispatch` sends a generated workflow-step prompt (`prime`, `plan-md`, `execute`, `review`, `reflect`, or `commit`) and records pending dispatch state. `send` sends a one-line ad hoc prompt exactly to an existing live ticket session; it does not create, restart, attach, or mutate workflow files.
+`dispatch` sends a generated workflow-step prompt (`prime`, `plan-md`, `execute`, `review`, `reflect`, or `commit`) and records pending dispatch state. `send` sends a one-line ad hoc prompt exactly to an existing live ticket session; it does not create, restart, attach, or mutate workflow files. `doctor` is read-only and reports project feature-file validity, built package files, tmux/Pi availability, and stale ticket-session state with remediation.
 
 `wf-pi tui` currently implements `?` help, `p` direct send to the selected ticket's live session, `s` project Skills picker, and `m` project MCP server picker. The help overlay lists the implemented keys plus status/timeline legends; on narrow or too-short terminals the dashboard shows resize guidance instead. In the send prompt, printable text edits the one-line prompt, Enter sends, and Esc cancels. In pickers, arrows/`j`/`k` move, left/right/Tab switches columns, Space toggles, printable text filters, Enter applies, and Esc cancels. Ctrl-C exits while restoring raw terminal mode. Normal-mode ticket navigation, completed toggling, filtering, open/restart/session keys, and workflow dispatch hotkeys are not implemented; use the CLI commands above for those operations.
 
 `restart-ticket ... resume` requires saved Pi session history and relaunches with that conversation. `restart-ticket ... new` keeps the ticket registry row but clears Pi conversation metadata and starts fresh. When a workflow-owned Pi session is launched with `WF_PI_TICKET_ID` and `WF_PI_SESSION_ID`, the extension writes project-local heartbeat data under `agent-work/tickets/<ticket-id>/`.
+
+Live tmux smoke coverage is opt-in so normal tests do not require tmux:
+
+```bash
+npm run test:tmux-smoke
+```
+
+The smoke test creates one uniquely named detached tmux session, configures wf-pi chrome, sends text, and removes the session in cleanup. It uses short command timeouts and does not attach or switch clients.
 
 ## Project Skills
 

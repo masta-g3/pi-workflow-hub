@@ -19,6 +19,7 @@
   "scripts": {
     "build": "rm -rf dist && tsc -p tsconfig.json && node scripts/link-cli.mjs",
     "test": "npm run build && node --test dist/test/*.test.js",
+    "test:tmux-smoke": "npm run build && WF_PI_TMUX_SMOKE=1 node --test dist/test/tmux-smoke.test.js",
     "visual:check": "node scripts/check-visual-qa.mjs",
     "package:check": "npm run test && node scripts/package-check.mjs"
   },
