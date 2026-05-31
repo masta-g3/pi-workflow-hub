@@ -500,13 +500,16 @@ The reference image lives at `agent-work/wf-pi-extension.png`. The dashboard sho
 - Dense terminal UI optimized for ticket scanning.
 - Left-heavy backlog list with visible status and priority.
 - Right-side details panel for selected ticket, plan file, dependencies, and active session.
-- Footer hints for tmux/session actions.
+- Footer hints only for implemented live TUI actions; future-key ideas stay documented separately until interactive support exists.
+- The renderer paints its own dark app surface across the full terminal body so screenshots do not drift with a user's terminal background.
 - Clear status colors:
   - pending: muted/neutral
   - in progress: accent/blue
   - blocked: warning/yellow
   - done: success/green
   - abandoned/superseded: dim
+
+Dashboard/TUI tickets require visual QA evidence under `agent-work/tickets/<ticket-id>/`: preserve the target/reference image, a before capture, an after capture, and short visual notes. ANSI/text tmux captures are acceptable when a non-interactive PNG capture is not practical. Reviews should compare against the reference without overclaiming parity; intentional differences include not advertising unimplemented keys from the reference screenshot.
 
 ## Key patterns
 
@@ -518,6 +521,7 @@ The reference image lives at `agent-work/wf-pi-extension.png`. The dashboard sho
 - Prefer project-local workflow state. Global state should only store cross-project dashboard/session metadata.
 - Let errors surface with clear messages; avoid silent fallbacks when workflow files are malformed.
 - Keep UI rendering pure and width-safe; use Pi TUI helpers for truncation and keyboard matching.
+- For TUI visual changes, verify both semantic renderer tests and a preserved before/after render artifact; exact full-screen golden snapshots are discouraged.
 
 ## Build and test
 

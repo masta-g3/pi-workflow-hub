@@ -7,7 +7,7 @@ import { buildWorkflowSnapshot, type FeatureTicket } from "../src/core/features.
 import { defaultDashboardState, type DashboardTicketSessionRow } from "../src/tui/dashboard-state.js";
 import { classifyDashboardTier, fit, solveDashboardLayout } from "../src/tui/layout.js";
 import { renderWorkflowDashboard, renderWorkflowDashboardLines } from "../src/tui/workflow-view.js";
-import type { DashboardStyles } from "../src/tui/theme.js";
+import { dashboardStyles, darkTheme, stripAnsi, type DashboardStyles } from "../src/tui/theme.js";
 import { fixtureTicketIds, fullWorkflowSnapshot } from "./fixtures/features.js";
 
 const detailArtifactsByTicketId: Record<string, TicketArtifactInventory> = {
@@ -234,9 +234,12 @@ const semanticStyles: DashboardStyles = {
 test("workflow dashboard render includes top strip, footer, and resize banners", () => {
   const snapshot = buildWorkflowSnapshot(fixtureTickets, { showCompleted: true });
   const large = renderWorkflowDashboard({ snapshot, columns: 150, rows: 45, sourcePath: "agent-work/features.yaml", syncLabel: "synced 12s ago", liveSessionCount: 3 });
-  assert.match(large.split("\n")[0] ?? "", /wf dashboard/);
-  assert.match(large.split("\n")[0] ?? "", /source: agent-work\/features\.yaml/);
-  assert.match(large.split("\n")[0] ?? "", /sync: synced 12s ago/);
+  const topStrip = large.split("\n")[0] ?? "";
+  assert.match(topStrip, /wf dashboard/);
+  assert.match(topStrip, /source: agent-work\/features\.yaml/);
+  assert.match(topStrip, /sync: synced 12s ago/);
+  assert.ok(topStrip.indexOf("source:") > 50 && topStrip.indexOf("source:") < 70);
+  assert.ok(topStrip.indexOf("sync:") > 100);
   assert.match(renderWorkflowDashboard({ snapshot, columns: 150, rows: 45, syncLabel: "stale 1s" }).split("\n")[0] ?? "", /sync: stale 1s/);
   assert.match(renderWorkflowDashboard({ snapshot, columns: 150, rows: 45, syncLabel: "error: invalid YAML" }).split("\n")[0] ?? "", /sync: error: invalid YAML/);
   assert.match(large.split("\n")[0] ?? "", /live: 3/);
@@ -394,8 +397,10 @@ test("workflow dashboard render shows realistic fixture data without full-screen
   assert.match(rendered, /planner/);
   assert.match(rendered, /CLI open-plan agent-work\/plans\/agents-001\.md/);
   assert.match(rendered, /waiting\s+opus\s+wf-pi-ticket-fixture-agents-001/);
-  assert.match(rendered, /SKILLS 2 enabled .*docs, tests/);
-  assert.match(rendered, /MCP 2 enabled .*filesystem, github/);
+  assert.match(rendered, /SKILLS/);
+  assert.match(rendered, /2 enabled .*docs, tests/);
+  assert.match(rendered, /MCP/);
+  assert.match(rendered, /2 enabled .*filesystem, github/);
 
   const telemetry = renderWorkflowDashboard({ snapshot, columns: 120, rows: 32, selectedEpicId: "telemetry", selectedTicketId: fixtureTicketIds.blockedTelemetry });
   assert.match(telemetry, /telemetry-001/);
@@ -440,6 +445,31 @@ test("workflow dashboard render applies semantic styles without changing dimensi
     styles: semanticStyles,
   });
   assert.match(prompt.split("\n").at(-1) ?? "", /\u001b\[34mmessage is required\u001b\[0m/);
+});
+
+test("workflow dashboard styled render paints dark body surface and selected cards", () => {
+  const snapshot = buildWorkflowSnapshot(fixtureTickets, { showCompleted: true });
+  const lines = renderWorkflowDashboardLines({
+    snapshot,
+    columns: 150,
+    rows: 45,
+    selectedEpicId: "dash",
+    selectedTicketId: "dash-002",
+    styles: dashboardStyles(darkTheme),
+  });
+
+  assert.equal(lines.length, 45);
+  assert.equal(lines.every((line) => visibleWidth(line) === 150), true);
+  assert.match(lines[1] ?? "", /^\u001b\[48;2;7;11;16m/);
+  assert.match(lines.join("\n"), /\u001b\[48;2;16;35;58m/);
+  assert.match(lines.join("\n"), /\u001b\[38;2;59;130;246m/);
+
+  const plain = stripAnsi(lines.join("\n"));
+  assert.match(plain, /╭.*dash-002/);
+  assert.match(plain, /SUMMARY/);
+  assert.match(plain, /WORKFLOW/);
+  assert.match(plain, /AGENT SESSIONS \(tmux\)/);
+  assertNoFalseDashboardKeyHints(plain);
 });
 
 test("workflow dashboard render supports footer send prompt and messages", () => {
@@ -557,8 +587,10 @@ test("workflow dashboard render shows injected selected-ticket detail boxes", ()
   assert.match(output, /running\s+opus\s+wf-pi-ticket-running-session/);
   assert.match(output, /stopped\s+gpt-5\.5\s+restart: resume\/new/);
   assert.match(output, /SKILLS/);
-  assert.match(output, /SKILLS 4 enabled \(project\)\s+s edit: docs/);
-  assert.match(output, /MCP 1 enabled \(project\)\s+m edit: fs\s+restart to apply/);
+  assert.match(output, /SKILLS/);
+  assert.match(output, /4 enabled \(project\)\s+s edit: docs/);
+  assert.match(output, /MCP/);
+  assert.match(output, /1 enabled \(project\)\s+m edit: fs\s+restart to apply/);
   assert.doesNotMatch(output, /mcp-filesystem|Authorization|TOKEN|https:\/\//);
   assert.match(output, /METADATA/);
   assert.match(output, /Dependencies dash-001/);

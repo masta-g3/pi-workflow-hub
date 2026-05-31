@@ -1,0 +1,65 @@
+ wf dashboard  source: agent-work/features.yaml  sync: synced now  live: 0  completed: hidden
+                          │                                                        │
+ EPICS                    │ EPIC: dash                                             │ TICKET dash-008 ACTIVE
+                          │ 1 tickets • 0 blocked • 7 hidden                       │ Align live TUI aesthetics with the screenshot …
+ ▶ dash  1v  1a  7h       │                                                        │visual gap.
+   sess  1v  6h           │ TICKETS (1)                                            │ model: —  stage: execute  artifact: active_plan
+   ship  4v  2h           │ ──────────────────────────────────────────────────────…│ SUMMARY
+                          │ > dash-008  P1  I→P→[E]→r→f→c  ACTIVE   model: —       │ Current artifact agent-work/plans/dash-008.md
+                          │   ready  plan  Align live TUI aesthetics with the scre…│ Outcome: no archive or summary artifact linked
+                          │                                                        │ ACTIONS CLI open-plan agent-work/plans/dash-00…
+                          │                                                        │         CLI open-archive unavailable: no archi…
+                          │                                                        │ WORKFLOW
+                          │                                                        │ timeline I→P→[E]→r→f→c
+                          │                                                        │ status ACTIVE  stage execute
+                          │                                                        │ evidence active plan file exists
+                          │                                                        │ PREVIEW
+                          │                                                        │ No preview available
+                          │                                                        │ ARTIFACTS
+                          │                                                        │ active_plan agent-work/plans/dash-008.md
+                          │                                                        │ ticket_scratch agent-work/tickets/dash-008/bef…
+                          │                                                        │ ticket_scratch agent-work/tickets/dash-008/ref…
+                          │                                                        │ AGENT SESSIONS (tmux)
+                          │                                                        │ No active session
+                          │                                                        │ SKILLS 0 enabled (project)   s edit
+                          │                                                        │ MCP 0 enabled (project)   m edit
+                          │                                                        │ METADATA
+                          │                                                        │ Priority P1  Created 2026-05-31  Completed —
+                          │                                                        │ Dependencies dash-007
+                          │                                                        │ References 3  Plan file agent-work/plans/dash-…
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+ ? help      p send      s skills      m mcp      Ctrl-C quit      CLI open-ticket/restart-ticket/dispatch

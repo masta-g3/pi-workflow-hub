@@ -1,4 +1,4 @@
-import { wrapTextWithAnsi } from "@earendil-works/pi-tui";
+import { visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { DEFAULT_FEATURES_PATH, type WorkflowTicket } from "../core/features.js";
 import {
   defaultDashboardState,
@@ -12,7 +12,7 @@ import {
   type ResolveDashboardViewOptions,
 } from "./dashboard-state.js";
 import { blank, fit, solveDashboardLayout, type ThreePaneLayout } from "./layout.js";
-import { plainStyles, type DashboardStyles } from "./theme.js";
+import { plainStyles, stripAnsi, type DashboardStyles } from "./theme.js";
 import { renderTwoColumnPicker, type PickerState } from "./two-column-picker.js";
 
 export interface DashboardRenderInput {
@@ -76,9 +76,9 @@ export function renderWorkflowDashboardLines(input: DashboardRenderInput): strin
       : input.help
         ? renderHelpBody(layout.columns, layout.rows - 2, styles)
         : renderThreePaneBody(view, layout, styles);
-  const lines = [top, ...body, footer];
+  const lines = normalizeLines([top, ...body, footer], layout.columns, layout.rows);
 
-  return normalizeLines(lines, layout.columns, layout.rows);
+  return paintDashboardSurface(lines, styles);
 }
 
 function renderState(input: DashboardRenderInput): DashboardState {
@@ -103,8 +103,26 @@ function renderTopStrip(input: DashboardRenderInput, view: DashboardView, styles
   const filterPart = filter ? `  filter: ${styles.muted(filter)}` : "";
   const sync = syncLabel.startsWith("error:") ? styles.error(syncLabel) : syncLabel.startsWith("stale") ? styles.warning(syncLabel) : styles.muted(syncLabel);
   const live = liveSessionCount > 0 ? styles.accent(String(liveSessionCount)) : styles.muted(String(liveSessionCount));
-  const line = ` wf dashboard  source: ${sourcePath}  sync: ${sync}  live: ${live}  completed: ${completed}${filterPart}`;
-  return styles.statusLineBg(fit(line, input.columns));
+  const left = `${styles.accent("wf")} dashboard`;
+  const center = `source: ${styles.muted(sourcePath)}`;
+  const right = `sync: ${sync}  live: ${live}  completed: ${completed}${filterPart}`;
+  return styles.statusLineBg(fit(topStripSegments(left, center, right, input.columns), input.columns));
+}
+
+function topStripSegments(left: string, center: string, right: string, width: number): string {
+  const leftText = ` ${left}`;
+  const rightText = ` ${right}`;
+  const leftWidth = visibleWidth(leftText);
+  const centerWidth = visibleWidth(center);
+  const rightWidth = visibleWidth(rightText);
+  const centerStart = Math.max(leftWidth + 2, Math.floor((width - centerWidth) / 2));
+  const rightStart = width - rightWidth;
+
+  if (centerStart + centerWidth + 2 <= rightStart) {
+    return `${leftText}${" ".repeat(centerStart - leftWidth)}${center}${" ".repeat(rightStart - centerStart - centerWidth)}${rightText}`;
+  }
+
+  return ` ${left}  ${center}  ${right}`;
 }
 
 function renderFooter(columns: number, styles: DashboardStyles, footer: DashboardFooterMode, state: { help: boolean; unsupported: boolean }): string {
@@ -118,8 +136,17 @@ function renderFooter(columns: number, styles: DashboardStyles, footer: Dashboar
   if (state.unsupported) return styles.statusLineBg(fit(` ${styles.warning("Resize to at least 96 cols × 12 rows")}      Ctrl-C quit`, columns));
 
   const gap = columns >= 120 ? "      " : "   ";
-  const hints = ["? help", "p send", "s skills", "m mcp", "Ctrl-C quit", "CLI open-ticket/restart-ticket/dispatch"];
-  return styles.statusLineBg(fit(` ${styles.muted(hints.join(gap))}`, columns));
+  const hints = [keyHint("?", "help", styles), keyHint("p", "send", styles), keyHint("s", "skills", styles), keyHint("m", "mcp", styles), keyHint("Ctrl-C", "quit", styles), styles.muted("CLI open-ticket/restart-ticket/dispatch")];
+  return styles.statusLineBg(fit(` ${hints.join(gap)}`, columns));
+}
+
+function keyHint(key: string, label: string, styles: DashboardStyles): string {
+  return `${styles.accent(key)} ${styles.muted(label)}`;
+}
+
+function paintDashboardSurface(lines: string[], styles: DashboardStyles): string[] {
+  if (!styles.surface || lines.length <= 2) return lines;
+  return lines.map((line, index) => index === 0 || index === lines.length - 1 ? line : styles.surface?.(line) ?? line);
 }
 
 function renderPickerBody(picker: DashboardPickerMode, columns: number, rows: number, styles: DashboardStyles): string[] {
@@ -189,7 +216,7 @@ function renderResizeBody(columns: number, rows: number, reason: "too-narrow" | 
 function renderThreePaneBody(view: DashboardView, layout: ThreePaneLayout, styles: DashboardStyles): string[] {
   const epicLines = padPane(renderEpicPane(view, styles), layout.epicWidth, layout.bodyRows);
   const ticketLines = padPane(renderTicketPane(view, layout, styles), layout.ticketWidth, layout.bodyRows);
-  const detailLines = padPane(renderDetailPane(view, styles, layout.bodyRows <= 28), layout.detailWidth, layout.bodyRows);
+  const detailLines = padPane(renderDetailPane(view, styles, layout.detailWidth, layout.bodyRows <= 28), layout.detailWidth, layout.bodyRows);
   const separator = styles.border("│");
 
   return Array.from({ length: layout.bodyRows }, (_, index) => `${epicLines[index] ?? blank(layout.epicWidth)}${separator}${ticketLines[index] ?? blank(layout.ticketWidth)}${separator}${detailLines[index] ?? blank(layout.detailWidth)}`);
@@ -242,43 +269,92 @@ function renderTicketPane(view: DashboardView, layout: ThreePaneLayout, styles: 
   }
 
   for (const ticket of view.selectedEpic.tickets) {
-    lines.push(...renderTicketCard(ticket, layout.tier, styles));
+    lines.push(...renderTicketCard(ticket, layout, styles));
   }
 
   return lines;
 }
 
-function renderTicketCard(ticket: DashboardTicketCard, tier: ThreePaneLayout["tier"], styles: DashboardStyles): string[] {
+function renderTicketCard(ticket: DashboardTicketCard, layout: ThreePaneLayout, styles: DashboardStyles): string[] {
   const marker = ticket.selected ? ">" : " ";
   const timeline = workflowTimelineField(ticket.ticket, styles);
   const status = workflowStatusLabel(ticket.ticket, styles);
   const model = `model: ${ticket.modelLabel}`;
+  const width = layout.ticketWidth;
 
-  if (tier === "lg") {
+  if (layout.tier === "lg") {
     const blockers = ticket.blockedBy.length > 0 ? ` blocked:${ticket.blockedBy.join(",")}` : "";
-    return [` ${marker} ${ticket.id} P${ticket.priority} ${timeline} ${status} ${model}${blockers} ${ticket.description}`];
+    return [ticketSurface(` ${marker} ${ticket.id} P${ticket.priority} ${timeline} ${status} ${model}${blockers}`, width, ticket.selected, styles)];
   }
 
   const blockers = ticket.blockedBy.length > 0 ? `blocked: ${ticket.blockedBy.join(", ")}` : "ready";
-  return [` ${marker} ${ticket.id}  P${ticket.priority}  ${timeline}  ${status}   ${model}`, `   ${blockers}  ${ticket.artifactLabel}  ${ticket.description}`];
-}
+  if (!ticket.selected) {
+    return [
+      ticketSurface(`   ${ticket.id}  P${ticket.priority}  ${timeline}  ${status}   ${model}`, width, false, styles),
+      ticketSurface(`   ${blockers}  ${ticket.artifactLabel}  ${ticket.description}`, width, false, styles),
+      ` ${styles.border("─".repeat(Math.max(0, width - 2)))}`,
+    ];
+  }
 
-function renderDetailPane(view: DashboardView, styles: DashboardStyles, compact = false): string[] {
-  const card = view.selectedTicket;
-  if (!card) return renderEmptyDetailPane();
-
+  const title = ` ${ticket.id} `;
+  const rule = "─".repeat(Math.max(0, width - title.length - 4));
   return [
-    ...renderTicketSummary(card, styles),
-    ...renderSummaryOutcome(card, styles, compact),
-    ...workflowExplanationLines(card.ticket, styles),
-    ...renderPreview(card),
-    ...renderArtifacts(card),
-    ...renderSessions(card),
-    ...renderSkills(card),
-    ...renderMcp(card),
-    ...renderMetadata(card),
+    ticketSurface(selectedBorder(` ╭─${title}${rule}╮`, styles), width, true, styles),
+    ticketSurface(`${selectedBorder(" │", styles)} ${marker} ${ticket.id}  P${ticket.priority}  ${timeline}  ${status}   ${model}`, width, true, styles),
+    ticketSurface(`${selectedBorder(" │", styles)}   ${blockers}  ${ticket.artifactLabel}  ${ticket.description}`, width, true, styles),
+    ticketSurface(selectedBorder(` ╰${"─".repeat(Math.max(0, width - 3))}╯`, styles), width, true, styles),
   ];
 }
+
+function renderDetailPane(view: DashboardView, styles: DashboardStyles, width: number, compact = false): string[] {
+  const card = view.selectedTicket;
+  const lines = card
+    ? [
+        ...renderTicketSummary(card, styles),
+        ...renderSummaryOutcome(card, styles, compact),
+        ...workflowExplanationLines(card.ticket, styles),
+        ...renderPreview(card),
+        ...renderArtifacts(card),
+        ...renderSessions(card),
+        ...renderSkills(card),
+        ...renderMcp(card),
+        ...renderMetadata(card),
+      ]
+    : renderEmptyDetailPane();
+
+  return styleDetailPane(lines, width, styles);
+}
+
+function selectedBorder(text: string, styles: DashboardStyles): string {
+  return styles.selectedBorder?.(text) ?? styles.border(text);
+}
+
+function ticketSurface(line: string, width: number, selected: boolean, styles: DashboardStyles): string {
+  const fitted = fit(line, width);
+  if (selected) return styles.selected?.(fitted) ?? fitted;
+  return styles.card?.(fitted) ?? fitted;
+}
+
+function styleDetailPane(lines: string[], width: number, styles: DashboardStyles): string[] {
+  return lines.map((line) => {
+    const title = detailSectionTitle(line);
+    const raw = title ? detailSectionLine(title, width, styles) : line;
+    const fitted = fit(raw, width);
+    return raw.trim() === "" ? fitted : styles.card?.(fitted) ?? fitted;
+  });
+}
+
+function detailSectionTitle(line: string): string | undefined {
+  const value = stripAnsi(line).trim();
+  return DETAIL_SECTION_TITLES.has(value) ? value : undefined;
+}
+
+function detailSectionLine(title: string, width: number, styles: DashboardStyles): string {
+  const suffix = "─".repeat(Math.max(0, width - title.length - 5));
+  return ` ${styles.border("─")} ${styles.accent(title)} ${styles.border(suffix)}`;
+}
+
+const DETAIL_SECTION_TITLES = new Set(["SUMMARY", "WORKFLOW", "PREVIEW", "ARTIFACTS", "AGENT SESSIONS (tmux)", "SKILLS", "MCP", "METADATA"]);
 
 function renderEmptyDetailPane(): string[] {
   return [
@@ -300,7 +376,7 @@ function renderEmptyDetailPane(): string[] {
 
 function renderTicketSummary(card: DashboardTicketCard, styles: DashboardStyles): string[] {
   const lines = ["", `${section(`TICKET ${card.id}`, styles)} ${workflowStatusLabel(card.ticket, styles)}`];
-  lines.push(...wrapTextWithAnsi(` ${card.description}`, 80).slice(0, 2));
+  lines.push(...wrapTextWithAnsi(` ${card.description}`, 80).slice(0, 2).map((line) => line.startsWith(" ") ? line : ` ${line}`));
   lines.push(` model: ${card.modelLabel}  stage: ${card.stage}  artifact: ${currentArtifactKind(card)}`);
   return lines;
 }
@@ -376,7 +452,7 @@ function renderSkills(card: DashboardTicketCard): string[] {
   if (!summary) return [];
   const names = skillNames(summary.names);
   const restart = card.sessions.some((session) => session.restartToApplySkills) ? "  restart to apply" : "";
-  return [` SKILLS ${summary.count} enabled (project)   s edit${names ? `: ${names}` : ""}${restart}`];
+  return [" SKILLS", ` ${summary.count} enabled (project)   s edit${names ? `: ${names}` : ""}${restart}`];
 }
 
 function renderMcp(card: DashboardTicketCard): string[] {
@@ -384,7 +460,7 @@ function renderMcp(card: DashboardTicketCard): string[] {
   if (!summary) return [];
   const names = compactNames(summary.names);
   const restart = card.sessions.some((session) => session.restartToApplyMcp) ? "  restart to apply" : "";
-  return [` MCP ${summary.count} enabled (project)   m edit${names ? `: ${names}` : ""}${restart}`];
+  return [" MCP", ` ${summary.count} enabled (project)   m edit${names ? `: ${names}` : ""}${restart}`];
 }
 
 function skillNames(names: readonly string[]): string {

@@ -1,0 +1,65 @@
+[48;2;26;27;38m wf dashboard  source: agent-work/features.yaml  sync: [38;5;244msynced now[39m  live: [38;5;244m0[39m  completed: [38;5;244mhidden[39m
+[49m                          [38;5;240m│[39m                                                        [38;5;240m│[39m
+ [38;2;122;162;247mEPICS[39m                    [38;5;240m│[39m [38;2;122;162;247mEPIC: dash[39m                                             [38;5;240m│[39m [38;2;122;162;247mTICKET dash-008[39m [38;2;122;162;247mACTIVE[39m
+                          [38;5;240m│[39m 1 tickets • 0 blocked[38;5;240m • 7 hidden[39m                       [38;5;240m│[39m Align live TUI aesthetics with the screenshot …
+ ▶ dash  1v[38;2;122;162;247m  1a[38;5;240m  7h[39m       [38;5;240m│[39m                                                        [38;5;240m│[39mvisual gap.
+   sess  1v[38;5;240m  6h[39m           [38;5;240m│[39m [38;2;122;162;247mTICKETS (1)[39m                                            [38;5;240m│[39m model: —  stage: execute  artifact: active_plan
+   ship  4v[38;5;240m  2h[39m           [38;5;240m│ ──────────────────────────────────────────────────────[39m…[38;5;240m│[39m [38;2;122;162;247mSUMMARY[39m
+                          [38;5;240m│[39m > dash-008  P1  [38;2;122;162;247mI→P→[E]→r→f→c[39m  [38;2;122;162;247mACTIVE[39m   model: —       [38;5;240m│[39m Current artifact agent-work/plans/dash-008.md
+                          [38;5;240m│[39m   ready  plan  Align live TUI aesthetics with the scre…[38;5;240m│[39m Outcome: no archive or summary artifact linked
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m ACTIONS CLI open-plan agent-work/plans/dash-00…
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m         CLI open-archive unavailable: no archi…
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m WORKFLOW
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m timeline [38;2;122;162;247mI→P→[E]→r→f→c[39m
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m status [38;2;122;162;247mACTIVE[39m  stage execute
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m evidence active plan file exists
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m PREVIEW
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m No preview available
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m ARTIFACTS
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m active_plan agent-work/plans/dash-008.md
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m ticket_scratch agent-work/tickets/dash-008/bef…
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m ticket_scratch agent-work/tickets/dash-008/ref…
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m AGENT SESSIONS (tmux)
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m No active session
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m SKILLS 0 enabled (project)   s edit
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m MCP 0 enabled (project)   m edit
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m METADATA
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m Priority P1  Created 2026-05-31  Completed —
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m Dependencies dash-007
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m References 3  Plan file agent-work/plans/dash-…
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m
+                          [38;5;240m│[39m                                                        [38;5;240m│[39m
+[48;2;26;27;38m [38;5;244m? help      p send      s skills      m mcp      Ctrl-C quit      CLI open-ticket/restart-ticket/dispatch[39m

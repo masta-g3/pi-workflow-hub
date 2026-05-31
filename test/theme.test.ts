@@ -29,6 +29,17 @@ test("dashboardStyles applies ANSI semantic theme tokens and resets", () => {
   assert.match(styles.statusLineBg(" footer "), /^\u001b\[48;2;26;27;38m footer \u001b\[0m$/);
 });
 
+test("dashboardStyles applies dashboard surface backgrounds across nested resets", () => {
+  const styles = dashboardStyles(darkTheme);
+
+  assert.match(styles.surface?.(" body ") ?? "", /^\u001b\[48;2;7;11;16m body \u001b\[0m$/);
+  assert.equal(stripAnsi(styles.surface?.(" body ") ?? ""), " body ");
+
+  const nested = styles.surface?.(`${styles.accent("ACTIVE")} tail`) ?? "";
+  assert.match(nested, /\u001b\[0m\u001b\[48;2;7;11;16m tail/);
+  assert.equal(stripAnsi(nested), "ACTIVE tail");
+});
+
 test("styleToken leaves empty tokens and empty text unchanged", () => {
   assert.equal(styleToken({ ...darkTheme, text: "" }, "text", "copy"), "copy");
   assert.equal(styleToken(darkTheme, "accent", ""), "");

@@ -17,6 +17,11 @@ export interface DashboardStyles {
   text(text: string): string;
   border(text: string): string;
   statusLineBg(text: string): string;
+  surface?(text: string): string;
+  pane?(text: string): string;
+  card?(text: string): string;
+  selected?(text: string): string;
+  selectedBorder?(text: string): string;
 }
 
 interface PiSettings {
@@ -62,6 +67,14 @@ export const lightTheme: DashboardTheme = {
   statusLineBg: "#dce0e8",
 };
 
+const darkSurfaces = {
+  appBg: "#070b10",
+  paneBg: "#0b1118",
+  cardBg: "#0f1722",
+  selectedBg: "#10233a",
+  selectedBorder: "#3b82f6",
+};
+
 const identity = (text: string): string => text;
 
 export function plainStyles(): DashboardStyles {
@@ -75,6 +88,11 @@ export function plainStyles(): DashboardStyles {
     text: identity,
     border: identity,
     statusLineBg: identity,
+    surface: identity,
+    pane: identity,
+    card: identity,
+    selected: identity,
+    selectedBorder: identity,
   };
 }
 
@@ -89,6 +107,11 @@ export function dashboardStyles(theme: DashboardTheme = darkTheme): DashboardSty
     text: (text) => styleToken(theme, "text", text),
     border: (text) => styleToken(theme, "border", text),
     statusLineBg: (text) => styleBackground(theme.statusLineBg, text),
+    surface: (text) => styleBackground(darkSurfaces.appBg, text),
+    pane: (text) => styleBackground(darkSurfaces.paneBg, text),
+    card: (text) => styleBackground(darkSurfaces.cardBg, text),
+    selected: (text) => styleBackground(darkSurfaces.selectedBg, text),
+    selectedBorder: (text) => styleColor(darkSurfaces.selectedBorder, text),
   };
 }
 
@@ -215,6 +238,12 @@ function styleBackground(value: string | number, text: string): string {
   const background = ansi(value, true);
   if (!background) return text;
   return `${background}${text.replaceAll(RESET, `${RESET}${background}`)}${RESET}`;
+}
+
+function styleColor(value: string | number, text: string): string {
+  if (value === "" || text === "") return text;
+  const color = ansi(value, false);
+  return color ? `${color}${text}${RESET}` : text;
 }
 
 function ansi(value: string | number, background: boolean): string {
