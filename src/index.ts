@@ -1,4 +1,5 @@
 export type {
+  WorkflowActiveThemeSnapshot,
   WorkflowHeartbeat,
   WorkflowHeartbeatState,
   WorkflowSessionRecord,
@@ -25,11 +26,12 @@ export type {
   WorkflowStageState,
 } from "./core/workflow-stage.js";
 export type { DashboardRunner, OpenDashboardOptions } from "./app/dashboard.js";
+export type { WorkflowDashboardExtensionDeps } from "./extension/index.js";
 export type { ChromeThemeTokens, TmuxChrome } from "./core/chrome.js";
 export type { CommandResult, TmuxExec } from "./core/tmux.js";
 export { DASHBOARD_SESSION, dashboardEnv, openDashboard } from "./app/dashboard.js";
 export { readJson, readJsonOr, writeJsonAtomic } from "./core/atomic-json.js";
-export { cliTuiCommand } from "./core/cli-command.js";
+export { cliTuiCommand, extensionDashboardCommand } from "./core/cli-command.js";
 export { darkTmuxChrome, tmuxChromeFromTheme } from "./core/chrome.js";
 export {
   APP_NAME,
@@ -37,6 +39,8 @@ export {
   DASHBOARD_SESSION_NAME,
   PROJECT_ROOT_ENV,
   TICKET_SESSION_PREFIX,
+  WORKFLOW_SESSION_ID_ENV,
+  WORKFLOW_TICKET_ID_ENV,
 } from "./core/names.js";
 export {
   attachSessionArgs,
@@ -70,6 +74,7 @@ export {
   withTicketSessionLock,
   writeWorkflowHeartbeat,
 } from "./core/registry.js";
+export { STARTUP_HEARTBEAT_DELAYS_MS, WORKFLOW_HEARTBEAT_INTERVAL_MS, createWorkflowDashboardExtension } from "./extension/index.js";
 export {
   DEFAULT_FEATURES_PATH,
   FEATURE_STATUSES,

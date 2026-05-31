@@ -1,6 +1,6 @@
 # wf-pi-extension Structure
 
-`wf-pi-extension` is a Pi package for managing feature-driven agent work from a terminal dashboard. It reads the project-local `agent-work/features.yaml`, renders ticket/workflow state, and opens active tickets in dedicated Pi sessions backed by tmux.
+`wf-pi-extension` is a Pi package for managing feature-driven agent work from a terminal dashboard. It reads the project-local `agent-work/features.yaml`, renders ticket/workflow state, opens a stable dashboard tmux session, and persists heartbeat data for workflow-owned Pi sessions. Ticket session spawning is planned but not implemented yet.
 
 ## Vision
 
@@ -88,8 +88,8 @@ wf-pi-extension/
 2. It reads `<project>/agent-work/features.yaml` as the ticket source of truth.
 3. It derives a view model: status counts, dependency blockers, selected ticket, workflow stage, and related artifacts.
 4. It reconciles ticket rows with tmux/Pi session state.
-5. Selecting a ticket attaches to an existing ticket Pi session or creates one with ticket-scoped context.
-6. Ticket sessions report heartbeat/status data back to the dashboard extension layer.
+5. Future ticket-session work will attach to existing ticket Pi sessions or create them with ticket-scoped context.
+6. Workflow-owned Pi sessions report heartbeat/status data back to the dashboard extension layer when launched with the workflow session env contract.
 
 ## Data models
 
@@ -229,16 +229,23 @@ interface WorkflowHeartbeat {
   message?: string;
   model?: string;
   provider?: string;
+  sessionName?: string;
+  activeTheme?: {
+    name?: string;
+    sourcePath?: string;
+    tokens?: Record<string, string | number>;
+  };
 }
 ```
 
-The v1 registry supports one active session per ticket. `heartbeat.json` helpers validate schema, state vocabulary, and ticket ID, but they do not read `session.json` to verify `workflowSessionId`; stale heartbeat reconciliation belongs with the future status reducer/extension work. `heartbeat.json` is persistence-only here; matching heartbeats to live tmux state and extension timers belongs to later session/extension work.
+The v1 registry supports one active session per ticket. `heartbeat.json` helpers validate schema, state vocabulary, ticket ID, optional session name, and optional active theme metadata. The Pi extension writes heartbeats only when `WF_PI_TICKET_ID` and `WF_PI_SESSION_ID` are present; it also maps heartbeats onto `session.json` only when an existing registry row has the matching workflow session ID. The extension never creates registry sessions because ticket-session launch owns tmux/session creation.
 
 ### Tmux command substrate and dashboard launcher
 
 `src/core/names.ts`, `src/core/cli-command.ts`, `src/core/chrome.ts`, and `src/core/tmux.ts` define the workflow-specific terminal substrate. The stable dashboard tmux session is named `wf-pi`; ticket session naming is reserved under the `wf-pi-ticket-` prefix for later session work. Tmux command generation is centralized and tested with fake executors, not live tmux:
 
 - `cliTuiCommand({ nodePath, cliPath })` builds a quoted `node <current-cli> tui` command so dashboard creation does not recurse through a stale global `wf-pi` binary.
+- `extensionDashboardCommand({ nodePath, extensionUrl })` derives `dist/cli.js` from the packaged extension path for the `/wf` command.
 - `TmuxExec` is the injectable boundary for non-interactive tmux calls such as `hasTmux`, `sessionExists`, `newSession`, `switchClient`, and dashboard chrome configuration.
 - `attachSessionArgs(name)` centralizes outside-tmux attach arguments; `src/app/dashboard.ts` owns the interactive spawn boundary so tests can fake it.
 - Dashboard chrome uses tmux-safe labels and escapes `#` format markers before placing project names in the status bar.
@@ -270,9 +277,9 @@ stateDiagram-v2
     WorkflowAction --> Dashboard: refresh features/session state
 ```
 
-### Expected keyboard model
+### Planned keyboard model
 
-Initial direction, subject to refinement during UI implementation:
+Future dashboard direction, subject to refinement during UI implementation:
 
 | Key | Action |
 | --- | --- |
@@ -304,7 +311,7 @@ The reference image lives at `agent-work/wf-pi-extension.png`. The dashboard sho
 
 - Keep parsing and view-model code pure and testable under `src/core/`.
 - Keep tmux shelling centralized when introduced; do not scatter `tmux` command strings through UI code.
-- Reuse Agent Hub infrastructure patterns from `../pi-command-center` where practical: tmux lifecycle, restart behavior, skill attachment, MCP attachment, heartbeat extension, and dashboard return bindings. Use `docs/AGENT_HUB_FEATURES_TO_BORROW.md` as the detailed reuse map before porting Agent Hub-derived infrastructure.
+- Reuse Agent Hub infrastructure patterns from `../pi-command-center` where practical: tmux lifecycle, restart behavior, heartbeat extension, and dashboard return bindings. Use `docs/AGENT_HUB_FEATURES_TO_BORROW.md` as the detailed reuse map before porting Agent Hub-derived infrastructure.
 - Do not extract a shared package until duplication with Agent Hub is concrete and stable.
 - Prefer project-local workflow state. Global state should only store cross-project dashboard/session metadata.
 - Let errors surface with clear messages; avoid silent fallbacks when workflow files are malformed.
@@ -319,10 +326,10 @@ npm run build
 pi -e ./dist/src/extension/index.js
 ```
 
-Current scaffold command inside Pi:
+Pi extension command:
 
 ```text
 /wf
 ```
 
-It verifies that the extension can read `agent-work/features.yaml` and reports ticket counts. The full dashboard is intentionally left for the first feature epic.
+`/wf` opens or refreshes the stable dashboard tmux session through the same launcher as `wf-pi dashboard`. When the extension runs inside a workflow-owned ticket session with `WF_PI_TICKET_ID` and `WF_PI_SESSION_ID`, Pi lifecycle events update `agent-work/tickets/<ticket-id>/heartbeat.json` and the existing matching `session.json` row.

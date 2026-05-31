@@ -41,7 +41,11 @@ const HEARTBEAT_KEYS = new Set([
   "message",
   "model",
   "provider",
+  "sessionName",
+  "activeTheme",
 ]);
+const ACTIVE_THEME_KEYS = new Set(["name", "sourcePath", "tokens"]);
+const ACTIVE_THEME_TOKEN_KEYS = new Set(["accent", "success", "warning", "error", "muted", "dim", "text", "border", "statusLineBg"]);
 
 export interface WorkflowSessionRecord {
   id: string;
@@ -65,6 +69,12 @@ export interface WorkflowTicketSessionRegistry {
   session: WorkflowSessionRecord | null;
 }
 
+export interface WorkflowActiveThemeSnapshot {
+  name?: string;
+  sourcePath?: string;
+  tokens?: Record<string, string | number>;
+}
+
 export interface WorkflowHeartbeat {
   version: 1;
   workflowSessionId: string;
@@ -78,6 +88,8 @@ export interface WorkflowHeartbeat {
   message?: string;
   model?: string;
   provider?: string;
+  sessionName?: string;
+  activeTheme?: WorkflowActiveThemeSnapshot;
 }
 
 export function emptyTicketSessionRegistry(): WorkflowTicketSessionRegistry {
@@ -212,6 +224,8 @@ function parseWorkflowHeartbeat(value: unknown, path: string, ticketId: string):
   optionalString(value.message, path, "message");
   optionalString(value.model, path, "model");
   optionalString(value.provider, path, "provider");
+  optionalString(value.sessionName, path, "sessionName");
+  optionalActiveTheme(value.activeTheme, path);
   return value as unknown as WorkflowHeartbeat;
 }
 
@@ -248,6 +262,24 @@ function requiredString(value: unknown, path: string, field: string): string {
 
 function optionalString(value: unknown, path: string, field: string): void {
   if (value !== undefined && typeof value !== "string") throw new Error(`${path}.${field} must be a string`);
+}
+
+function optionalActiveTheme(value: unknown, path: string): void {
+  if (value === undefined) return;
+  const themePath = `${path}.activeTheme`;
+  if (!isRecord(value)) throw new Error(`${themePath} must be an object`);
+  assertKnownKeys(value, ACTIVE_THEME_KEYS, themePath);
+  optionalString(value.name, themePath, "name");
+  optionalString(value.sourcePath, themePath, "sourcePath");
+  if (value.tokens === undefined) return;
+  const tokensPath = `${themePath}.tokens`;
+  if (!isRecord(value.tokens)) throw new Error(`${tokensPath} must be an object`);
+  assertKnownKeys(value.tokens, ACTIVE_THEME_TOKEN_KEYS, tokensPath);
+  for (const [token, tokenValue] of Object.entries(value.tokens)) {
+    if (typeof tokenValue === "string") continue;
+    if (typeof tokenValue === "number" && Number.isInteger(tokenValue) && tokenValue >= 0 && tokenValue <= 255) continue;
+    throw new Error(`${tokensPath}.${token} must be a string or 0-255 integer`);
+  }
 }
 
 function requiredNumber(value: unknown, path: string, field: string): number {

@@ -11,4 +11,4 @@ npm run build
 pi -e ./dist/src/extension/index.js
 ```
 
-The first implementation target is a dashboard command that reads the current project's `agent-work/features.yaml`, shows ticket/workflow state, and opens active tickets in dedicated Pi tmux sessions.
+The package provides a `wf-pi` CLI for opening the stable dashboard tmux session and a Pi `/wf` command that opens or refreshes the same dashboard. When a workflow-owned Pi session is launched with `WF_PI_TICKET_ID` and `WF_PI_SESSION_ID`, the extension writes project-local heartbeat data under `agent-work/tickets/<ticket-id>/`.

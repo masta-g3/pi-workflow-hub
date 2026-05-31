@@ -92,13 +92,13 @@
     live tmux.
   plan_file: agent-work/history/20260531_infra-004_tmux_dashboard.md
 - id: infra-005
-  status: pending
+  status: done
   description: Implement Pi extension heartbeat bridge and `/wf` command integration.
   priority: 1
   depends_on:
   - infra-004
   created_at: '2026-05-30'
-  completed_at: null
+  completed_at: '2026-05-31'
   epic: infra
   references:
   - agent-work/plans/infra-000.md
@@ -112,6 +112,7 @@
   it_works_when: It works when a Pi session loaded with the extension writes ticket/session
     heartbeat data and `/wf` opens or refreshes the workflow dashboard without duplicate
     extension registration.
+  plan_file: agent-work/history/20260531_infra-005_extension_heartbeat.md
 - id: infra-006
   status: pending
   description: Harden the shared-library boundary with Agent Hub-derived compatibility

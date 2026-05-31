@@ -163,6 +163,22 @@ test("missing heartbeat returns undefined and heartbeat round trips", async () =
   assert.deepEqual(await readWorkflowHeartbeat(projectRoot, "infra-003"), beat);
 });
 
+test("heartbeat accepts strict optional session and active theme metadata", async () => {
+  const projectRoot = await tempProject();
+  const beat = heartbeat({
+    sessionName: "infra work",
+    activeTheme: {
+      name: "night",
+      sourcePath: "/themes/night.json",
+      tokens: { accent: "#010203", muted: 245, text: "" },
+    },
+  });
+
+  await writeWorkflowHeartbeat(projectRoot, "infra-003", beat);
+
+  assert.deepEqual(await readWorkflowHeartbeat(projectRoot, "infra-003"), beat);
+});
+
 test("heartbeat persistence rejects unsupported, corrupt, incomplete, invalid, and mismatched state", async () => {
   const projectRoot = await tempProject();
   const path = ticketHeartbeatPath(projectRoot, "infra-003");
@@ -178,6 +194,15 @@ test("heartbeat persistence rejects unsupported, corrupt, incomplete, invalid, a
 
   await writeJsonAtomic(path, { ...heartbeat(), ticketId: "other-001" });
   await assert.rejects(() => readWorkflowHeartbeat(projectRoot, "infra-003"), /heartbeat\.json.*ticketId/);
+
+  await writeJsonAtomic(path, { ...heartbeat(), sessionName: 42 });
+  await assert.rejects(() => readWorkflowHeartbeat(projectRoot, "infra-003"), /heartbeat\.json.*sessionName/);
+
+  await writeJsonAtomic(path, { ...heartbeat(), activeTheme: { name: "night", extra: true } });
+  await assert.rejects(() => readWorkflowHeartbeat(projectRoot, "infra-003"), /heartbeat\.json.*activeTheme\.extra/);
+
+  await writeJsonAtomic(path, { ...heartbeat(), activeTheme: { tokens: { unknown: "#fff" } } });
+  await assert.rejects(() => readWorkflowHeartbeat(projectRoot, "infra-003"), /heartbeat\.json.*activeTheme\.tokens\.unknown/);
 
   await assert.rejects(() => writeWorkflowHeartbeat(projectRoot, "infra-003", heartbeat({ ticketId: "other-001" })), /ticketId/);
 
