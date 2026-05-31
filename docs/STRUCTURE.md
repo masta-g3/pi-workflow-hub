@@ -122,7 +122,7 @@ export interface FeatureTicket {
 
 ### Workflow view model
 
-`src/core/features.ts` also derives dashboard-ready workflow data without reading tmux/session state or artifact files:
+`src/core/features.ts` also derives dashboard-ready workflow data without reading tmux/session state:
 
 - missing or blank epics normalize to `Ungrouped`
 - terminal statuses are `done`, `abandoned`, and `superseded`
@@ -131,8 +131,40 @@ export interface FeatureTicket {
 - default completed filtering hides terminal tickets and fully terminal epics
 - ticket sorting is stable: non-terminal, status rank, unblocked, priority, original file order
 - artifact source is classified as feature metadata, active plan, or archived history from `plan_file`
+- workflow stage is derived from feature rows plus optional artifact evidence supplied by callers
 
-Key exported types are `WorkflowTicket`, `WorkflowEpic`, `WorkflowSnapshot`, and `WorkflowArtifact`; build snapshots with `buildWorkflowSnapshot(tickets, { showCompleted })`.
+Key exported types are `WorkflowTicket`, `WorkflowEpic`, `WorkflowSnapshot`, and `WorkflowArtifact`; build snapshots with `buildWorkflowSnapshot(tickets, { showCompleted, stageArtifactsByTicketId })`.
+
+### Workflow stage model
+
+`src/core/workflow-stage.ts` derives the durable workflow stage shown by the dashboard. Stages are evidence-based project state, not live Pi/tmux session state. The canonical stages are:
+
+```ts
+type WorkflowStage =
+  | "init"
+  | "prime"
+  | "plan"
+  | "execute"
+  | "review"
+  | "reflect"
+  | "commit"
+  | "done"
+  | "blocked";
+```
+
+Stage precedence is deterministic:
+
+1. terminal feature statuses (`done`, `abandoned`, `superseded`) → `done`
+2. incomplete or missing dependencies → `blocked`
+3. explicit ticket artifact hints under `agent-work/tickets/<ticket-id>/` → highest hinted phase (`commit` > `reflect` > `review` > `execute` > `plan` > `prime` > `init`)
+4. `plan_file` under `agent-work/history/` → `commit`
+5. existing non-history `plan_file` → `execute`
+6. missing or unchecked `plan_file` → `plan`
+7. no durable workflow evidence → `init`
+
+`completed_at` on a non-terminal row is inconsistency evidence; it does not override `status`. `references`, `steps`, and `it_works_when` do not imply `prime` because they can exist from backlog creation.
+
+The tiny artifact reader `readWorkflowStageArtifactState(projectRoot, ticket)` checks only the ticket's `plan_file` and direct children of `agent-work/tickets/<ticket-id>/`. Recognized hint filenames/directories are exact phase names (`init`, `prime`, `plan`, `execute`, `review`, `reflect`, `commit`) with `.md`, `.json`, or `.log` file extensions; `plan-md` maps to `plan`. Paths are resolved as project-relative and must stay inside the project root. Rich artifact inventories, previews, and repair/discovery of alternate paths belong to later flow work.
 
 ### Future session row
 

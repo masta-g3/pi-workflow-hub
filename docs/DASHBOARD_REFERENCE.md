@@ -137,6 +137,10 @@ Recommended status rendering:
 
 `blocked` is not a canonical `features.yaml` status. It should be derived from `depends_on` references whose tickets are not terminal-successful.
 
+### Workflow stage semantics
+
+The displayed workflow stage should come from durable project evidence, not live tmux/Pi session activity. Use the core stage model to classify tickets as `init`, `prime`, `plan`, `execute`, `review`, `reflect`, `commit`, `done`, or `blocked` from feature status, dependency blockers, `plan_file`, history paths, and explicit ticket-local phase hints. Show live session state separately in the active agent session summary.
+
 ### Sorting
 
 Initial recommendation:

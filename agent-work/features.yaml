@@ -336,13 +336,13 @@
     produce a detailed terminal UI/UX plan and component-level implementation guidance;
     execute against that plan.
 - id: flow-001
-  status: pending
+  status: done
   description: Derive workflow stage from feature rows and `agent-work/` artifacts.
   priority: 1
   depends_on:
   - infra-002
   created_at: '2026-05-30'
-  completed_at: null
+  completed_at: '2026-05-31'
   epic: flow
   references:
   - agent-work/plans/flow-000.md
@@ -355,6 +355,7 @@
   - Document ambiguity rules rather than guessing hidden state.
   it_works_when: It works when the code classifies each ticket into init/prime/plan/execute/review/reflect/commit/done/blocked
     using deterministic rules tested against artifact fixtures.
+  plan_file: agent-work/history/20260531_flow-001_workflow_stage.md
 - id: flow-002
   status: pending
   description: Resolve plan, history, ticket scratch, and summary artifact paths.

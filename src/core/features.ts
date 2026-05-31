@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { parse } from "yaml";
+import { deriveWorkflowStage, type WorkflowStageArtifactState, type WorkflowStageState } from "./workflow-stage.js";
 
 export const FEATURE_STATUSES = ["pending", "in_progress", "done", "abandoned", "superseded"] as const;
 export type FeatureStatus = (typeof FEATURE_STATUSES)[number];
@@ -38,6 +39,7 @@ export interface WorkflowTicket {
   blockedByMissing: string[];
   blocked: boolean;
   artifact: WorkflowArtifact;
+  stage: WorkflowStageState;
 }
 
 export interface WorkflowEpic {
@@ -64,6 +66,7 @@ export interface ParseFeaturesOptions {
 
 export interface BuildWorkflowSnapshotOptions {
   showCompleted?: boolean;
+  stageArtifactsByTicketId?: ReadonlyMap<string, WorkflowStageArtifactState> | Record<string, WorkflowStageArtifactState>;
 }
 
 export function parseFeaturesYaml(source: string, options: ParseFeaturesOptions = {}): FeatureTicket[] {
@@ -111,7 +114,7 @@ export function selectWorkflowArtifact(ticket: Pick<FeatureTicket, "status"> & P
 
 export function buildWorkflowSnapshot(tickets: FeatureTicket[], options: BuildWorkflowSnapshotOptions = {}): WorkflowSnapshot {
   const showCompleted = options.showCompleted ?? false;
-  const workflowTickets = deriveWorkflowTickets(tickets);
+  const workflowTickets = deriveWorkflowTickets(tickets, options.stageArtifactsByTicketId);
   const epicMap = new Map<string, WorkflowTicket[]>();
 
   for (const ticket of workflowTickets) {
@@ -145,7 +148,10 @@ export function buildWorkflowSnapshot(tickets: FeatureTicket[], options: BuildWo
   return { tickets: sortWorkflowTickets(workflowTickets), epics, showCompleted };
 }
 
-export function deriveWorkflowTickets(tickets: FeatureTicket[]): WorkflowTicket[] {
+export function deriveWorkflowTickets(
+  tickets: FeatureTicket[],
+  stageArtifactsByTicketId?: ReadonlyMap<string, WorkflowStageArtifactState> | Record<string, WorkflowStageArtifactState>,
+): WorkflowTicket[] {
   const ticketById = new Map(tickets.map((ticket) => [ticket.id, ticket]));
 
   return tickets.map((ticket, index) => {
@@ -165,6 +171,12 @@ export function deriveWorkflowTickets(tickets: FeatureTicket[]): WorkflowTicket[
       blockedByMissing,
       blocked: blockedBy.length > 0 || blockedByMissing.length > 0,
       artifact: selectWorkflowArtifact(ticket),
+      stage: deriveWorkflowStage({
+        ticket,
+        blockedBy,
+        blockedByMissing,
+        artifactState: getStageArtifactState(stageArtifactsByTicketId, ticket.id),
+      }),
     };
   });
 }
@@ -293,6 +305,21 @@ function normalizeEpic(epic: string | undefined): string {
   return epic;
 }
 
+function getStageArtifactState(
+  artifacts: ReadonlyMap<string, WorkflowStageArtifactState> | Record<string, WorkflowStageArtifactState> | undefined,
+  ticketId: string,
+): WorkflowStageArtifactState | undefined {
+  if (!artifacts) return undefined;
+  if (isArtifactMap(artifacts)) return artifacts.get(ticketId);
+  return artifacts[ticketId];
+}
+
+function isArtifactMap(
+  artifacts: ReadonlyMap<string, WorkflowStageArtifactState> | Record<string, WorkflowStageArtifactState>,
+): artifacts is ReadonlyMap<string, WorkflowStageArtifactState> {
+  return typeof (artifacts as ReadonlyMap<string, WorkflowStageArtifactState>).get === "function";
+}
+
 function sortWorkflowTickets(tickets: WorkflowTicket[]): WorkflowTicket[] {
   return [...tickets].sort(compareWorkflowTickets);
 }
@@ -316,7 +343,8 @@ function statusRank(status: FeatureStatus): number {
 }
 
 function isHistoryPath(path: string): boolean {
-  return path.startsWith("agent-work/history/") || path.includes("/history/");
+  const normalized = path.replaceAll("\\", "/");
+  return !normalized.startsWith("/") && !normalized.startsWith("../") && !normalized.includes("/../") && normalized.startsWith("agent-work/history/");
 }
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
