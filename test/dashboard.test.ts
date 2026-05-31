@@ -31,11 +31,18 @@ function fakeRunner(): DashboardRunner & { calls: Call[] } {
   };
 }
 
-test("dashboardEnv preserves Pi agent dir and records the project root", () => {
-  assert.deepEqual(dashboardEnv("/repo/project", { PI_CODING_AGENT_DIR: "/tmp/pi agent" }), {
-    PI_CODING_AGENT_DIR: "/tmp/pi agent",
-    [PROJECT_ROOT_ENV]: "/repo/project",
-  });
+test("dashboardEnv preserves Pi agent dir, records project root, and excludes Agent Hub env", () => {
+  assert.deepEqual(
+    dashboardEnv("/repo/project", {
+      PI_CODING_AGENT_DIR: "/tmp/pi agent",
+      PI_AGENT_HUB_DIR: "/tmp/pi-agent-hub",
+      PI_AGENT_HUB_SESSION_ID: "hub-session",
+    }),
+    {
+      PI_CODING_AGENT_DIR: "/tmp/pi agent",
+      [PROJECT_ROOT_ENV]: "/repo/project",
+    },
+  );
 });
 
 test("openDashboard creates and attaches dashboard outside tmux", async () => {

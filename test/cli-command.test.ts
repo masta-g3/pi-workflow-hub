@@ -8,6 +8,7 @@ test("dashboard tui command uses current node and CLI file", () => {
 
   assert.equal(command, "'/opt/node bin/node' '/pkg/wf-pi/dist/cli'\"'\"'s.js' tui");
   assert.doesNotMatch(command, /^wf-pi tui/);
+  assert.doesNotMatch(command, /pi-agent-hub|pi-hub|PI_AGENT_HUB|AGENT_HUB/);
 });
 
 test("extension dashboard command derives the packaged CLI from extension URL", () => {
@@ -18,4 +19,5 @@ test("extension dashboard command derives the packaged CLI from extension URL", 
 
   assert.equal(command, "'/opt/node bin/node' '/pkg/wf pi/dist/cli.js' tui");
   assert.doesNotMatch(command, /^wf-pi tui/);
+  assert.doesNotMatch(command, /pi-agent-hub|pi-hub|PI_AGENT_HUB|AGENT_HUB/);
 });

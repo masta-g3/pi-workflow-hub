@@ -99,7 +99,9 @@ test("configureDashboardStatusBar sets dashboard chrome", async () => {
 
   await configureDashboardStatusBar({ name: "wf-pi", cwd: "/repo/example-service" }, exec);
 
-  assert.deepEqual(exec.calls.map((call) => call.args), [
+  const statusArgs = exec.calls.map((call) => call.args);
+  assert.doesNotMatch(statusArgs.flat().join("\n"), /pi-agent-hub|pi-hub|PI_AGENT_HUB|AGENT_HUB|alt\+r rename/);
+  assert.deepEqual(statusArgs, [
     [
       "set-option",
       "-t",

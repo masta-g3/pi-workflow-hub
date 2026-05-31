@@ -229,10 +229,16 @@ test("session lifecycle writes heartbeat state and clears timers on shutdown", a
   assert.ok(deps.timeouts.every((timer) => timer.cleared));
 });
 
-test("missing workflow env skips heartbeat writes and timers", async () => {
+test("missing workflow env skips heartbeat writes and ignores Agent Hub env", async () => {
   const project = await tempProject();
   const pi = fakePi();
-  const deps = extensionDeps({ env: { [PROJECT_ROOT_ENV]: project } });
+  const deps = extensionDeps({
+    env: {
+      [PROJECT_ROOT_ENV]: project,
+      PI_AGENT_HUB_DIR: "/tmp/pi-agent-hub",
+      PI_AGENT_HUB_SESSION_ID: "hub-session",
+    },
+  });
   createWorkflowDashboardExtension(deps)(pi as never);
 
   await emit(pi, "session_start", piContext(project));
@@ -308,6 +314,8 @@ test("/wf opens the dashboard through the shared launcher", async () => {
     env: {
       [PROJECT_ROOT_ENV]: "/repo/project",
       PI_CODING_AGENT_DIR: "/tmp/pi agent",
+      PI_AGENT_HUB_DIR: "/tmp/pi-agent-hub",
+      PI_AGENT_HUB_SESSION_ID: "hub-session",
       TMUX: "/tmp/tmux",
     },
   });

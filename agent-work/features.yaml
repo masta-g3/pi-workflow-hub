@@ -114,7 +114,7 @@
     extension registration.
   plan_file: agent-work/history/20260531_infra-005_extension_heartbeat.md
 - id: infra-006
-  status: pending
+  status: done
   description: Harden the shared-library boundary with Agent Hub-derived compatibility
     tests.
   priority: 2
@@ -123,7 +123,7 @@
   - infra-004
   - infra-005
   created_at: '2026-05-30'
-  completed_at: null
+  completed_at: '2026-05-31'
   epic: infra
   references:
   - agent-work/plans/infra-000.md
@@ -138,6 +138,7 @@
   it_works_when: It works when adapted Agent Hub behavior has focused tests proving
     wf-specific names, paths, restart semantics, and extension idempotency without
     importing accidental generic dashboard state.
+  plan_file: agent-work/history/20260531_infra-006_compatibility_tests.md
 - id: dash-001
   status: done
   description: Design the workflow dashboard information architecture and terminal

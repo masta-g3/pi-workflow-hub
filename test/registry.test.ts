@@ -73,8 +73,17 @@ test("session registry rejects unsupported versions, corrupt JSON, and ticket mi
   await writeJsonAtomic(path, { version: 1, session: session({ ticketId: "other-001" }) });
   await assert.rejects(() => loadTicketSessionRegistry(projectRoot, "infra-003"), /session\.json.*ticketId/);
 
-  await writeJsonAtomic(path, { version: 1, session: { ...session(), description: "canonical feature data does not belong here" } });
-  await assert.rejects(() => loadTicketSessionRegistry(projectRoot, "infra-003"), /session\.json.*description/);
+  for (const [field, value] of Object.entries({
+    description: "canonical feature data does not belong here",
+    priority: 1,
+    epic: "infra",
+    depends_on: ["infra-001"],
+    group: "generic hub grouping does not belong here",
+    stateDir: "/tmp/pi-agent-hub",
+  })) {
+    await writeJsonAtomic(path, { version: 1, session: { ...session(), [field]: value } });
+    await assert.rejects(() => loadTicketSessionRegistry(projectRoot, "infra-003"), new RegExp(`session\\.json.*${field}`));
+  }
 
   await rm(path, { force: true });
   await writeJsonAtomic(path, { version: 1, session: {} });
@@ -197,6 +206,15 @@ test("heartbeat persistence rejects unsupported, corrupt, incomplete, invalid, a
 
   await writeJsonAtomic(path, { ...heartbeat(), sessionName: 42 });
   await assert.rejects(() => readWorkflowHeartbeat(projectRoot, "infra-003"), /heartbeat\.json.*sessionName/);
+
+  for (const [field, value] of Object.entries({
+    agentHubSessionId: "hub-session",
+    group: "generic hub grouping does not belong here",
+    stateDir: "/tmp/pi-agent-hub",
+  })) {
+    await writeJsonAtomic(path, { ...heartbeat(), [field]: value });
+    await assert.rejects(() => readWorkflowHeartbeat(projectRoot, "infra-003"), new RegExp(`heartbeat\\.json.*${field}`));
+  }
 
   await writeJsonAtomic(path, { ...heartbeat(), activeTheme: { name: "night", extra: true } });
   await assert.rejects(() => readWorkflowHeartbeat(projectRoot, "infra-003"), /heartbeat\.json.*activeTheme\.extra/);

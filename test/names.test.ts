@@ -23,6 +23,6 @@ test("workflow names use wf-pi constants", () => {
 test("workflow names do not leak Agent Hub product names", () => {
   const values = [APP_NAME, CLI_COMMAND, DASHBOARD_SESSION_NAME, PROJECT_ROOT_ENV, TICKET_SESSION_PREFIX, WORKFLOW_TICKET_ID_ENV, WORKFLOW_SESSION_ID_ENV];
   for (const value of values) {
-    assert.doesNotMatch(value, /pi-agent-hub|pi-hub|PI_AGENT_HUB/);
+    assert.doesNotMatch(value, /pi-agent-hub|pi-hub|PI_AGENT_HUB|AGENT_HUB/);
   }
 });

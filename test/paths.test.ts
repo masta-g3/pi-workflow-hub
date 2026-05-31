@@ -15,6 +15,15 @@ import {
 
 test("derives project-local ticket state paths", () => {
   const root = join(tmpdir(), "wf-pi-project");
+  const paths = [
+    agentWorkDir(root),
+    ticketsStateDir(root),
+    ticketStateDir(root, "infra-003"),
+    ticketSessionPath(root, "infra-003"),
+    ticketHeartbeatPath(root, "infra-003"),
+    ticketSessionLockPath(root, "infra-003"),
+    ticketLogsDir(root, "infra-003"),
+  ];
 
   assert.equal(agentWorkDir(root), join(root, "agent-work"));
   assert.equal(ticketsStateDir(root), join(root, "agent-work", "tickets"));
@@ -23,6 +32,8 @@ test("derives project-local ticket state paths", () => {
   assert.equal(ticketHeartbeatPath(root, "infra-003"), join(root, "agent-work", "tickets", "infra-003", "heartbeat.json"));
   assert.equal(ticketSessionLockPath(root, "infra-003"), join(root, "agent-work", "tickets", "infra-003", "session.lock"));
   assert.equal(ticketLogsDir(root, "infra-003"), join(root, "agent-work", "tickets", "infra-003", "logs"));
+  assert.ok(paths.every((path) => path.startsWith(join(root, "agent-work"))));
+  assert.doesNotMatch(paths.join("\n"), /\.pi|pi-agent-hub|pi-hub|PI_AGENT_HUB|AGENT_HUB/);
 });
 
 test("resolves relative project roots", () => {
