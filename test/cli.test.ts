@@ -10,6 +10,7 @@ import {
   type DispatchWorkflowActionInput,
   type OpenDashboardInput,
   type OpenTicketSessionInput,
+  type RunDashboardTuiInput,
 } from "../src/cli.js";
 import { readTicketArtifactInventory } from "../src/core/artifacts.js";
 import { readFeaturesFile } from "../src/core/features.js";
@@ -27,13 +28,15 @@ async function tempProject(features = `- id: infra-004
   return dir;
 }
 
-function deps(overrides: Partial<CliDeps> = {}): CliDeps & { dashboards: OpenDashboardInput[]; ticketSessions: OpenTicketSessionInput[]; dispatches: DispatchWorkflowActionInput[]; output: string[] } {
+function deps(overrides: Partial<CliDeps> = {}): CliDeps & { dashboards: OpenDashboardInput[]; tuiRuns: RunDashboardTuiInput[]; ticketSessions: OpenTicketSessionInput[]; dispatches: DispatchWorkflowActionInput[]; output: string[] } {
   const dashboards: OpenDashboardInput[] = [];
+  const tuiRuns: RunDashboardTuiInput[] = [];
   const ticketSessions: OpenTicketSessionInput[] = [];
   const dispatches: DispatchWorkflowActionInput[] = [];
   const output: string[] = [];
   return {
     dashboards,
+    tuiRuns,
     ticketSessions,
     dispatches,
     output,
@@ -42,6 +45,9 @@ function deps(overrides: Partial<CliDeps> = {}): CliDeps & { dashboards: OpenDas
     },
     async openDashboard(input) {
       dashboards.push(input);
+    },
+    async runDashboardTui(input) {
+      tuiRuns.push(input);
     },
     async openTicketSession(input) {
       ticketSessions.push(input);
@@ -86,17 +92,15 @@ test("dashboard command detects inside tmux", async () => {
   assert.equal(fake.dashboards[0]?.insideTmux, true);
 });
 
-test("tui command runs the direct placeholder against the provided cwd", async () => {
+test("tui command runs the direct dashboard TUI against the provided cwd", async () => {
   const project = await tempProject();
   const fake = deps();
 
   await runCli({ argv: ["tui"], cwd: project, env: {}, nodePath: "/node", cliFile: "/cli.js" }, fake);
 
   assert.deepEqual(fake.dashboards, []);
-  assert.deepEqual(fake.output, [
-    `wf-pi-extension: 1 ticket(s) in ${join(project, "agent-work", "features.yaml")}`,
-    "Dashboard TUI will be implemented in the first feature epic.",
-  ]);
+  assert.deepEqual(fake.tuiRuns, [{ cwd: project }]);
+  assert.deepEqual(fake.output, []);
 });
 
 test("help prints usage without tmux", async () => {

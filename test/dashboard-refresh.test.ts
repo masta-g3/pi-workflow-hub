@@ -1,0 +1,119 @@
+import assert from "node:assert/strict";
+import { mkdir, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { mkdtemp } from "node:fs/promises";
+import { test } from "node:test";
+import { ticketHeartbeatPath } from "../src/core/paths.js";
+import { createWorkflowSessionRecord, saveTicketSessionRegistry, writeWorkflowHeartbeat } from "../src/core/registry.js";
+import { readDashboardRefreshData } from "../src/app/dashboard-refresh.js";
+import { writeJsonAtomic } from "../src/core/atomic-json.js";
+import { defaultDashboardState } from "../src/tui/dashboard-state.js";
+
+async function tempProject(features: string): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), "wf-pi-refresh-"));
+  await mkdir(join(dir, "agent-work"), { recursive: true });
+  await writeFile(join(dir, "agent-work", "features.yaml"), features, "utf8");
+  return dir;
+}
+
+test("dashboard refresh data loads artifacts, outcomes, stage hints, and session rows", async () => {
+  const projectRoot = await tempProject(`- id: flow-007
+  status: in_progress
+  description: Refresh dashboard files
+  priority: 3
+  depends_on: []
+  epic: flow
+  plan_file: agent-work/plans/flow-007.md
+- id: flow-008
+  status: pending
+  description: Filter preserving work
+  priority: 4
+  depends_on: []
+  epic: flow
+`);
+  await mkdir(join(projectRoot, "agent-work", "plans"), { recursive: true });
+  await mkdir(join(projectRoot, "agent-work", "tickets", "flow-007"), { recursive: true });
+  await writeFile(join(projectRoot, "agent-work", "plans", "flow-007.md"), "# flow-007 plan\n", "utf8");
+  await writeFile(join(projectRoot, "agent-work", "tickets", "flow-007", "review.md"), "# review hint\n", "utf8");
+  await writeFile(join(projectRoot, "agent-work", "tickets", "flow-007", "summary.md"), "# Outcome\nRefreshed dashboard\n", "utf8");
+
+  const session = createWorkflowSessionRecord({
+    ticketId: "flow-007",
+    projectCwd: projectRoot,
+    sessionId: "session-1",
+    now: 10,
+  });
+  await saveTicketSessionRegistry(projectRoot, "flow-007", { version: 1, session: { ...session, status: "running", model: "sonnet", updatedAt: 20 } });
+  await writeWorkflowHeartbeat(projectRoot, "flow-007", {
+    version: 1,
+    workflowSessionId: "session-1",
+    ticketId: "flow-007",
+    projectCwd: projectRoot,
+    state: "waiting",
+    stateSince: 25,
+    updatedAt: 30,
+    message: "idle for review",
+    model: "opus",
+  });
+
+  const data = await readDashboardRefreshData({
+    projectRoot,
+    state: { ...defaultDashboardState, selectedEpicId: "flow", selectedTicketId: "flow-007", filter: { ...defaultDashboardState.filter, text: "refresh" } },
+  });
+
+  assert.equal(data.sourcePath, "agent-work/features.yaml");
+  assert.equal(data.snapshot.tickets.find((ticket) => ticket.ticket.id === "flow-007")?.stage.stage, "review");
+  assert.equal(data.state.selectedTicketId, "flow-007");
+  assert.equal(data.state.filter.text, "refresh");
+  assert.equal(data.artifactsByTicketId.get("flow-007")?.current.path, "agent-work/plans/flow-007.md");
+  assert.deepEqual(data.actionsByTicketId.get("flow-007")?.map((action) => action.id), ["open-plan", "open-archive"]);
+  assert.equal(data.outcomeByTicketId.get("flow-007")?.message, "summary parsed");
+  assert.equal(data.modelByTicketId.get("flow-007"), "opus");
+  assert.equal(data.liveSessionCount, 1);
+  assert.deepEqual(data.sessionsByTicketId.get("flow-007"), [
+    {
+      id: "session-1",
+      status: "waiting",
+      tmuxSession: session.tmuxSession,
+      modelLabel: "opus",
+      updatedAt: 30,
+      message: "idle for review",
+    },
+  ]);
+});
+
+test("dashboard refresh data moves invisible selections through existing dashboard state rules", async () => {
+  const projectRoot = await tempProject(`- id: flow-008
+  status: pending
+  description: Remaining work
+  priority: 1
+  depends_on: []
+  epic: flow
+`);
+
+  const data = await readDashboardRefreshData({
+    projectRoot,
+    state: { ...defaultDashboardState, selectedEpicId: "flow", selectedTicketId: "flow-007" },
+  });
+
+  assert.equal(data.state.selectedEpicId, "flow");
+  assert.equal(data.state.selectedTicketId, "flow-008");
+});
+
+test("dashboard refresh data reports corrupt heartbeat with path context", async () => {
+  const projectRoot = await tempProject(`- id: flow-007
+  status: pending
+  description: Refresh dashboard files
+  priority: 3
+  depends_on: []
+  epic: flow
+`);
+  await mkdir(join(projectRoot, "agent-work", "tickets", "flow-007"), { recursive: true });
+  await writeJsonAtomic(ticketHeartbeatPath(projectRoot, "flow-007"), { version: 2 });
+
+  await assert.rejects(
+    () => readDashboardRefreshData({ projectRoot, state: defaultDashboardState }),
+    /heartbeat\.json.*unsupported/,
+  );
+});

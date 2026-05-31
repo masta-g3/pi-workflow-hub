@@ -223,6 +223,8 @@ test("workflow dashboard render includes top strip, footer, and resize banners",
   assert.match(large.split("\n")[0] ?? "", /wf dashboard/);
   assert.match(large.split("\n")[0] ?? "", /source: agent-work\/features\.yaml/);
   assert.match(large.split("\n")[0] ?? "", /sync: synced 12s ago/);
+  assert.match(renderWorkflowDashboard({ snapshot, columns: 150, rows: 45, syncLabel: "stale 1s" }).split("\n")[0] ?? "", /sync: stale 1s/);
+  assert.match(renderWorkflowDashboard({ snapshot, columns: 150, rows: 45, syncLabel: "error: invalid YAML" }).split("\n")[0] ?? "", /sync: error: invalid YAML/);
   assert.match(large.split("\n")[0] ?? "", /live: 3/);
   assert.match(large.split("\n").at(-1) ?? "", /↑\/↓ move/);
   assert.match(large.split("\n").at(-1) ?? "", /c completed/);

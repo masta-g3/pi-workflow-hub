@@ -287,6 +287,16 @@ The v1 registry supports one active session per ticket. `createWorkflowSessionRe
 
 The renderer consumes the resolved dashboard view plus injected chrome values such as source path, sync label, and live count. It targets large terminals with a top status strip, responsive `xl`/`lg` three-pane body, compact epic rows, dense ticket cards, filter/completed affordances, footer hints, and resize banners for unsupported or too-short sizes. The selected-ticket detail pane is a compact stack: ticket summary, current artifact/outcome, compact artifact actions, workflow explanation, injected preview lines, artifact inventory summary, injected agent session rows, and metadata. Width-sensitive code is centralized through Pi TUI helpers (`visibleWidth`, `truncateToWidth`, `wrapTextWithAnsi`) and is tested with structural invariants instead of a live terminal.
 
+### Dashboard refresh loop
+
+`src/core/refresh.ts`, `src/app/dashboard-refresh.ts`, `src/app/refresh-watch.ts`, and `src/app/dashboard-tui.ts` connect project files to the renderer without adding a keyboard loop. The pure refresh reducer tracks `init`, `synced`, `stale`, and `error` states and formats monochrome-safe sync labels such as `synced now`, `stale 1s`, and `error: <message>`. It has no filesystem or timer dependencies.
+
+`readDashboardRefreshData(projectRoot, state)` reads one render-ready dashboard snapshot from the project: `agent-work/features.yaml`, workflow-stage artifact hints, ticket artifact inventories, outcome summaries, session registries, and heartbeats. It returns injected maps for the pure TUI state resolver and normalizes selection through `resolveDashboardView(...)`, so selected ticket IDs and filters survive refreshes when still visible and move only through existing nearest-visible rules.
+
+`refresh-watch.ts` uses deterministic polling instead of recursive `fs.watch`. It fingerprints `agent-work/features.yaml`, direct files in `agent-work/plans/` and `agent-work/history/`, direct ticket directories under `agent-work/tickets/`, and direct children of each discovered ticket directory. Fingerprint changes mark the dashboard stale immediately and debounce reloads by default (`1000ms` poll interval, `250ms` debounce). Missing optional artifact directories are allowed; scanner errors surface as sync errors.
+
+`dashboard-tui.ts` is a minimal non-interactive redraw runner for `wf-pi tui`. It starts the watcher before the first data load so the fingerprint baseline covers startup edits, serializes refresh loads so older reloads cannot overwrite newer state, keeps the current `DashboardState`, retains the last successful dashboard data during reload failures, renders an initial error screen when no snapshot has loaded yet, and clears/redraws stdout on successful, stale, or error state changes. It deliberately does not read stdin, implement navigation, edit filters, or own workflow actions.
+
 ### Tmux command substrate and dashboard launcher
 
 `src/core/names.ts`, `src/core/cli-command.ts`, `src/core/chrome.ts`, `src/core/tmux.ts`, `src/core/pi-process.ts`, and `src/core/extension-path.ts` define the workflow-specific terminal substrate. The stable dashboard tmux session is named `wf-pi`; ticket session names use the reserved `wf-pi-ticket-` prefix followed by the full stable workflow session ID, not the ticket ID and not a truncated ID. Ticket description changes only affect derived display titles; ticket ID migration is treated as a different ticket path in v1. The v1 registry enforces one active session per ticket and validates the recorded tmux name for that row; it does not scan other ticket registries or live tmux sessions. Tmux command generation is centralized and tested with fake executors, not live tmux:
@@ -321,7 +331,7 @@ Outside tmux it attaches with `tmux attach-session -t <ticket session>`. Inside 
 ```text
 wf-pi              open/switch/attach the stable dashboard tmux session
 wf-pi dashboard    same as default
-wf-pi tui          run the current direct dashboard placeholder in this terminal
+wf-pi tui          run the direct dashboard renderer in this terminal
 wf-pi open-ticket <ticket-id>    open or attach the ticket Pi tmux session
 wf-pi dispatch <ticket-id> <action> [--yes]  send a workflow prompt to a live ticket session
 wf-pi open-plan <ticket-id>      print the resolved active plan path

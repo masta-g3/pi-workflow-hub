@@ -477,14 +477,14 @@
     sections and keyboard actions can open/copy the relevant plan or archive paths.
   plan_file: agent-work/history/20260531_flow-006_outcome_actions.md
 - id: flow-007
-  status: pending
+  status: done
   description: Implement file watching and refresh sync indicators.
   priority: 3
   depends_on:
   - flow-004
   - dash-002
   created_at: '2026-05-30'
-  completed_at: null
+  completed_at: '2026-05-31'
   epic: flow
   references:
   - agent-work/plans/flow-000.md
@@ -497,6 +497,7 @@
   it_works_when: It works when edits to `features.yaml` or related artifacts refresh
     the dashboard, update `synced/stale/error` indicators, and preserve user selection/filter
     state.
+  plan_file: agent-work/history/20260531_flow-007_refresh_sync.md
 - id: sess-001
   status: done
   description: Define ticket session registry and tmux naming conventions.

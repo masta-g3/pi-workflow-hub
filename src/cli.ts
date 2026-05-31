@@ -2,6 +2,7 @@
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openDashboard, dashboardEnv, type OpenDashboardOptions } from "./app/dashboard.js";
+import { runDashboardTui, type RunDashboardTuiInput as DashboardTuiInput } from "./app/dashboard-tui.js";
 import { openTicketSession, type OpenTicketSessionOptions } from "./app/ticket-session.js";
 import {
   dispatchWorkflowAction,
@@ -16,6 +17,7 @@ import { hasTmux } from "./core/tmux.js";
 import { isWorkflowActionId } from "./core/workflow-actions.js";
 
 export type OpenDashboardInput = OpenDashboardOptions;
+export type RunDashboardTuiInput = DashboardTuiInput;
 export type OpenTicketSessionInput = OpenTicketSessionOptions;
 export type DispatchWorkflowActionInput = DispatchWorkflowActionOptions;
 
@@ -30,6 +32,7 @@ export interface CliInput {
 export interface CliDeps {
   hasTmux(): Promise<boolean>;
   openDashboard(input: OpenDashboardInput): Promise<void>;
+  runDashboardTui(input: RunDashboardTuiInput): Promise<void>;
   openTicketSession(input: OpenTicketSessionInput): Promise<unknown>;
   dispatchWorkflowAction(input: DispatchWorkflowActionInput): Promise<DispatchWorkflowActionResult>;
   readFeaturesFile(path: string): Promise<FeatureTicket[]>;
@@ -40,6 +43,7 @@ export interface CliDeps {
 const realCliDeps: CliDeps = {
   hasTmux,
   openDashboard,
+  runDashboardTui,
   openTicketSession,
   dispatchWorkflowAction,
   readFeaturesFile,
@@ -57,7 +61,7 @@ export async function runCli(input: CliInput, deps: CliDeps = realCliDeps): Prom
       await runDashboard(input, deps);
       return;
     case "tui":
-      await runTuiPlaceholder(input.cwd, deps);
+      await deps.runDashboardTui({ cwd: input.cwd });
       return;
     case "open-plan":
       await runOpenArtifactPath(input.cwd, input.argv[1], "open-plan", deps);
@@ -100,14 +104,6 @@ async function runDashboard(input: CliInput, deps: CliDeps): Promise<void> {
     insideTmux: Boolean(input.env.TMUX),
     env: dashboardEnv(input.cwd, input.env),
   });
-}
-
-async function runTuiPlaceholder(cwd: string, deps: CliDeps): Promise<void> {
-  const featuresPath = join(cwd, DEFAULT_FEATURES_PATH);
-  const features = await deps.readFeaturesFile(featuresPath);
-
-  deps.print(`wf-pi-extension: ${features.length} ticket(s) in ${featuresPath}`);
-  deps.print("Dashboard TUI will be implemented in the first feature epic.");
 }
 
 async function runOpenTicket(input: CliInput, deps: CliDeps): Promise<void> {
