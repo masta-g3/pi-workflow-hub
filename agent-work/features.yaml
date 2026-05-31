@@ -822,7 +822,7 @@
     evidence.
   plan_file: agent-work/history/20260531_dash-008_visual_tui_alignment.md
 - id: ship-006
-  status: pending
+  status: done
   description: Add a mandatory screenshot-based visual inspection gate for TUI/UI
     workflow tickets.
   priority: 1
@@ -830,7 +830,7 @@
   - dash-008
   - ship-002
   created_at: '2026-05-31'
-  completed_at: null
+  completed_at: '2026-05-31'
   epic: ship
   discovered_from: User requested that every UI change be visually inspected with
     screenshots so the app stays aligned with the target reference.
@@ -849,3 +849,4 @@
   it_works_when: It works when UI/TUI tickets have an explicit screenshot/render inspection
     requirement, the command/process is documented, and review/commit checks verify
     the visual artifact or recorded assessment exists.
+  plan_file: agent-work/history/20260531_ship-006_visual_qa_gate.md

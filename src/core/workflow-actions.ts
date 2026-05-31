@@ -55,10 +55,16 @@ export function buildWorkflowActionPrompt(input: BuildWorkflowActionPromptInput)
     "Set SKILLS_ROOT=$HOME/.pi/agent/skills.",
     `Use and follow: $SKILLS_ROOT/${definition.skill}/SKILL.md.`,
     ...contextLines(ticket),
+    "",
+    visualQaGateLine(ticket.id),
     ...actionLines(input.action, planPath),
   ];
 
   return lines.join("\n");
+}
+
+function visualQaGateLine(ticketId: string): string {
+  return `Visual QA gate: if this is a dashboard/TUI/UI workflow ticket, preserve visual evidence under agent-work/tickets/${ticketId}/ and run npm run visual:check -- ${ticketId} before review/commit handoff. If the command is missing, was not run, or exits non-zero, report BLOCKED instead of approving, reflecting, committing, or marking the ticket done. ANSI/text tmux captures are acceptable when PNG capture is impractical.`;
 }
 
 function contextLines(ticket: BuildWorkflowActionPromptInput["ticket"]): string[] {

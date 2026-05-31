@@ -11,6 +11,7 @@
   "files": [
     "dist/src",
     "dist/cli.js",
+    "scripts/check-visual-qa.mjs",
     "README.md",
     "docs/*.md",
     "agent-work/wf-pi-extension.png"
@@ -18,6 +19,7 @@
   "scripts": {
     "build": "rm -rf dist && tsc -p tsconfig.json && node scripts/link-cli.mjs",
     "test": "npm run build && node --test dist/test/*.test.js",
+    "visual:check": "node scripts/check-visual-qa.mjs",
     "package:check": "npm run test && node scripts/package-check.mjs"
   },
   "keywords": [

@@ -357,6 +357,36 @@ Initial implementation can keep this as in-memory UI state. Later versions may p
 - If `features.yaml` changes on disk, refresh the dashboard without requiring restart.
 - Malformed YAML should show an explicit error panel and keep the last valid snapshot visible if available.
 
+## Mandatory visual QA gate
+
+Future dashboard/TUI/UI workflow tickets must preserve visual evidence under `agent-work/tickets/<ticket-id>/` and pass the repo-local gate before review or commit handoff:
+
+```bash
+npm run visual:check -- <ticket-id>
+```
+
+Required evidence:
+
+- a reference/target artifact, usually `agent-work/wf-pi-extension.png` copied into `agent-work/tickets/<ticket-id>/` as a supported file such as `reference-target.png`;
+- a before/current capture;
+- an after/result capture;
+- `visual-notes.md` describing the reference inspected, baseline/current state, after capture, comparison result, and intentional differences.
+
+ANSI/text tmux captures are acceptable when PNG capture is impractical. `agent-work/tickets/dash-008/` is the exemplar; it includes reference, before, after, and visual notes. A non-hanging after-capture recipe is:
+
+```bash
+npm run build
+SESSION=wf-pi-<ticket-id>-after
+tmux kill-session -t "$SESSION" 2>/dev/null || true
+tmux new-session -d -x 150 -y 45 -s "$SESSION" 'node dist/cli.js tui'
+sleep 2
+tmux capture-pane -t "$SESSION" -e -p -S -45 > agent-work/tickets/<ticket-id>/after-live.ansi
+tmux capture-pane -t "$SESSION" -p -S -45 > agent-work/tickets/<ticket-id>/after-live.txt
+tmux kill-session -t "$SESSION"
+```
+
+If the gate is missing, was not run, or exits non-zero for a UI ticket, report `BLOCKED` instead of approving, committing, or marking the ticket done.
+
 ## Implementation notes for future epics
 
 - Build a pure view model before building terminal rendering.

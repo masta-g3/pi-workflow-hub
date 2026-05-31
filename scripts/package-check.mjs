@@ -10,6 +10,7 @@ const requiredFiles = [
   "dist/src/index.js",
   "dist/src/extension/index.js",
   "dist/src/index.d.ts",
+  "scripts/check-visual-qa.mjs",
   "docs/STRUCTURE.md",
   "docs/DASHBOARD_REFERENCE.md",
   "docs/AGENT_HUB_FEATURES_TO_BORROW.md",

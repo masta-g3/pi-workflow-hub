@@ -80,3 +80,14 @@ test("commit prompt is explicitly confirmation-worthy and keeps context", () => 
   assert.match(prompt, /Proceed only because the caller explicitly confirmed this action\./);
   assert.match(prompt, /Run only this commit phase\. Do not execute implementation, review, or reflect before committing\./);
 });
+
+test("workflow prompts fail closed on missing visual QA for UI tickets", () => {
+  for (const action of ["execute", "review", "reflect", "commit"] as const) {
+    const prompt = buildWorkflowActionPrompt({ action, ticket, projectRoot: "/repo/project" });
+
+    assert.match(prompt, /Visual QA gate: if this is a dashboard\/TUI\/UI workflow ticket/);
+    assert.match(prompt, /npm run visual:check -- flow-003/);
+    assert.match(prompt, /report BLOCKED instead of approving, reflecting, committing, or marking the ticket done/);
+    assert.match(prompt, /ANSI\/text tmux captures are acceptable when PNG capture is impractical/);
+  }
+});

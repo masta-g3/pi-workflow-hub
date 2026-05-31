@@ -509,7 +509,28 @@ The reference image lives at `agent-work/wf-pi-extension.png`. The dashboard sho
   - done: success/green
   - abandoned/superseded: dim
 
-Dashboard/TUI tickets require visual QA evidence under `agent-work/tickets/<ticket-id>/`: preserve the target/reference image, a before capture, an after capture, and short visual notes. ANSI/text tmux captures are acceptable when a non-interactive PNG capture is not practical. Reviews should compare against the reference without overclaiming parity; intentional differences include not advertising unimplemented keys from the reference screenshot.
+### Mandatory visual QA gate
+
+Dashboard/TUI/UI workflow tickets require visual QA evidence under `agent-work/tickets/<ticket-id>/`: preserve a target/reference artifact, a before/current capture, an after/result capture, and `visual-notes.md` comparing the result with intentional differences. Accepted capture formats include PNG/JPG/WebP/GIF plus ANSI/text tmux captures when a non-interactive image capture is not practical. Before review or commit handoff, run:
+
+```bash
+npm run visual:check -- <ticket-id>
+```
+
+The gate fails if required artifact groups or comparison notes are missing. `dash-008` is the reference example. The default non-hanging terminal capture recipe is:
+
+```bash
+npm run build
+SESSION=wf-pi-<ticket-id>-after
+tmux kill-session -t "$SESSION" 2>/dev/null || true
+tmux new-session -d -x 150 -y 45 -s "$SESSION" 'node dist/cli.js tui'
+sleep 2
+tmux capture-pane -t "$SESSION" -e -p -S -45 > agent-work/tickets/<ticket-id>/after-live.ansi
+tmux capture-pane -t "$SESSION" -p -S -45 > agent-work/tickets/<ticket-id>/after-live.txt
+tmux kill-session -t "$SESSION"
+```
+
+Use `before-*` filenames with the same recipe before visual changes when needed. Reviews should compare against the reference without overclaiming parity; intentional differences include not advertising unimplemented keys from the reference screenshot.
 
 ## Key patterns
 
