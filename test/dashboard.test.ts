@@ -1,4 +1,8 @@
 import assert from "node:assert/strict";
+import { mkdir, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { mkdtemp } from "node:fs/promises";
 import { test } from "node:test";
 import { DASHBOARD_SESSION, dashboardEnv, openDashboard, type DashboardRunner } from "../src/app/dashboard.js";
 import { PROJECT_ROOT_ENV } from "../src/core/names.js";
@@ -71,6 +75,21 @@ test("openDashboard creates and attaches dashboard outside tmux", async () => {
     "PI_CODING_AGENT_DIR='/tmp/pi' WF_PI_PROJECT_ROOT='/repo' '/node' '/pkg/cli.js' tui",
   ]);
   assert.deepEqual(runner.calls, [{ command: "tmux", args: ["attach-session", "-t", DASHBOARD_SESSION] }]);
+});
+
+test("openDashboard applies Pi theme tokens to dashboard tmux chrome", async () => {
+  const project = await mkdtemp(join(tmpdir(), "wf-pi-dashboard-theme-"));
+  await mkdir(join(project, ".pi", "themes"), { recursive: true });
+  await writeFile(join(project, ".pi", "settings.json"), JSON.stringify({ theme: "wf-theme" }), "utf8");
+  await writeFile(join(project, ".pi", "themes", "wf-theme.json"), JSON.stringify({ colors: { text: "#111111", statusLineBg: "#eeeeee", muted: "#777777" } }), "utf8");
+  const tmux = fakeTmux(true);
+  const runner = fakeRunner();
+
+  await openDashboard({ cwd: project, command: "'/node' '/pkg/cli.js' tui", insideTmux: false }, tmux, runner);
+
+  const args = tmux.calls.find((call) => call.args[0] === "set-option")?.args.join("\n") ?? "";
+  assert.match(args, /status-style\nbg=#eeeeee,fg=#111111/);
+  assert.match(args, /#\[fg=#777777\]dashboard#\[default\]/);
 });
 
 test("openDashboard attaches existing dashboard outside tmux", async () => {

@@ -9,6 +9,7 @@ import {
   switchClient,
   type TmuxExec,
 } from "../core/tmux.js";
+import { loadDashboardTheme } from "../tui/theme.js";
 
 export const DASHBOARD_SESSION = DASHBOARD_SESSION_NAME;
 
@@ -55,7 +56,8 @@ export async function openDashboard(
     );
   }
 
-  await configureDashboardStatusBar({ name: DASHBOARD_SESSION, cwd: options.cwd }, exec);
+  const theme = await loadDashboardTheme({ cwd: options.cwd, env: { ...process.env, ...options.env } });
+  await configureDashboardStatusBar({ name: DASHBOARD_SESSION, cwd: options.cwd, theme }, exec);
 
   if (options.insideTmux) {
     await switchClient(DASHBOARD_SESSION, exec);

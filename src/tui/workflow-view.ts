@@ -98,26 +98,28 @@ function renderTopStrip(input: DashboardRenderInput, view: DashboardView, styles
   const sourcePath = input.sourcePath ?? DEFAULT_FEATURES_PATH;
   const syncLabel = input.syncLabel ?? "—";
   const liveSessionCount = input.liveSessionCount ?? 0;
-  const completed = view.state.showCompleted ? "shown" : "hidden";
+  const completed = styles.muted(view.state.showCompleted ? "shown" : "hidden");
   const filter = filterSummary(view.state.filter);
-  const filterPart = filter ? `  filter: ${filter}` : "";
-  const line = ` wf dashboard  source: ${sourcePath}  sync: ${syncLabel}  live: ${liveSessionCount}  completed: ${completed}${filterPart}`;
+  const filterPart = filter ? `  filter: ${styles.muted(filter)}` : "";
+  const sync = syncLabel.startsWith("error:") ? styles.error(syncLabel) : syncLabel.startsWith("stale") ? styles.warning(syncLabel) : styles.muted(syncLabel);
+  const live = liveSessionCount > 0 ? styles.accent(String(liveSessionCount)) : styles.muted(String(liveSessionCount));
+  const line = ` wf dashboard  source: ${sourcePath}  sync: ${sync}  live: ${live}  completed: ${completed}${filterPart}`;
   return styles.statusLineBg(fit(line, input.columns));
 }
 
 function renderFooter(columns: number, styles: DashboardStyles, footer: DashboardFooterMode, state: { help: boolean; unsupported: boolean }): string {
-  if (footer.type === "message") return styles.statusLineBg(fit(` ${footer.message}`, columns));
+  if (footer.type === "message") return styles.statusLineBg(fit(` ${styles.muted(footer.message)}`, columns));
   if (footer.type === "send") {
-    const error = footer.error ? `  • ${footer.error}` : "  • esc cancel  • enter send";
+    const error = footer.error ? `  • ${styles.error(footer.error)}` : `  • ${styles.muted("esc cancel")}  • ${styles.muted("enter send")}`;
     return styles.statusLineBg(fit(` send to ${footer.target}: ${footer.value}█${error}`, columns));
   }
 
-  if (state.help) return styles.statusLineBg(fit(" ? close help      Esc close      Ctrl-C quit", columns));
-  if (state.unsupported) return styles.statusLineBg(fit(" Resize to at least 96 cols × 12 rows      Ctrl-C quit", columns));
+  if (state.help) return styles.statusLineBg(fit(` ${styles.muted("? close help")}      ${styles.muted("Esc close")}      Ctrl-C quit`, columns));
+  if (state.unsupported) return styles.statusLineBg(fit(` ${styles.warning("Resize to at least 96 cols × 12 rows")}      Ctrl-C quit`, columns));
 
   const gap = columns >= 120 ? "      " : "   ";
   const hints = ["? help", "p send", "s skills", "m mcp", "Ctrl-C quit", "CLI open-ticket/restart-ticket/dispatch"];
-  return styles.statusLineBg(fit(` ${hints.join(gap)}`, columns));
+  return styles.statusLineBg(fit(` ${styles.muted(hints.join(gap))}`, columns));
 }
 
 function renderPickerBody(picker: DashboardPickerMode, columns: number, rows: number, styles: DashboardStyles): string[] {
@@ -185,15 +187,16 @@ function renderResizeBody(columns: number, rows: number, reason: "too-narrow" | 
 }
 
 function renderThreePaneBody(view: DashboardView, layout: ThreePaneLayout, styles: DashboardStyles): string[] {
-  const epicLines = padPane(renderEpicPane(view), layout.epicWidth, layout.bodyRows);
+  const epicLines = padPane(renderEpicPane(view, styles), layout.epicWidth, layout.bodyRows);
   const ticketLines = padPane(renderTicketPane(view, layout, styles), layout.ticketWidth, layout.bodyRows);
   const detailLines = padPane(renderDetailPane(view, styles, layout.bodyRows <= 28), layout.detailWidth, layout.bodyRows);
+  const separator = styles.border("│");
 
-  return Array.from({ length: layout.bodyRows }, (_, index) => `${epicLines[index] ?? blank(layout.epicWidth)}│${ticketLines[index] ?? blank(layout.ticketWidth)}│${detailLines[index] ?? blank(layout.detailWidth)}`);
+  return Array.from({ length: layout.bodyRows }, (_, index) => `${epicLines[index] ?? blank(layout.epicWidth)}${separator}${ticketLines[index] ?? blank(layout.ticketWidth)}${separator}${detailLines[index] ?? blank(layout.detailWidth)}`);
 }
 
-function renderEpicPane(view: DashboardView): string[] {
-  const lines = ["", " EPICS", ""];
+function renderEpicPane(view: DashboardView, styles: DashboardStyles): string[] {
+  const lines = ["", section("EPICS", styles), ""];
 
   if (view.epics.length === 0) {
     lines.push(` ${emptyMessage(view)}`);
@@ -204,7 +207,7 @@ function renderEpicPane(view: DashboardView): string[] {
     const marker = epic.selected ? "▶" : " ";
     const active = epic.activeCount > 0 ? `  ${epic.activeCount}a` : "";
     const completed = view.state.showCompleted ? `  ${epic.doneCount}/${epic.totalCount}d` : epic.hiddenCompletedCount > 0 ? `  ${epic.hiddenCompletedCount}h` : "";
-    lines.push(` ${marker} ${epic.title}  ${epic.visibleCount}v${active}${completed}`);
+    lines.push(` ${marker} ${epic.title}  ${epic.visibleCount}v${styles.accent(active)}${styles.dim(completed)}`);
   }
 
   return lines;
@@ -212,7 +215,7 @@ function renderEpicPane(view: DashboardView): string[] {
 
 function renderTicketPane(view: DashboardView, layout: ThreePaneLayout, styles: DashboardStyles): string[] {
   if (!view.selectedEpic) {
-    const lines = ["", " EPIC: —", ` ${view.totals.visibleTickets} tickets`, ""];
+    const lines = ["", section("EPIC: —", styles), ` ${view.totals.visibleTickets} tickets`, ""];
     const filter = filterSummary(view.state.filter);
     if (filter) lines.push(` FILTER / ${filter}   ${view.totals.visibleTickets} matches`, "");
     lines.push(` ${emptyMessage(view)}`, " No visible tickets");
@@ -223,15 +226,15 @@ function renderTicketPane(view: DashboardView, layout: ThreePaneLayout, styles: 
   const hidden = view.selectedEpic.hiddenCompletedCount > 0 ? ` • ${view.selectedEpic.hiddenCompletedCount} hidden` : "";
   const lines = [
     "",
-    ` EPIC: ${view.selectedEpic.title}`,
-    ` ${view.selectedEpic.visibleCount} tickets • ${blockedCount} blocked${hidden}`,
+    section(`EPIC: ${view.selectedEpic.title}`, styles),
+    ` ${view.selectedEpic.visibleCount} tickets • ${blockedCount} blocked${styles.dim(hidden)}`,
     "",
   ];
 
   const filter = filterSummary(view.state.filter);
-  if (filter) lines.push(` FILTER / ${filter}   ${view.totals.visibleTickets} matches`, "");
+  if (filter) lines.push(` ${styles.muted(`FILTER / ${filter}`)}   ${view.totals.visibleTickets} matches`, "");
 
-  lines.push(` TICKETS (${view.selectedEpic.visibleCount})`, " ──────────────────────────────────────────────────────────────────────────────");
+  lines.push(section(`TICKETS (${view.selectedEpic.visibleCount})`, styles), styles.border(" ──────────────────────────────────────────────────────────────────────────────"));
 
   if (view.selectedEpic.tickets.length === 0) {
     lines.push(" No visible tickets");
@@ -266,7 +269,7 @@ function renderDetailPane(view: DashboardView, styles: DashboardStyles, compact 
 
   return [
     ...renderTicketSummary(card, styles),
-    ...renderSummaryOutcome(card, compact),
+    ...renderSummaryOutcome(card, styles, compact),
     ...workflowExplanationLines(card.ticket, styles),
     ...renderPreview(card),
     ...renderArtifacts(card),
@@ -296,14 +299,14 @@ function renderEmptyDetailPane(): string[] {
 }
 
 function renderTicketSummary(card: DashboardTicketCard, styles: DashboardStyles): string[] {
-  const lines = ["", ` TICKET ${card.id} ${workflowStatusLabel(card.ticket, styles)}`];
+  const lines = ["", `${section(`TICKET ${card.id}`, styles)} ${workflowStatusLabel(card.ticket, styles)}`];
   lines.push(...wrapTextWithAnsi(` ${card.description}`, 80).slice(0, 2));
   lines.push(` model: ${card.modelLabel}  stage: ${card.stage}  artifact: ${currentArtifactKind(card)}`);
   return lines;
 }
 
-function renderSummaryOutcome(card: DashboardTicketCard, compact = false): string[] {
-  const lines = [" SUMMARY", ` Current artifact ${currentArtifactPath(card)}`, ` Outcome: ${artifactOutcome(card)}`];
+function renderSummaryOutcome(card: DashboardTicketCard, styles: DashboardStyles, compact = false): string[] {
+  const lines = [section("SUMMARY", styles), ` Current artifact ${currentArtifactPath(card)}`, ` Outcome: ${artifactOutcome(card)}`];
   if (card.outcome?.parsed && !compact) {
     lines.push(...renderOutcomeSection("OUTCOME", card.outcome.sections.outcome));
     lines.push(...renderOutcomeSection("COMPLETED", card.outcome.sections.completed));
@@ -504,6 +507,10 @@ const TIMELINE_SLOTS = [
   { done: "F", future: "f" },
   { done: "C", future: "c" },
 ] as const;
+
+function section(label: string, styles: DashboardStyles): string {
+  return ` ${styles.accent(label)}`;
+}
 
 function padPane(lines: string[], width: number, rows: number): string[] {
   const fitted = lines.map((line) => fit(line, width));

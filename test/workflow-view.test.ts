@@ -7,6 +7,7 @@ import { buildWorkflowSnapshot, type FeatureTicket } from "../src/core/features.
 import { defaultDashboardState, type DashboardTicketSessionRow } from "../src/tui/dashboard-state.js";
 import { classifyDashboardTier, fit, solveDashboardLayout } from "../src/tui/layout.js";
 import { renderWorkflowDashboard, renderWorkflowDashboardLines } from "../src/tui/workflow-view.js";
+import type { DashboardStyles } from "../src/tui/theme.js";
 import { fixtureTicketIds, fullWorkflowSnapshot } from "./fixtures/features.js";
 
 const detailArtifactsByTicketId: Record<string, TicketArtifactInventory> = {
@@ -218,6 +219,18 @@ test("workflow dashboard render keeps exact dimensions for supported and resize 
   }
 });
 
+const semanticStyles: DashboardStyles = {
+  accent: (text) => `\u001b[31m${text}\u001b[0m`,
+  success: (text) => `\u001b[32m${text}\u001b[0m`,
+  warning: (text) => `\u001b[33m${text}\u001b[0m`,
+  error: (text) => `\u001b[34m${text}\u001b[0m`,
+  muted: (text) => `\u001b[35m${text}\u001b[0m`,
+  dim: (text) => `\u001b[36m${text}\u001b[0m`,
+  text: (text) => text,
+  border: (text) => `\u001b[37m${text}\u001b[0m`,
+  statusLineBg: (text) => `\u001b[40m${text}\u001b[0m`,
+};
+
 test("workflow dashboard render includes top strip, footer, and resize banners", () => {
   const snapshot = buildWorkflowSnapshot(fixtureTickets, { showCompleted: true });
   const large = renderWorkflowDashboard({ snapshot, columns: 150, rows: 45, sourcePath: "agent-work/features.yaml", syncLabel: "synced 12s ago", liveSessionCount: 3 });
@@ -391,6 +404,42 @@ test("workflow dashboard render shows realistic fixture data without full-screen
   const planner = renderWorkflowDashboard({ snapshot, columns: 120, rows: 32, selectedEpicId: "planner", selectedTicketId: fixtureTicketIds.readyAction });
   assert.match(planner, /planner-001/);
   assert.match(planner, /PENDING/);
+});
+
+test("workflow dashboard render applies semantic styles without changing dimensions or key hints", () => {
+  const snapshot = fullWorkflowSnapshot();
+  const lines = renderWorkflowDashboardLines({
+    snapshot,
+    columns: 150,
+    rows: 45,
+    selectedEpicId: "agents",
+    selectedTicketId: fixtureTicketIds.activeSession,
+    syncLabel: "stale 1s",
+    liveSessionCount: 2,
+    styles: semanticStyles,
+  });
+
+  assert.equal(lines.length, 45);
+  assert.equal(lines.every((line) => visibleWidth(line) === 150), true);
+  const output = lines.join("\n");
+  assert.match(lines[0] ?? "", /\u001b\[40m/);
+  assert.match(lines[0] ?? "", /sync: \u001b\[33mstale 1s\u001b\[0m/);
+  assert.match(lines[0] ?? "", /live: \u001b\[31m2\u001b\[0m/);
+  assert.match(output, /\u001b\[31mACTIVE\u001b\[0m/);
+  assert.match(output, /\u001b\[37m│\u001b\[0m/);
+  assertNoFalseDashboardKeyHints(output);
+
+  const error = renderWorkflowDashboard({ snapshot, columns: 120, rows: 30, syncLabel: "error: invalid YAML", styles: semanticStyles });
+  assert.match(error.split("\n")[0] ?? "", /sync: \u001b\[34merror: invalid YAML\u001b\[0m/);
+
+  const prompt = renderWorkflowDashboard({
+    snapshot,
+    columns: 120,
+    rows: 30,
+    footer: { type: "send", target: "dash-002", value: "fix", error: "message is required" },
+    styles: semanticStyles,
+  });
+  assert.match(prompt.split("\n").at(-1) ?? "", /\u001b\[34mmessage is required\u001b\[0m/);
 });
 
 test("workflow dashboard render supports footer send prompt and messages", () => {
@@ -803,4 +852,8 @@ test("workflow dashboard render handles empty and CJK snapshots safely", () => {
   const lines = renderWorkflowDashboardLines({ snapshot: cjkSnapshot, columns: 100, rows: 30, selectedEpicId: "界面", selectedTicketId: "dash-cjk" });
   assert.equal(lines.every((line) => visibleWidth(line) === 100), true);
   assert.match(lines.join("\n"), /dash-cjk/);
+
+  const styled = renderWorkflowDashboardLines({ snapshot: cjkSnapshot, columns: 100, rows: 30, selectedEpicId: "界面", selectedTicketId: "dash-cjk", styles: semanticStyles });
+  assert.equal(styled.every((line) => visibleWidth(line) === 100), true);
+  assert.match(styled.join("\n"), /dash-cjk/);
 });

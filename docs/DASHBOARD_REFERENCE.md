@@ -159,6 +159,8 @@ Status rendering uses user-facing grammar labels rather than raw `features.yaml`
 
 Status filters and summary text should use the same display labels (`ACTIVE`, `COMMITTED`, etc.) to avoid leaking raw values such as `in_progress` into the UI.
 
+Dashboard color is semantic rather than hard-coded per label. The TUI maps Pi theme tokens to status/timeline tones (`accent`, `success`, `warning`, `error`, `muted`, `dim`, `border`, `statusLineBg`) and preserves text labels so the dashboard remains understandable when ANSI styling is stripped. The live dashboard TUI can use the selected ticket's matching live-session `activeTheme`; dashboard tmux chrome uses project/global Pi theme settings, and ticket tmux chrome prefers the matching live heartbeat theme before project/global settings.
+
 ### Workflow stage semantics
 
 The displayed workflow stage should come from durable project evidence, not live tmux/Pi session activity. Use the core stage model to classify tickets as `init`, `prime`, `plan`, `execute`, `review`, `reflect`, `commit`, `done`, or `blocked` from feature status, dependency blockers, `plan_file`, history paths, and explicit ticket-local phase hints. Show live session state separately in the active agent session summary.

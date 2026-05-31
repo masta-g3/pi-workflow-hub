@@ -177,6 +177,41 @@ test("dashboard refresh data loads artifacts, outcomes, stage hints, and session
   ]);
 });
 
+test("dashboard refresh data exposes selected live heartbeat active theme only when it matches the selected session", async (t) => {
+  const { projectRoot, tickets, cleanup } = await createWorkflowProjectFixture();
+  t.after(cleanup);
+  const session = await writeSession(projectRoot, tickets.activeSession, { status: "running" });
+  await writeHeartbeat(projectRoot, tickets.activeSession, session, {
+    activeTheme: { name: "night", tokens: { accent: "#123456", statusLineBg: "#010203" } },
+  });
+
+  const selected = await readDashboardRefreshData({
+    projectRoot,
+    state: { ...defaultDashboardState, selectedEpicId: "agents", selectedTicketId: tickets.activeSession },
+  });
+  assert.deepEqual(selected.activeTheme, { name: "night", tokens: { accent: "#123456", statusLineBg: "#010203" } });
+
+  await writeHeartbeat(projectRoot, tickets.activeSession, session, {
+    workflowSessionId: "other-session",
+    activeTheme: { name: "wrong", tokens: { accent: "#654321" } },
+  });
+  const mismatched = await readDashboardRefreshData({
+    projectRoot,
+    state: { ...defaultDashboardState, selectedEpicId: "agents", selectedTicketId: tickets.activeSession },
+  });
+  assert.equal(mismatched.activeTheme, undefined);
+
+  await writeHeartbeat(projectRoot, tickets.activeSession, session, {
+    state: "shutdown",
+    activeTheme: { name: "stale", tokens: { accent: "#abcdef" } },
+  });
+  const shutdown = await readDashboardRefreshData({
+    projectRoot,
+    state: { ...defaultDashboardState, selectedEpicId: "agents", selectedTicketId: tickets.activeSession },
+  });
+  assert.equal(shutdown.activeTheme, undefined);
+});
+
 test("dashboard refresh data treats pre-MCP live session snapshots as stale when MCP is enabled", async () => {
   const projectRoot = await tempProject(`- id: flow-007
   status: pending

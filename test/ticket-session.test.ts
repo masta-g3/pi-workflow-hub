@@ -192,6 +192,56 @@ test("openTicketSession reuses existing live registry session without reading cu
   assert.deepEqual(runner.calls, [{ command: "tmux", args: ["attach-session", "-t", record.tmuxSession] }]);
 });
 
+test("openTicketSession applies matching live active theme to ticket tmux chrome", async () => {
+  const project = await tempProject();
+  await mkdir(join(project, ".pi"), { recursive: true });
+  await writeFile(join(project, ".pi", "settings.json"), JSON.stringify({ theme: "light" }), "utf8");
+  const record = createWorkflowSessionRecord({ ticketId: "sess-002", projectCwd: project, sessionId: "session-1", now: 10 });
+  await saveTicketSessionRegistry(project, "sess-002", { version: 1, session: { ...record, status: "running", updatedAt: 20 } });
+  await writeWorkflowHeartbeat(project, "sess-002", {
+    version: 1,
+    workflowSessionId: record.id,
+    ticketId: "sess-002",
+    projectCwd: project,
+    state: "waiting",
+    stateSince: 25,
+    updatedAt: 30,
+    activeTheme: { tokens: { text: "#111111", statusLineBg: "#eeeeee", muted: "#777777" } },
+  });
+  const tmux = fakeTmux(() => ({ stdout: "", stderr: "" }));
+
+  await openTicketSession({ cwd: project, ticketId: "sess-002", insideTmux: false, dashboardCommand: "dashboard" }, tmux, fakeRunner());
+
+  const args = tmux.calls.find((call) => call.args[0] === "set-option")?.args.join("\n") ?? "";
+  assert.match(args, /status-style\nbg=#eeeeee,fg=#111111/);
+  assert.match(args, /#\[fg=#777777\]ctrl\+q return#\[default\]/);
+});
+
+test("openTicketSession falls back to project theme when heartbeat theme is mismatched", async () => {
+  const project = await tempProject();
+  await mkdir(join(project, ".pi"), { recursive: true });
+  await writeFile(join(project, ".pi", "settings.json"), JSON.stringify({ theme: "light" }), "utf8");
+  const record = createWorkflowSessionRecord({ ticketId: "sess-002", projectCwd: project, sessionId: "session-1", now: 10 });
+  await saveTicketSessionRegistry(project, "sess-002", { version: 1, session: { ...record, status: "running", updatedAt: 20 } });
+  await writeWorkflowHeartbeat(project, "sess-002", {
+    version: 1,
+    workflowSessionId: "other-session",
+    ticketId: "sess-002",
+    projectCwd: project,
+    state: "waiting",
+    stateSince: 25,
+    updatedAt: 30,
+    activeTheme: { tokens: { text: "#111111", statusLineBg: "#eeeeee" } },
+  });
+  const tmux = fakeTmux(() => ({ stdout: "", stderr: "" }));
+
+  await openTicketSession({ cwd: project, ticketId: "sess-002", insideTmux: false, dashboardCommand: "dashboard" }, tmux, fakeRunner());
+
+  const args = tmux.calls.find((call) => call.args[0] === "set-option")?.args.join("\n") ?? "";
+  assert.match(args, /status-style\nbg=#dce0e8,fg=#5a8080/);
+  assert.doesNotMatch(args, /#eeeeee/);
+});
+
 test("openTicketSession reports restart choices when an existing registry session is not running", async () => {
   const project = await tempProject();
   const record = createWorkflowSessionRecord({ ticketId: "sess-002", projectCwd: project, sessionId: "session-1", now: 10 });

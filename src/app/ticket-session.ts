@@ -24,6 +24,7 @@ import { buildPiArgs } from "../core/pi-process.js";
 import {
   createWorkflowSessionRecord,
   loadTicketSessionRegistry,
+  readWorkflowHeartbeat,
   updateTicketSessionRegistry,
   type WorkflowSessionMcpSnapshot,
   type WorkflowSessionRecord,
@@ -31,6 +32,7 @@ import {
 } from "../core/registry.js";
 import { loadProjectSkillsState, skillsSummary } from "../skills/attach.js";
 import { loadProjectMcpState, mcpSummary } from "../mcp/config.js";
+import { loadActiveDashboardTheme, loadDashboardTheme, type DashboardTheme } from "../tui/theme.js";
 import {
   attachSessionArgs,
   configureTicketSessionStatusBar,
@@ -250,11 +252,13 @@ async function configureAndOpenTicketSession(
   exec: TmuxExec,
   runner: TicketSessionRunner,
 ): Promise<void> {
+  const theme = await ticketSessionTheme(projectRoot, ticket.id, record, options.env);
   await configureTicketSessionStatusBar(
     {
       name: record.tmuxSession,
       title: ticketSessionDisplayTitle({ ticketId: ticket.id, agent: record.agent, description: ticket.description }),
       cwd: projectRoot,
+      theme,
     },
     exec,
   );
@@ -297,6 +301,20 @@ function sessionNotRunningMessage(ticketId: string): string {
 async function currentSkillsSnapshot(projectRoot: string): Promise<WorkflowSessionSkillsSnapshot> {
   const summary = skillsSummary(projectRoot, await loadProjectSkillsState(projectRoot));
   return { statePath: summary.statePath, names: summary.names };
+}
+
+async function ticketSessionTheme(
+  projectRoot: string,
+  ticketId: string,
+  record: WorkflowSessionRecord,
+  env: Record<string, string | undefined> | undefined,
+): Promise<DashboardTheme> {
+  const heartbeat = await readWorkflowHeartbeat(projectRoot, ticketId);
+  if (heartbeat?.workflowSessionId === record.id && heartbeat.state !== "shutdown") {
+    const active = await loadActiveDashboardTheme(heartbeat.activeTheme, { cwd: projectRoot, env: { ...process.env, ...env } });
+    if (active) return active;
+  }
+  return loadDashboardTheme({ cwd: projectRoot, env: { ...process.env, ...env } });
 }
 
 async function currentMcpSnapshot(projectRoot: string): Promise<WorkflowSessionMcpSnapshot> {

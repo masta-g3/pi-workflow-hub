@@ -1,10 +1,15 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
+import { mkdir, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { mkdtemp } from "node:fs/promises";
 import { test } from "node:test";
 import type { DashboardRefreshData } from "../src/app/dashboard-refresh.js";
 import { startDashboardTui, type DashboardTuiInputStream, type DashboardTuiWatcherInput } from "../src/app/dashboard-tui.js";
 import { buildWorkflowSnapshot, parseFeaturesYaml } from "../src/core/features.js";
 import { defaultDashboardState } from "../src/tui/dashboard-state.js";
+import { stripAnsi } from "../src/tui/theme.js";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -37,7 +42,14 @@ class FakeInput extends EventEmitter implements DashboardTuiInputStream {
   }
 }
 
-function data(description = "Refresh dashboard files", sessions: DashboardRefreshData["sessionsByTicketId"] = new Map()): DashboardRefreshData {
+async function waitUntil(predicate: () => boolean): Promise<void> {
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    if (predicate()) return;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+}
+
+function data(description = "Refresh dashboard files", sessions: DashboardRefreshData["sessionsByTicketId"] = new Map(), activeTheme?: DashboardRefreshData["activeTheme"]): DashboardRefreshData {
   return {
     snapshot: buildWorkflowSnapshot(
       parseFeaturesYaml(`- id: flow-007
@@ -59,6 +71,7 @@ function data(description = "Refresh dashboard files", sessions: DashboardRefres
     mcpByTicketId: new Map(),
     modelByTicketId: new Map(),
     liveSessionCount: 0,
+    ...(activeTheme ? { activeTheme } : {}),
   };
 }
 
@@ -85,8 +98,31 @@ test("dashboard TUI starts the watcher before initial load and renders synced la
 
   await controller.ready;
   assert.deepEqual(order, ["watch", "load"]);
-  assert.match(chunks.at(-1) ?? "", /sync: synced now/);
+  assert.match(stripAnsi(chunks.at(-1) ?? ""), /sync: synced now/);
   assert.match(chunks.at(-1) ?? "", /flow-007/);
+  controller.stop();
+});
+
+test("dashboard TUI applies active heartbeat theme before project settings", async () => {
+  const project = await mkdtemp(join(tmpdir(), "wf-pi-dashboard-tui-theme-"));
+  await mkdir(join(project, ".pi"), { recursive: true });
+  await writeFile(join(project, ".pi", "settings.json"), JSON.stringify({ theme: "light" }), "utf8");
+  const chunks: string[] = [];
+  const controller = startDashboardTui({
+    cwd: project,
+    columns: 120,
+    rows: 30,
+    now: () => 1_000,
+    output: { write: (chunk) => chunks.push(chunk) },
+    readData: async () => data("Refresh dashboard files", new Map(), { tokens: { accent: "#123456", statusLineBg: "#010203" } }),
+    createWatcher: () => ({ async start() {}, stop() {} }),
+  });
+
+  await controller.ready;
+  const output = chunks.at(-1) ?? "";
+  assert.match(output, /\u001b\[48;2;1;2;3m/);
+  assert.match(output, /\u001b\[38;2;18;52;86mACTIVE\u001b\[0m/);
+  assert.doesNotMatch(output, /\u001b\[38;2;90;128;128mACTIVE\u001b\[0m/);
   controller.stop();
 });
 
@@ -105,7 +141,7 @@ test("dashboard TUI renders initial load failure without a snapshot", async () =
   });
 
   await controller.ready;
-  assert.match(chunks.at(-1) ?? "", /sync: error: features\.yaml contains invalid YAML/);
+  assert.match(stripAnsi(chunks.at(-1) ?? ""), /sync: error: features\.yaml contains invalid YAML/);
   assert.match(chunks.at(-1) ?? "", /Unable to load dashboard/);
   controller.stop();
 });
@@ -137,7 +173,7 @@ test("dashboard TUI serializes refresh loads", async () => {
   assert.equal(calls, 1);
 
   first.resolve(data("First refresh"));
-  await new Promise<void>((resolve) => setImmediate(resolve));
+  await waitUntil(() => calls === 2);
   assert.equal(calls, 2);
   second.resolve(data("Second refresh"));
   await controller.ready;
@@ -430,7 +466,7 @@ test("dashboard TUI opens skills picker and applies a bulk selection", async () 
   assert.match(chunks.at(-1) ?? "", />   tests/);
   input.send(" ");
   input.send("\r");
-  await new Promise((resolve) => setImmediate(resolve));
+  await waitUntil(() => /skills saved/.test(stripAnsi(chunks.at(-1) ?? "")));
 
   assert.deepEqual(applied, [
     {
@@ -441,7 +477,7 @@ test("dashboard TUI opens skills picker and applies a bulk selection", async () 
       ],
     },
   ]);
-  assert.match(chunks.at(-1) ?? "", /skills saved/);
+  assert.match(stripAnsi(chunks.at(-1) ?? ""), /skills saved/);
   controller.stop();
 });
 
@@ -484,10 +520,10 @@ test("dashboard TUI opens MCP picker and applies enabled servers", async () => {
   assert.match(chunks.at(-1) ?? "", />   github/);
   input.send(" ");
   input.send("\r");
-  await new Promise((resolve) => setImmediate(resolve));
+  await waitUntil(() => /mcp saved/.test(stripAnsi(chunks.at(-1) ?? "")));
 
   assert.deepEqual(applied, [{ projectRoot: "/repo", enabledServers: ["filesystem", "github"] }]);
-  assert.match(chunks.at(-1) ?? "", /mcp saved; restart wf-pi ticket session to load changes/);
+  assert.match(stripAnsi(chunks.at(-1) ?? ""), /mcp saved; restart wf-pi ticket session to load changes/);
   controller.stop();
 });
 
@@ -708,10 +744,10 @@ test("dashboard TUI renders stale before reload and keeps last data on errors", 
   await controller.ready;
   assert.ok(callbacks);
   callbacks.onChange();
-  assert.match(chunks.at(-1) ?? "", /sync: stale 0s/);
+  assert.match(stripAnsi(chunks.at(-1) ?? ""), /sync: stale 0s/);
 
   await callbacks.onRefresh();
-  const rendered = chunks.at(-1) ?? "";
+  const rendered = stripAnsi(chunks.at(-1) ?? "");
   assert.match(rendered, /sync: error: reload failed/);
   assert.match(rendered, /Last good dashboard data/);
   controller.stop();

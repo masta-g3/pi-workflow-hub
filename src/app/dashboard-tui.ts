@@ -4,6 +4,7 @@ import { blank, fit } from "../tui/layout.js";
 import { defaultDashboardState, type DashboardState } from "../tui/dashboard-state.js";
 import { sendPromptToTicketSession, isSendableSessionStatus, type SendPromptToTicketSessionResult } from "./session-send.js";
 import { renderWorkflowDashboard, type DashboardFooterMode } from "../tui/workflow-view.js";
+import { dashboardStyles, loadActiveDashboardTheme, loadDashboardTheme, type DashboardStyles } from "../tui/theme.js";
 import { listSkillPool, type SkillCatalogEntry } from "../skills/catalog.js";
 import { loadProjectSkillsState, setProjectSkills, type ProjectSkillSelection, type ProjectSkillsState } from "../skills/attach.js";
 import { loadMcpCatalog, loadProjectMcpState, setProjectMcpServers, type McpCatalog, type ProjectMcpState } from "../mcp/config.js";
@@ -87,6 +88,7 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
   let dashboardState: DashboardState = defaultDashboardState;
   let refreshState: RefreshState = initialRefreshState;
   let lastData: DashboardRefreshData | undefined;
+  let styles: DashboardStyles = dashboardStyles();
   let stopped = false;
   let loading = false;
   let reloadRequested = false;
@@ -124,6 +126,8 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
     refreshState = reduceRefreshState(refreshState, { type: "refreshStarted", now: now() });
     try {
       const data = await readData({ projectRoot: options.cwd, state: dashboardState });
+      const theme = (await loadActiveDashboardTheme(data.activeTheme, { cwd: options.cwd })) ?? (await loadDashboardTheme({ cwd: options.cwd }));
+      styles = dashboardStyles(theme);
       dashboardState = data.state;
       lastData = data;
       if (!reloadRequested) refreshState = reduceRefreshState(refreshState, { type: "refreshSucceeded", now: now() });
@@ -157,6 +161,7 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
           footer,
           picker: picker ? { state: picker, message: applyingPicker ? `applying ${pickerMode ?? "selection"}...` : undefined } : undefined,
           help: helpOpen,
+          styles,
         })
       : renderDashboardError({ columns, rows, syncLabel, message: refreshState.error ?? "Dashboard has not loaded" });
     output.write(`\x1b[2J\x1b[H${body}`);

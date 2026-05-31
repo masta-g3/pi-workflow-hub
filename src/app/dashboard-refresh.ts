@@ -7,7 +7,14 @@ import {
 } from "../core/artifacts.js";
 import { DEFAULT_FEATURES_PATH, buildWorkflowSnapshot, readFeaturesFile, type FeatureTicket, type WorkflowSnapshot } from "../core/features.js";
 import { readTicketOutcomeSummary, type TicketOutcomeSummary } from "../core/outcomes.js";
-import { loadTicketSessionRegistry, readWorkflowHeartbeat, type WorkflowHeartbeat, type WorkflowSessionRecord, type WorkflowSessionStatus } from "../core/registry.js";
+import {
+  loadTicketSessionRegistry,
+  readWorkflowHeartbeat,
+  type WorkflowActiveThemeSnapshot,
+  type WorkflowHeartbeat,
+  type WorkflowSessionRecord,
+  type WorkflowSessionStatus,
+} from "../core/registry.js";
 import { readProjectSkillsSummary, type ProjectSkillsSummary } from "../skills/attach.js";
 import { readProjectMcpSummary, type ProjectMcpSummary } from "../mcp/config.js";
 import { readWorkflowStageArtifactState, type WorkflowStageArtifactState } from "../core/workflow-stage.js";
@@ -30,6 +37,7 @@ export interface DashboardRefreshData {
   mcpByTicketId: Map<string, ProjectMcpSummary>;
   modelByTicketId: Map<string, string>;
   liveSessionCount: number;
+  activeTheme?: WorkflowActiveThemeSnapshot;
 }
 
 export interface ReadDashboardRefreshDataInput {
@@ -72,6 +80,7 @@ export async function readDashboardRefreshData(input: ReadDashboardRefreshDataIn
   const options: ResolveDashboardViewOptions = { artifactsByTicketId, outcomeByTicketId, actionsByTicketId, sessionsByTicketId, skillsByTicketId, mcpByTicketId, modelByTicketId };
   const state = resolveDashboardView(snapshot, input.state, options).state;
   const liveSessionCount = [...sessionsByTicketId.values()].flat().filter((session) => isLiveSessionStatus(session.status)).length;
+  const activeTheme = await readSelectedActiveTheme(input.projectRoot, state.selectedTicketId);
 
   return {
     snapshot,
@@ -85,12 +94,20 @@ export async function readDashboardRefreshData(input: ReadDashboardRefreshDataIn
     mcpByTicketId,
     modelByTicketId,
     liveSessionCount,
+    ...(activeTheme ? { activeTheme } : {}),
   };
 }
 
 async function readStageArtifacts(projectRoot: string, tickets: FeatureTicket[]): Promise<Map<string, WorkflowStageArtifactState>> {
   const entries = await Promise.all(tickets.map(async (ticket) => [ticket.id, await readWorkflowStageArtifactState(projectRoot, ticket)] as const));
   return new Map(entries);
+}
+
+async function readSelectedActiveTheme(projectRoot: string, selectedTicketId: string | undefined): Promise<WorkflowActiveThemeSnapshot | undefined> {
+  if (!selectedTicketId) return undefined;
+  const [registry, heartbeat] = await Promise.all([loadTicketSessionRegistry(projectRoot, selectedTicketId), readWorkflowHeartbeat(projectRoot, selectedTicketId)]);
+  if (!registry.session || !heartbeat || heartbeat.workflowSessionId !== registry.session.id || heartbeat.state === "shutdown") return undefined;
+  return heartbeat.activeTheme;
 }
 
 async function readSessionRows(projectRoot: string, ticket: FeatureTicket, skills: ProjectSkillsSummary, mcp: ProjectMcpSummary): Promise<DashboardTicketSessionRow[]> {
