@@ -1,10 +1,106 @@
 #!/usr/bin/env node
-import { join } from "node:path";
-import { readFeaturesFile } from "./core/features.js";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { openDashboard, dashboardEnv, type OpenDashboardOptions } from "./app/dashboard.js";
+import { cliTuiCommand } from "./core/cli-command.js";
+import { DEFAULT_FEATURES_PATH, readFeaturesFile, type FeatureTicket } from "./core/features.js";
+import { CLI_COMMAND } from "./core/names.js";
+import { hasTmux } from "./core/tmux.js";
 
-const cwd = process.cwd();
-const featuresPath = join(cwd, "agent-work", "features.yaml");
-const features = await readFeaturesFile(featuresPath);
+export type OpenDashboardInput = OpenDashboardOptions;
 
-console.log(`wf-pi-extension: ${features.length} ticket(s) in ${featuresPath}`);
-console.log("Dashboard TUI will be implemented in the first feature epic.");
+export interface CliInput {
+  argv: string[];
+  cwd: string;
+  env: NodeJS.ProcessEnv;
+  nodePath: string;
+  cliFile: string;
+}
+
+export interface CliDeps {
+  hasTmux(): Promise<boolean>;
+  openDashboard(input: OpenDashboardInput): Promise<void>;
+  readFeaturesFile(path: string): Promise<FeatureTicket[]>;
+  print(line: string): void;
+}
+
+const realCliDeps: CliDeps = {
+  hasTmux,
+  openDashboard,
+  readFeaturesFile,
+  print(line) {
+    console.log(line);
+  },
+};
+
+export async function runCli(input: CliInput, deps: CliDeps = realCliDeps): Promise<void> {
+  const command = input.argv[0] ?? "dashboard";
+
+  switch (command) {
+    case "dashboard":
+      await runDashboard(input, deps);
+      return;
+    case "tui":
+      await runTuiPlaceholder(input.cwd, deps);
+      return;
+    case "help":
+    case "--help":
+    case "-h":
+      printHelp(deps);
+      return;
+    default:
+      throw new Error(`Unknown command: ${command}`);
+  }
+}
+
+export async function main(): Promise<void> {
+  await runCli({
+    argv: process.argv.slice(2),
+    cwd: process.cwd(),
+    env: process.env,
+    nodePath: process.execPath,
+    cliFile: currentCliFile(),
+  });
+}
+
+async function runDashboard(input: CliInput, deps: CliDeps): Promise<void> {
+  if (!(await deps.hasTmux())) throw new Error(`tmux is required for the dashboard session; use \`${CLI_COMMAND} tui\` to run directly`);
+
+  await deps.openDashboard({
+    cwd: input.cwd,
+    command: cliTuiCommand({ nodePath: input.nodePath, cliPath: input.cliFile }),
+    insideTmux: Boolean(input.env.TMUX),
+    env: dashboardEnv(input.cwd, input.env),
+  });
+}
+
+async function runTuiPlaceholder(cwd: string, deps: CliDeps): Promise<void> {
+  const featuresPath = join(cwd, DEFAULT_FEATURES_PATH);
+  const features = await deps.readFeaturesFile(featuresPath);
+
+  deps.print(`wf-pi-extension: ${features.length} ticket(s) in ${featuresPath}`);
+  deps.print("Dashboard TUI will be implemented in the first feature epic.");
+}
+
+function printHelp(deps: CliDeps): void {
+  deps.print(`${CLI_COMMAND}
+
+Usage:
+  ${CLI_COMMAND}              open dashboard tmux session
+  ${CLI_COMMAND} dashboard    open dashboard tmux session
+  ${CLI_COMMAND} tui          run dashboard directly in this terminal
+  ${CLI_COMMAND} help         show this help
+`);
+}
+
+function currentCliFile(): string {
+  return fileURLToPath(import.meta.url);
+}
+
+function isCliEntrypoint(metaUrl: string, argvFile: string | undefined): boolean {
+  return argvFile !== undefined && resolve(argvFile) === fileURLToPath(metaUrl);
+}
+
+if (isCliEntrypoint(import.meta.url, process.argv[1])) {
+  await main();
+}
