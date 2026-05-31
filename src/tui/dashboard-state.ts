@@ -1,3 +1,4 @@
+import type { TicketArtifactInventory } from "../core/artifacts.js";
 import type { FeatureStatus, WorkflowEpic, WorkflowSnapshot, WorkflowTicket } from "../core/features.js";
 import type { WorkflowStage } from "../core/workflow-stage.js";
 
@@ -29,6 +30,7 @@ export type DashboardAction =
 
 export interface ResolveDashboardViewOptions {
   modelByTicketId?: ReadonlyMap<string, string> | Record<string, string>;
+  artifactsByTicketId?: ReadonlyMap<string, TicketArtifactInventory> | Record<string, TicketArtifactInventory>;
 }
 
 export interface DashboardView {
@@ -74,6 +76,7 @@ export interface DashboardTicketCard {
   blockedBy: string[];
   terminal: boolean;
   artifactLabel: string;
+  artifacts?: TicketArtifactInventory;
   modelLabel: string;
   ticket: WorkflowTicket;
 }
@@ -231,6 +234,7 @@ function toTicketCard(ticket: WorkflowTicket, index: number, selected: boolean, 
     blockedBy: [...ticket.blockedBy, ...ticket.blockedByMissing],
     terminal: ticket.terminal,
     artifactLabel: ticket.artifact.kind,
+    artifacts: ticketArtifacts(options, ticket.ticket.id),
     modelLabel: modelLabel(options, ticket.ticket.id),
     ticket,
   };
@@ -357,6 +361,12 @@ function modelLabel(options: ResolveDashboardViewOptions, ticketId: string): str
   return injectedModelLabel(options, ticketId) ?? "—";
 }
 
+function ticketArtifacts(options: ResolveDashboardViewOptions, ticketId: string): TicketArtifactInventory | undefined {
+  const artifacts = options.artifactsByTicketId;
+  if (!artifacts) return undefined;
+  return isMap(artifacts) ? artifacts.get(ticketId) : artifacts[ticketId];
+}
+
 function injectedModelLabel(options: ResolveDashboardViewOptions, ticketId: string): string | undefined {
   const labels = options.modelByTicketId;
   if (!labels) return undefined;
@@ -402,6 +412,6 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
 }
 
-function isMap(labels: ReadonlyMap<string, string> | Record<string, string>): labels is ReadonlyMap<string, string> {
-  return typeof (labels as ReadonlyMap<string, string>).get === "function";
+function isMap<T>(values: ReadonlyMap<string, T> | Record<string, T>): values is ReadonlyMap<string, T> {
+  return typeof (values as ReadonlyMap<string, T>).get === "function";
 }

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buildWorkflowSnapshot, parseFeaturesYaml } from "../src/core/features.js";
+import type { TicketArtifactInventory } from "../src/core/artifacts.js";
 import {
   defaultDashboardState,
   reduceDashboardState,
@@ -11,6 +12,19 @@ import {
 const modelByTicketId = {
   "dash-active": "opus",
   "api-ready": "sonnet",
+};
+
+const artifactsByTicketId: Record<string, TicketArtifactInventory> = {
+  "dash-active": {
+    ticketId: "dash-active",
+    current: { kind: "active_plan", path: "agent-work/plans/dash-active.md", exists: true, source: "plan_file" },
+    links: [
+      { kind: "features", path: "agent-work/features.yaml", exists: true, source: "features" },
+      { kind: "active_plan", path: "agent-work/plans/dash-active.md", exists: true, source: "plan_file" },
+    ],
+    missing: [],
+    unsupported: [],
+  },
 };
 
 function snapshot() {
@@ -72,7 +86,7 @@ function selectedIds(state: DashboardState) {
 }
 
 test("dashboard view hides completed work by default and preserves core ticket sorting", () => {
-  const view = resolveDashboardView(snapshot(), defaultDashboardState, { modelByTicketId });
+  const view = resolveDashboardView(snapshot(), defaultDashboardState, { modelByTicketId, artifactsByTicketId });
 
   assert.deepEqual(
     view.epics.map((epic) => epic.id),
@@ -93,6 +107,7 @@ test("dashboard view hides completed work by default and preserves core ticket s
   );
   assert.equal(view.selectedEpic?.id, "dash");
   assert.equal(view.selectedTicket?.id, "dash-active");
+  assert.deepEqual(view.selectedTicket?.artifacts, artifactsByTicketId["dash-active"]);
 });
 
 test("dashboard completed toggle shows terminal tickets and recovers hidden selections", () => {

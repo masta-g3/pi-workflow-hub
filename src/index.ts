@@ -8,6 +8,13 @@ export type {
   WorkflowTicketSessionRegistry,
 } from "./core/registry.js";
 export type {
+  TicketArtifactInventory,
+  TicketArtifactIssue,
+  TicketArtifactKind,
+  TicketArtifactLink,
+  TicketArtifactSource,
+} from "./core/artifacts.js";
+export type {
   BuildWorkflowSnapshotOptions,
   FeatureStatus,
   FeatureTicket,
@@ -44,6 +51,7 @@ export type { TicketSessionDisplayTitleInput } from "./core/names.js";
 export type { TicketSessionPaths } from "./core/paths.js";
 export { DASHBOARD_SESSION, dashboardEnv, openDashboard } from "./app/dashboard.js";
 export { readJson, readJsonOr, writeJsonAtomic } from "./core/atomic-json.js";
+export { readTicketArtifactInventory } from "./core/artifacts.js";
 export { cliTuiCommand, extensionDashboardCommand } from "./core/cli-command.js";
 export { darkTmuxChrome, tmuxChromeFromTheme } from "./core/chrome.js";
 export {

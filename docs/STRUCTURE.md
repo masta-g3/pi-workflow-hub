@@ -134,6 +134,7 @@ export interface FeatureTicket {
 - ticket sorting is stable: non-terminal, status rank, unblocked, priority, original file order
 - artifact source is classified as feature metadata, active plan, or archived history from `plan_file`
 - workflow stage is derived from feature rows plus optional artifact evidence supplied by callers
+- richer ticket artifact inventories are resolved separately and injected into dashboard view models when available
 
 Key exported types are `WorkflowTicket`, `WorkflowEpic`, `WorkflowSnapshot`, and `WorkflowArtifact`; build snapshots with `buildWorkflowSnapshot(tickets, { showCompleted, stageArtifactsByTicketId })`.
 
@@ -166,7 +167,19 @@ Stage precedence is deterministic:
 
 `completed_at` on a non-terminal row is inconsistency evidence; it does not override `status`. `references`, `steps`, and `it_works_when` do not imply `prime` because they can exist from backlog creation.
 
-The tiny artifact reader `readWorkflowStageArtifactState(projectRoot, ticket)` checks only the ticket's `plan_file` and direct children of `agent-work/tickets/<ticket-id>/`. Recognized hint filenames/directories are exact phase names (`init`, `prime`, `plan`, `execute`, `review`, `reflect`, `commit`) with `.md`, `.json`, or `.log` file extensions; `plan-md` maps to `plan`. Paths are resolved as project-relative and must stay inside the project root. Rich artifact inventories, previews, and repair/discovery of alternate paths belong to later flow work.
+The tiny artifact reader `readWorkflowStageArtifactState(projectRoot, ticket)` checks only the ticket's `plan_file` and direct children of `agent-work/tickets/<ticket-id>/`. Recognized hint filenames/directories are exact phase names (`init`, `prime`, `plan`, `execute`, `review`, `reflect`, `commit`) with `.md`, `.json`, or `.log` file extensions; `plan-md` maps to `plan`. Paths are resolved as project-relative and must stay inside the project root. Preview content and repair/discovery of alternate paths belong to later flow work.
+
+### Ticket artifact inventory
+
+`src/core/artifacts.ts` resolves dashboard links for existing workflow artifacts without reading artifact contents. `readTicketArtifactInventory(projectRoot, ticket)` always includes `agent-work/features.yaml`, validates safe ticket ids, and accepts `plan_file` links only under `agent-work/plans/` or `agent-work/history/`; supported missing files are reported, while other project-relative `plan_file` values are reported as unsupported instead of linked.
+
+The resolver scans only direct convention locations:
+
+- `agent-work/plans/<ticket-id>.md`
+- direct files in `agent-work/history/` whose basename contains the ticket id as a token
+- direct children of `agent-work/tickets/<ticket-id>/`
+
+Ticket scratch inventory excludes reserved operational entries (`session.json`, `heartbeat.json`, `session.lock`, `logs`). Summary files (`summary.md`, `summary.json`, `summary.log`) appear both as ticket scratch links and as summary links. The pure dashboard view model can receive inventories through `ResolveDashboardViewOptions.artifactsByTicketId`; rendering, previews, session actions, and workflow mutations are separate concerns.
 
 ### Project-local session persistence
 

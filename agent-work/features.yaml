@@ -364,13 +364,13 @@
     using deterministic rules tested against artifact fixtures.
   plan_file: agent-work/history/20260531_flow-001_workflow_stage.md
 - id: flow-002
-  status: pending
+  status: done
   description: Resolve plan, history, ticket scratch, and summary artifact paths.
   priority: 2
   depends_on:
   - flow-001
   created_at: '2026-05-30'
-  completed_at: null
+  completed_at: '2026-05-31'
   epic: flow
   references:
   - agent-work/plans/flow-000.md
@@ -384,6 +384,7 @@
   it_works_when: It works when a ticket detail view model links existing plan/history/ticket
     artifacts, reports missing expected artifacts, and never scans unrelated project
     files.
+  plan_file: agent-work/history/20260531_flow-002_artifact_inventory.md
 - id: flow-003
   status: pending
   description: Dispatch workflow skill actions into the selected ticket session.
