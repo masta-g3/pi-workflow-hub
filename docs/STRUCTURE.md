@@ -94,7 +94,7 @@ wf-pi-extension/
 
 ### Feature ticket
 
-Source: `agent-work/features.yaml` root-level YAML sequence.
+Source: `agent-work/features.yaml` root-level YAML sequence, parsed by `src/core/features.ts`. The reader validates the root shape, required fields, status values, duplicate IDs, dependency references, and known optional fields before returning typed tickets.
 
 ```ts
 export type FeatureStatus =
@@ -115,8 +115,24 @@ export interface FeatureTicket {
   epic?: string;
   plan_file?: string;
   references?: string[];
+  steps?: string[];
+  it_works_when?: string;
 }
 ```
+
+### Workflow view model
+
+`src/core/features.ts` also derives dashboard-ready workflow data without reading tmux/session state or artifact files:
+
+- missing or blank epics normalize to `Ungrouped`
+- terminal statuses are `done`, `abandoned`, and `superseded`
+- only `done` satisfies dependencies; `abandoned` and `superseded` are terminal but still block dependents
+- `blocked` is derived from incomplete dependencies and is not a canonical feature status
+- default completed filtering hides terminal tickets and fully terminal epics
+- ticket sorting is stable: non-terminal, status rank, unblocked, priority, original file order
+- artifact source is classified as feature metadata, active plan, or archived history from `plan_file`
+
+Key exported types are `WorkflowTicket`, `WorkflowEpic`, `WorkflowSnapshot`, and `WorkflowArtifact`; build snapshots with `buildWorkflowSnapshot(tickets, { showCompleted })`.
 
 ### Future session row
 

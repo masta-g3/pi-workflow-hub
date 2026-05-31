@@ -24,14 +24,14 @@
     registry, heartbeat, skills, MCP, and tests.
   plan_file: agent-work/history/20260531_infra-001_agent_hub_reuse.md
 - id: infra-002
-  status: pending
+  status: done
   description: Implement typed workflow domain model and robust `agent-work/features.yaml`
     reader.
   priority: 1
   depends_on:
   - infra-001
   created_at: '2026-05-30'
-  completed_at: null
+  completed_at: '2026-05-31'
   epic: infra
   references:
   - agent-work/plans/infra-000.md
@@ -44,6 +44,7 @@
   - Add fixtures for empty, multi-epic, blocked, completed, and malformed files.
   it_works_when: It works when valid feature files parse into typed ticket/epic/view-model
     data and malformed files produce actionable errors covered by tests.
+  plan_file: agent-work/history/20260531_infra-002_workflow_model.md
 - id: infra-003
   status: pending
   description: Define project-local workflow registry, heartbeat, locks, and atomic

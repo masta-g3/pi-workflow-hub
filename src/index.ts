@@ -1,2 +1,23 @@
-export type { FeatureStatus, FeatureTicket } from "./core/features.js";
-export { parseFeaturesYaml, readFeaturesFile } from "./core/features.js";
+export type {
+  BuildWorkflowSnapshotOptions,
+  FeatureStatus,
+  FeatureTicket,
+  ParseFeaturesOptions,
+  WorkflowArtifact,
+  WorkflowEpic,
+  WorkflowSnapshot,
+  WorkflowTicket,
+} from "./core/features.js";
+export {
+  DEFAULT_FEATURES_PATH,
+  FEATURE_STATUSES,
+  UNGROUPED_EPIC,
+  buildWorkflowSnapshot,
+  deriveWorkflowTickets,
+  isFeatureStatus,
+  isSuccessfulStatus,
+  isTerminalStatus,
+  parseFeaturesYaml,
+  readFeaturesFile,
+  selectWorkflowArtifact,
+} from "./core/features.js";
