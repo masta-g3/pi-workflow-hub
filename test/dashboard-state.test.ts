@@ -10,6 +10,7 @@ import {
   type DashboardState,
   type DashboardTicketSessionRow,
 } from "../src/tui/dashboard-state.js";
+import { fixtureTicketIds, fullWorkflowSnapshot } from "./fixtures/features.js";
 
 const modelByTicketId = {
   "dash-active": "opus",
@@ -119,6 +120,43 @@ function snapshot() {
 function selectedIds(state: DashboardState) {
   return { epic: state.selectedEpicId, ticket: state.selectedTicketId };
 }
+
+test("fixture dashboard view filters and navigates realistic workflow epics", () => {
+  const snapshot = fullWorkflowSnapshot();
+  const models = { [fixtureTicketIds.activeSession]: "opus", [fixtureTicketIds.readyAction]: "sonnet" };
+
+  const initial = resolveDashboardView(snapshot, defaultDashboardState, { modelByTicketId: models });
+  assert.deepEqual(
+    initial.epics.map((epic) => epic.id),
+    ["agents", "telemetry", "planner"],
+  );
+  assert.equal(initial.selectedTicket?.id, fixtureTicketIds.activeSession);
+  assert.equal(initial.totals.hiddenCompletedTickets, 1);
+
+  const activeFilter = resolveDashboardView(
+    snapshot,
+    { ...defaultDashboardState, filter: { ...defaultDashboardState.filter, statuses: ["in_progress"], model: "op" } },
+    { modelByTicketId: models },
+  );
+  assert.deepEqual(activeFilter.epics.flatMap((epic) => epic.tickets.map((ticket) => ticket.id)), [fixtureTicketIds.activeSession]);
+
+  const completedShown = reduceDashboardState(snapshot, initial.state, { type: "toggleCompleted" }, { modelByTicketId: models });
+  const completedView = resolveDashboardView(snapshot, completedShown, { modelByTicketId: models });
+  assert.equal(completedShown.showCompleted, true);
+  assert.deepEqual(
+    completedView.epics.map((epic) => epic.id),
+    ["tui", "agents", "telemetry", "planner"],
+  );
+  assert.equal(completedView.epics[0]?.tickets[0]?.id, fixtureTicketIds.completedTui);
+
+  const moved = reduceDashboardState(
+    snapshot,
+    { ...defaultDashboardState, selectedEpicId: "agents", selectedTicketId: fixtureTicketIds.activeSession },
+    { type: "moveEpic", delta: 1 },
+    { modelByTicketId: models },
+  );
+  assert.deepEqual(selectedIds(moved), { epic: "telemetry", ticket: fixtureTicketIds.blockedTelemetry });
+});
 
 test("dashboard view hides completed work by default and preserves core ticket sorting", () => {
   const view = resolveDashboardView(snapshot(), defaultDashboardState, { modelByTicketId, artifactsByTicketId });

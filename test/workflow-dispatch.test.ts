@@ -8,6 +8,8 @@ import { dispatchWorkflowAction } from "../src/app/workflow-dispatch.js";
 import { ticketSessionPath } from "../src/core/paths.js";
 import { createWorkflowSessionRecord, loadTicketSessionRegistry, saveTicketSessionRegistry } from "../src/core/registry.js";
 import type { CommandResult, TmuxExec } from "../src/core/tmux.js";
+import { successfulTmux } from "./fixtures/fakes.js";
+import { createWorkflowProjectFixture, writePlan, writeSession } from "./fixtures/project.js";
 
 interface Call {
   command: string;
@@ -79,6 +81,30 @@ test("dispatchWorkflowAction returns session-not-running without starting or sen
   assert.deepEqual(result, { sent: false, ticketId: "flow-003", action: "execute", reason: "session-not-running" });
   assert.deepEqual(tmux.calls, [{ command: "tmux", args: ["has-session", "-t", record.tmuxSession] }]);
   assert.equal((await loadTicketSessionRegistry(project, "flow-003")).session?.lastDispatch, undefined);
+});
+
+test("dispatchWorkflowAction sends fixture plan-md prompt and records pending delivery", async (t) => {
+  const { projectRoot, tickets, cleanup } = await createWorkflowProjectFixture();
+  t.after(cleanup);
+  await writePlan(projectRoot, tickets.readyAction, "# planner plan\n");
+  const record = await writeSession(projectRoot, tickets.readyAction, { now: 10 });
+  const tmux = successfulTmux();
+
+  const result = await dispatchWorkflowAction({ cwd: projectRoot, ticketId: tickets.readyAction, action: "plan-md", now: () => 500 }, tmux);
+
+  assert.equal(result.sent, true);
+  if (result.sent) {
+    assert.equal(result.tmuxSession, record.tmuxSession);
+    assert.match(result.prompt, /Run ONLY the plan-md workflow step/);
+    assert.match(result.prompt, /Create\/update exactly this tracked plan path: agent-work\/plans\/planner-001\.md/);
+  }
+  assert.equal(tmux.calls.find((call) => call.args[0] === "set-buffer")?.args.at(-1)?.includes("Run ONLY the plan-md workflow step"), true);
+  assert.deepEqual((await loadTicketSessionRegistry(projectRoot, tickets.readyAction)).session?.lastDispatch, {
+    action: "plan-md",
+    status: "pending",
+    dispatchedAt: 500,
+    promptSummary: "sent plan-md; awaiting response",
+  });
 });
 
 test("dispatchWorkflowAction sends prompt to live tmux session and records pending delivery", async () => {

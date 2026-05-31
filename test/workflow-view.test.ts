@@ -7,6 +7,7 @@ import { buildWorkflowSnapshot, type FeatureTicket } from "../src/core/features.
 import { defaultDashboardState, type DashboardTicketSessionRow } from "../src/tui/dashboard-state.js";
 import { classifyDashboardTier, fit, solveDashboardLayout } from "../src/tui/layout.js";
 import { renderWorkflowDashboard, renderWorkflowDashboardLines } from "../src/tui/workflow-view.js";
+import { fixtureTicketIds, fullWorkflowSnapshot } from "./fixtures/features.js";
 
 const detailArtifactsByTicketId: Record<string, TicketArtifactInventory> = {
   "dash-001": {
@@ -239,6 +240,84 @@ test("workflow dashboard render includes top strip, footer, and resize banners",
   assert.match(renderWorkflowDashboard({ snapshot, columns: 44, rows: 10 }), /Resize wider/);
   assert.match(renderWorkflowDashboard({ snapshot, columns: 80, rows: 10 }), /Resize taller/);
   assert.match(renderWorkflowDashboard({ snapshot, columns: 150, rows: 10 }), /Resize taller/);
+});
+
+test("workflow dashboard render shows realistic fixture data without full-screen snapshots", () => {
+  const snapshot = fullWorkflowSnapshot();
+  const artifactsByTicketId: Record<string, TicketArtifactInventory> = {
+    [fixtureTicketIds.activeSession]: {
+      ticketId: fixtureTicketIds.activeSession,
+      current: { kind: "active_plan", path: "agent-work/plans/agents-001.md", exists: true, source: "plan_file" },
+      links: [
+        { kind: "features", path: "agent-work/features.yaml", exists: true, source: "features" },
+        { kind: "active_plan", path: "agent-work/plans/agents-001.md", exists: true, source: "plan_file" },
+        { kind: "summary", path: "agent-work/tickets/agents-001/summary.md", exists: true, source: "ticket_scratch" },
+      ],
+      missing: [],
+      unsupported: [],
+    },
+  };
+  const sessionsByTicketId: Record<string, DashboardTicketSessionRow[]> = {
+    [fixtureTicketIds.activeSession]: [
+      {
+        id: "fixture-agents-001",
+        status: "waiting",
+        tmuxSession: "wf-pi-ticket-fixture-agents-001",
+        modelLabel: "opus",
+        message: "waiting for review",
+        restartToApplySkills: true,
+        restartToApplyMcp: true,
+      },
+    ],
+  };
+
+  const lines = renderWorkflowDashboardLines({
+    snapshot,
+    columns: 150,
+    rows: 45,
+    sourcePath: "agent-work/features.yaml",
+    syncLabel: "synced 12s ago",
+    liveSessionCount: 1,
+    selectedEpicId: "agents",
+    selectedTicketId: fixtureTicketIds.activeSession,
+    modelByTicketId: { [fixtureTicketIds.activeSession]: "opus", [fixtureTicketIds.readyAction]: "sonnet" },
+    artifactsByTicketId,
+    outcomeByTicketId: {
+      [fixtureTicketIds.activeSession]: {
+        ticketId: fixtureTicketIds.activeSession,
+        artifactPath: "agent-work/tickets/agents-001/summary.md",
+        artifactKind: "summary",
+        parsed: true,
+        message: "summary parsed",
+        sections: { outcome: ["Session data is visible"], completed: ["Rendered heartbeat rows"], deferred: [] },
+      },
+    },
+    sessionsByTicketId,
+    skillsByTicketId: { [fixtureTicketIds.activeSession]: { statePath: "/repo/.pi/skills.json", names: ["docs", "tests"], count: 2, loaded: true } },
+    mcpByTicketId: { [fixtureTicketIds.activeSession]: { statePath: "/repo/.pi/mcp.json", names: ["filesystem", "github"], count: 2, loaded: true } },
+  });
+
+  assert.equal(lines.length, 45);
+  assert.equal(lines.every((line) => visibleWidth(line) === 150), true);
+  const rendered = lines.join("\n");
+  assert.match(lines[0] ?? "", /source: agent-work\/features\.yaml/);
+  assert.match(lines[0] ?? "", /sync: synced 12s ago/);
+  assert.match(lines[0] ?? "", /live: 1/);
+  assert.match(rendered, /agents-001/);
+  assert.match(rendered, /telemetry/);
+  assert.match(rendered, /planner/);
+  assert.match(rendered, /CLI open-plan agent-work\/plans\/agents-001\.md/);
+  assert.match(rendered, /waiting\s+opus\s+wf-pi-ticket-fixture-agents-001/);
+  assert.match(rendered, /SKILLS 2 enabled .*docs, tests/);
+  assert.match(rendered, /MCP 2 enabled .*filesystem, github/);
+
+  const telemetry = renderWorkflowDashboard({ snapshot, columns: 120, rows: 32, selectedEpicId: "telemetry", selectedTicketId: fixtureTicketIds.blockedTelemetry });
+  assert.match(telemetry, /telemetry-001/);
+  assert.match(telemetry, /BLOCKED/);
+
+  const planner = renderWorkflowDashboard({ snapshot, columns: 120, rows: 32, selectedEpicId: "planner", selectedTicketId: fixtureTicketIds.readyAction });
+  assert.match(planner, /planner-001/);
+  assert.match(planner, /PENDING/);
 });
 
 test("workflow dashboard render supports footer send prompt and messages", () => {

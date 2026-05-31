@@ -19,6 +19,7 @@ import {
 import { readTicketArtifactInventory } from "../src/core/artifacts.js";
 import { readFeaturesFile } from "../src/core/features.js";
 import { PROJECT_ROOT_ENV } from "../src/core/names.js";
+import { createWorkflowProjectFixture, writeHistory, writePlan } from "./fixtures/project.js";
 
 const packageVersion = JSON.parse(readFileSync("package.json", "utf8")).version as string;
 
@@ -357,6 +358,28 @@ test("restart-ticket command validates args, mode, and tmux availability", async
   assert.deepEqual(fake.restarts, []);
 });
 
+
+test("fixture CLI flows dispatch actions and resolve workflow artifacts", async (t) => {
+  const { projectRoot, tickets, cleanup } = await createWorkflowProjectFixture();
+  t.after(cleanup);
+  await writePlan(projectRoot, tickets.readyAction, "# planner plan\n");
+  await writeHistory(projectRoot, "agent-work/history/20260531_tui-001.md", "# tui history\n");
+  const fake = deps();
+
+  await runCli({ argv: ["dispatch", tickets.readyAction, "plan-md"], cwd: projectRoot, env: {}, nodePath: "/node", cliFile: "/cli.js" }, fake);
+  await runCli({ argv: ["send", tickets.activeSession, "please", "sync"], cwd: projectRoot, env: {}, nodePath: "/node", cliFile: "/cli.js" }, fake);
+  await runCli({ argv: ["open-plan", tickets.readyAction], cwd: projectRoot, env: {}, nodePath: "/node", cliFile: "/cli.js" }, fake);
+  await runCli({ argv: ["open-archive", tickets.completedTui], cwd: projectRoot, env: {}, nodePath: "/node", cliFile: "/cli.js" }, fake);
+
+  assert.deepEqual(fake.dispatches, [{ cwd: projectRoot, ticketId: tickets.readyAction, action: "plan-md", confirmed: false }]);
+  assert.deepEqual(fake.sends, [{ cwd: projectRoot, ticketId: tickets.activeSession, prompt: "please sync" }]);
+  assert.deepEqual(fake.output, [
+    "sent plan-md to wf-pi-ticket-session-1",
+    "sent prompt to wf-pi-ticket-session-1",
+    "agent-work/plans/planner-001.md",
+    "agent-work/history/20260531_tui-001.md",
+  ]);
+});
 
 test("dispatch command sends a workflow action to the selected ticket session", async () => {
   const project = await tempProject();

@@ -688,7 +688,7 @@
     the correct dashboard/extension entrypoints from source and built package installs.
   plan_file: agent-work/history/20260531_ship-001_package_cli_install.md
 - id: ship-002
-  status: pending
+  status: done
   description: Build fixture-driven tests for features, sessions, rendering, and dashboard
     actions.
   priority: 2
@@ -697,7 +697,7 @@
   - dash-002
   - sess-001
   created_at: '2026-05-30'
-  completed_at: null
+  completed_at: '2026-05-31'
   epic: ship
   references:
   - agent-work/plans/ship-000.md
@@ -713,6 +713,7 @@
   it_works_when: It works when `npm test` covers representative feature YAML, registry/heartbeat
     data, render snapshots, controller actions, and action dispatch reducers without
     requiring live Pi or tmux.
+  plan_file: agent-work/history/20260531_ship-002_fixture_tests.md
 - id: ship-003
   status: pending
   description: Add tmux smoke tests and doctor diagnostics.

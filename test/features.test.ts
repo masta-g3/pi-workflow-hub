@@ -8,6 +8,7 @@ import {
   parseFeaturesYaml,
   selectWorkflowArtifact,
 } from "../src/core/features.js";
+import { fixtureTicketIds, fullWorkflowSnapshot, workflowFeatureTickets, workflowSnapshot } from "./fixtures/features.js";
 
 test("parses an empty feature backlog", () => {
   assert.deepEqual(parseFeaturesYaml("[]\n"), []);
@@ -428,6 +429,39 @@ test("groups tickets into epics, filters completed work, and sorts visible rows"
     withCompleted.epics.find((epic) => epic.id === "docs")?.visibleTickets.map((ticket) => ticket.ticket.id),
     ["docs-done"],
   );
+});
+
+test("fixture workflow backlog parses realistic epics and progression", () => {
+  const tickets = workflowFeatureTickets();
+  assert.deepEqual(tickets.map((ticket) => ticket.id), [
+    fixtureTicketIds.completedTui,
+    fixtureTicketIds.activeSession,
+    fixtureTicketIds.blockedTelemetry,
+    fixtureTicketIds.readyAction,
+  ]);
+
+  const hiddenCompleted = workflowSnapshot();
+  assert.deepEqual(
+    hiddenCompleted.epics.map((epic) => epic.id),
+    ["agents", "telemetry", "planner"],
+  );
+  assert.deepEqual(hiddenCompleted.nextWork, {
+    activeCount: 1,
+    readyCount: 1,
+    blockedCount: 1,
+    recommendedTicketId: fixtureTicketIds.activeSession,
+    suggestedPlanFile: `agent-work/plans/${fixtureTicketIds.activeSession}.md`,
+  });
+
+  const full = fullWorkflowSnapshot();
+  assert.deepEqual(
+    full.epics.map((epic) => epic.id),
+    ["tui", "agents", "telemetry", "planner"],
+  );
+  assert.equal(full.tickets.find((ticket) => ticket.ticket.id === fixtureTicketIds.completedTui)?.artifact.kind, "history");
+  assert.equal(full.tickets.find((ticket) => ticket.ticket.id === fixtureTicketIds.activeSession)?.artifact.kind, "plan");
+  assert.deepEqual(full.tickets.find((ticket) => ticket.ticket.id === fixtureTicketIds.blockedTelemetry)?.blockedBy, [fixtureTicketIds.activeSession]);
+  assert.equal(full.tickets.find((ticket) => ticket.ticket.id === fixtureTicketIds.readyAction)?.blocked, false);
 });
 
 test("selects the basic workflow artifact source", () => {

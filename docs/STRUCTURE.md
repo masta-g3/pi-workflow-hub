@@ -79,6 +79,7 @@ wf-pi-extension/
 │   ├── cli.ts            # wf-pi CLI dispatch and stable dashboard launcher entrypoint
 │   └── index.ts          # Public exports
 ├── test/                 # Node test-runner tests
+│   └── fixtures/         # Reusable realistic workflow/project/fake-boundary test fixtures
 ├── docs/STRUCTURE.md     # Living architecture and onboarding guide
 ├── agent-work/
 │   ├── features.yaml     # This project's backlog; starts empty
@@ -518,6 +519,8 @@ The reference image lives at `agent-work/wf-pi-extension.png`. The dashboard sho
 - Keep UI rendering pure and width-safe; use Pi TUI helpers for truncation and keyboard matching.
 
 ## Build and test
+
+Tests use Node's built-in test runner. Durable helpers under `test/fixtures/` provide a compact representative workflow backlog (`tui`, `agents`, `telemetry`, `planner`), temporary project builders, and fake tmux boundaries. Fixture project helpers write under `mkdtemp(...)` and expose cleanup for tests to register with `t.after`; prefer these helpers for cross-boundary dashboard/session/CLI tests, and keep render assertions semantic rather than full-screen snapshots.
 
 ```bash
 npm install

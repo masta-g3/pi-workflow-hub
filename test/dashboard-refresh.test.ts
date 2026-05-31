@@ -11,6 +11,16 @@ import { writeJsonAtomic } from "../src/core/atomic-json.js";
 import { defaultDashboardState } from "../src/tui/dashboard-state.js";
 import { setProjectSkills } from "../src/skills/attach.js";
 import { setProjectMcpServers } from "../src/mcp/config.js";
+import {
+  createWorkflowProjectFixture,
+  writeEnabledMcp,
+  writeEnabledSkills,
+  writeHeartbeat,
+  writeHistory,
+  writePlan,
+  writeSession,
+  writeTicketSummary,
+} from "./fixtures/project.js";
 
 async function makeSkill(root: string, name: string): Promise<string> {
   const path = join(root, name);
@@ -25,6 +35,69 @@ async function tempProject(features: string): Promise<string> {
   await writeFile(join(dir, "agent-work", "features.yaml"), features, "utf8");
   return dir;
 }
+
+test("dashboard refresh data reads realistic fixture project artifacts, actions, and session rows", async (t) => {
+  const { projectRoot, tickets, cleanup } = await createWorkflowProjectFixture();
+  t.after(cleanup);
+  await writePlan(projectRoot, tickets.activeSession, "# agents plan\n");
+  await writePlan(projectRoot, tickets.readyAction, "# planner plan\n");
+  await mkdir(join(projectRoot, "agent-work", "tickets", tickets.activeSession), { recursive: true });
+  await writeFile(join(projectRoot, "agent-work", "tickets", tickets.activeSession, "review.md"), "# review hint\n", "utf8");
+  await writeHistory(projectRoot, "agent-work/history/20260531_tui-001.md", "# Outcome\nDashboard shell shipped\n");
+  await writeTicketSummary(projectRoot, tickets.activeSession, "# Outcome\nSession data is visible\n# Completed\nRendered heartbeat rows\n");
+  await writeEnabledSkills(projectRoot, ["docs", "tests"]);
+  await writeEnabledMcp(projectRoot, ["filesystem", "github"]);
+
+  const session = await writeSession(projectRoot, tickets.activeSession, {
+    model: "sonnet",
+    skills: { statePath: projectSkillsStatePath(projectRoot), names: ["docs"] },
+    mcp: { statePath: projectMcpStatePath(projectRoot), names: ["filesystem"] },
+  });
+  await writeHeartbeat(projectRoot, tickets.activeSession, session, { model: "opus", message: "waiting for review" });
+
+  const data = await readDashboardRefreshData({
+    projectRoot,
+    state: { ...defaultDashboardState, selectedEpicId: "telemetry", selectedTicketId: tickets.blockedTelemetry },
+  });
+
+  assert.equal(data.sourcePath, "agent-work/features.yaml");
+  assert.equal(data.state.selectedTicketId, tickets.blockedTelemetry);
+  assert.equal(data.snapshot.tickets.find((ticket) => ticket.ticket.id === tickets.activeSession)?.stage.stage, "review");
+  assert.equal(data.artifactsByTicketId.get(tickets.activeSession)?.current.path, "agent-work/plans/agents-001.md");
+  assert.deepEqual(data.actionsByTicketId.get(tickets.activeSession)?.map((action) => [action.id, action.enabled]), [
+    ["open-plan", true],
+    ["open-archive", false],
+  ]);
+  assert.equal(data.outcomeByTicketId.get(tickets.activeSession)?.sections.outcome[0], "Session data is visible");
+  assert.equal(data.modelByTicketId.get(tickets.activeSession), "opus");
+  assert.equal(data.liveSessionCount, 1);
+  assert.deepEqual(data.skillsByTicketId.get(tickets.activeSession), {
+    statePath: projectSkillsStatePath(projectRoot),
+    names: ["docs", "tests"],
+    count: 2,
+    loaded: true,
+  });
+  assert.deepEqual(data.mcpByTicketId.get(tickets.activeSession), {
+    statePath: projectMcpStatePath(projectRoot),
+    names: ["filesystem", "github"],
+    count: 2,
+    loaded: true,
+  });
+  assert.deepEqual(data.sessionsByTicketId.get(tickets.activeSession), [
+    {
+      id: session.id,
+      status: "waiting",
+      tmuxSession: session.tmuxSession,
+      modelLabel: "opus",
+      updatedAt: 2_000,
+      message: "waiting for review",
+      skills: { statePath: projectSkillsStatePath(projectRoot), names: ["docs"] },
+      restartToApplySkills: true,
+      mcp: { statePath: projectMcpStatePath(projectRoot), names: ["filesystem"] },
+      restartToApplyMcp: true,
+    },
+  ]);
+});
 
 test("dashboard refresh data loads artifacts, outcomes, stage hints, and session rows", async () => {
   const projectRoot = await tempProject(`- id: flow-007

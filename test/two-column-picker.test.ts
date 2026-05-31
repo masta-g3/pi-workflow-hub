@@ -38,6 +38,24 @@ test("picker filters items and repairs selection", () => {
   assert.doesNotMatch(renderTwoColumnPicker(state, 80).join("\n"), /docs/);
 });
 
+test("picker filters realistic skills and MCP-style names without global state", () => {
+  const state = updatePickerFilter(
+    {
+      title: "Project tools",
+      selected: 0,
+      filter: "git",
+      items: [item("docs", true), item("tests"), item("filesystem", true), item("github"), item("planner")],
+    },
+    "git",
+  );
+
+  assert.equal(state.selected, 3);
+  const rendered = renderTwoColumnPicker(state, 80).join("\n");
+  assert.match(rendered, /github/);
+  assert.doesNotMatch(rendered, /filesystem/);
+  assert.doesNotMatch(rendered, /planner/);
+});
+
 test("picker renders enabled and available columns", () => {
   const lines = renderTwoColumnPicker({ title: "Skills", selected: 0, filter: "", items: [item("a", true), item("b")] }, 80);
   assert.match(lines.join("\n"), /Enabled\s+Available/);
