@@ -66,6 +66,27 @@ test("session registry save/load round trips a session record", async () => {
   assert.deepEqual(await loadTicketSessionRegistry(projectRoot, "infra-003"), registry);
 });
 
+
+
+test("session registry save/load round trips pending workflow dispatch state", async () => {
+  const projectRoot = await tempProject();
+  const registry = {
+    version: 1 as const,
+    session: session({
+      lastDispatch: {
+        action: "plan-md",
+        status: "pending",
+        dispatchedAt: 50,
+        promptSummary: "sent plan-md; awaiting response",
+      },
+    }),
+  };
+
+  await saveTicketSessionRegistry(projectRoot, "infra-003", registry);
+
+  assert.deepEqual(await loadTicketSessionRegistry(projectRoot, "infra-003"), registry);
+});
+
 test("createWorkflowSessionRecord derives stable identity and minimal operational fields", () => {
   assert.deepEqual(
     createWorkflowSessionRecord({
@@ -138,6 +159,25 @@ test("session registry rejects unsupported versions, corrupt JSON, and ticket mi
   await mkdir(join(projectRoot, "agent-work", "tickets", "infra-003"), { recursive: true });
   await writeFile(path, "{", "utf8");
   await assert.rejects(() => loadTicketSessionRegistry(projectRoot, "infra-003"), /session\.json.*JSON/);
+});
+
+
+
+test("session registry rejects invalid workflow dispatch state", async () => {
+  const projectRoot = await tempProject();
+  const path = ticketSessionPath(projectRoot, "infra-003");
+
+  await writeJsonAtomic(path, { version: 1, session: session({ lastDispatch: { action: "unknown", status: "pending", dispatchedAt: 50, promptSummary: "sent" } as never }) });
+  await assert.rejects(() => loadTicketSessionRegistry(projectRoot, "infra-003"), /session\.json.*lastDispatch\.action/);
+
+  await writeJsonAtomic(path, { version: 1, session: session({ lastDispatch: { action: "execute", status: "done", dispatchedAt: 50, promptSummary: "sent" } as never }) });
+  await assert.rejects(() => loadTicketSessionRegistry(projectRoot, "infra-003"), /session\.json.*lastDispatch\.status/);
+
+  await writeJsonAtomic(path, { version: 1, session: session({ lastDispatch: { action: "execute", status: "pending", dispatchedAt: Number.NaN, promptSummary: "sent" } }) });
+  await assert.rejects(() => loadTicketSessionRegistry(projectRoot, "infra-003"), /session\.json.*lastDispatch\.dispatchedAt/);
+
+  await writeJsonAtomic(path, { version: 1, session: session({ lastDispatch: { action: "execute", status: "pending", dispatchedAt: 50, promptSummary: 42 } as never }) });
+  await assert.rejects(() => loadTicketSessionRegistry(projectRoot, "infra-003"), /session\.json.*lastDispatch\.promptSummary/);
 });
 
 test("updateTicketSessionRegistry serializes concurrent-like updates without losing mutations", async () => {

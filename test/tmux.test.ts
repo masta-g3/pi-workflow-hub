@@ -15,6 +15,7 @@ import {
   newSession,
   restoreSwitchReturnBinding,
   sessionExists,
+  sendTextToSession,
   switchClient,
   switchClientWithReturn,
   type CommandResult,
@@ -286,4 +287,28 @@ test("restoreSwitchReturnBinding restores owned bindings and removes state", asy
   assert.deepEqual(exec.calls.map((call) => call.args[0]), ["unbind-key", "source-file"]);
   await assert.rejects(() => stat(join(stateDir, "active.json")), /ENOENT/);
   await assert.rejects(() => readFile(restorePath, "utf8"), /ENOENT/);
+});
+
+test("sendTextToSession pastes multiline text through a tmux buffer and presses enter", async () => {
+  const exec = fakeTmux(() => ({ stdout: "", stderr: "" }));
+  const text = "Run ONLY plan-md\nquotes 'and' unicode ✓";
+
+  await sendTextToSession("wf-pi-ticket-session-1", text, exec);
+
+  const buffer = `wf-pi-send-${process.pid}`;
+  assert.deepEqual(exec.calls.slice(-3), [
+    { command: "tmux", args: ["set-buffer", "-b", buffer, "--", text] },
+    { command: "tmux", args: ["paste-buffer", "-d", "-b", buffer, "-t", "wf-pi-ticket-session-1"] },
+    { command: "tmux", args: ["send-keys", "-t", "wf-pi-ticket-session-1", "Enter"] },
+  ]);
+});
+
+test("sendTextToSession rejects paste failures before pressing enter", async () => {
+  const exec = fakeTmux((call) => {
+    if (call.args[0] === "paste-buffer") throw new Error("paste failed");
+    return { stdout: "", stderr: "" };
+  });
+
+  await assert.rejects(() => sendTextToSession("wf-pi-ticket-session-1", "hello", exec), /paste failed/);
+  assert.equal(exec.calls.some((call) => call.args[0] === "send-keys"), false);
 });

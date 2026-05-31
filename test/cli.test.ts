@@ -4,7 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mkdtemp } from "node:fs/promises";
 import { test } from "node:test";
-import { runCli, type CliDeps, type OpenDashboardInput, type OpenTicketSessionInput } from "../src/cli.js";
+import {
+  runCli,
+  type CliDeps,
+  type DispatchWorkflowActionInput,
+  type OpenDashboardInput,
+  type OpenTicketSessionInput,
+} from "../src/cli.js";
 import { readTicketArtifactInventory } from "../src/core/artifacts.js";
 import { readFeaturesFile } from "../src/core/features.js";
 import { PROJECT_ROOT_ENV } from "../src/core/names.js";
@@ -21,13 +27,15 @@ async function tempProject(features = `- id: infra-004
   return dir;
 }
 
-function deps(overrides: Partial<CliDeps> = {}): CliDeps & { dashboards: OpenDashboardInput[]; ticketSessions: OpenTicketSessionInput[]; output: string[] } {
+function deps(overrides: Partial<CliDeps> = {}): CliDeps & { dashboards: OpenDashboardInput[]; ticketSessions: OpenTicketSessionInput[]; dispatches: DispatchWorkflowActionInput[]; output: string[] } {
   const dashboards: OpenDashboardInput[] = [];
   const ticketSessions: OpenTicketSessionInput[] = [];
+  const dispatches: DispatchWorkflowActionInput[] = [];
   const output: string[] = [];
   return {
     dashboards,
     ticketSessions,
+    dispatches,
     output,
     async hasTmux() {
       return true;
@@ -37,6 +45,10 @@ function deps(overrides: Partial<CliDeps> = {}): CliDeps & { dashboards: OpenDas
     },
     async openTicketSession(input) {
       ticketSessions.push(input);
+    },
+    async dispatchWorkflowAction(input) {
+      dispatches.push(input);
+      return { sent: true, ticketId: input.ticketId, action: input.action, tmuxSession: "wf-pi-ticket-session-1", prompt: "prompt" };
     },
     readFeaturesFile,
     readTicketArtifactInventory,
@@ -101,6 +113,7 @@ test("help prints usage without tmux", async () => {
   assert.match(fake.output.join("\n"), /wf-pi open-plan <ticket-id>/);
   assert.match(fake.output.join("\n"), /wf-pi open-archive <ticket-id>/);
   assert.match(fake.output.join("\n"), /wf-pi open-ticket <ticket-id>/);
+  assert.match(fake.output.join("\n"), /wf-pi dispatch <ticket-id> <action> \[--yes\]/);
 });
 
 test("open-plan and open-archive print resolved artifact paths without opening anything", async () => {
@@ -210,4 +223,58 @@ test("open-ticket command validates args and tmux availability", async () => {
     /tmux is required.*wf-pi tui/,
   );
   assert.deepEqual(fake.ticketSessions, []);
+});
+
+
+test("dispatch command sends a workflow action to the selected ticket session", async () => {
+  const project = await tempProject();
+  const fake = deps();
+
+  await runCli({ argv: ["dispatch", "infra-004", "execute"], cwd: project, env: {}, nodePath: "/node", cliFile: "/cli.js" }, fake);
+
+  assert.deepEqual(fake.dispatches, [{ cwd: project, ticketId: "infra-004", action: "execute", confirmed: false }]);
+  assert.deepEqual(fake.output, ["sent execute to wf-pi-ticket-session-1"]);
+});
+
+test("dispatch command forwards explicit confirmation", async () => {
+  const project = await tempProject();
+  const fake = deps();
+
+  await runCli({ argv: ["dispatch", "infra-004", "commit", "--yes"], cwd: project, env: {}, nodePath: "/node", cliFile: "/cli.js" }, fake);
+
+  assert.deepEqual(fake.dispatches, [{ cwd: project, ticketId: "infra-004", action: "commit", confirmed: true }]);
+});
+
+test("dispatch command reports not-sent reasons and validates args", async () => {
+  const fake = deps({
+    async dispatchWorkflowAction(input) {
+      return { sent: false, ticketId: input.ticketId, action: input.action, reason: "confirmation-required" };
+    },
+  });
+
+  await runCli({ argv: ["dispatch", "infra-004", "commit"], cwd: "/repo", env: {}, nodePath: "/node", cliFile: "/cli.js" }, fake);
+  assert.deepEqual(fake.output, ["not sent: confirmation-required"]);
+
+  await assert.rejects(
+    () => runCli({ argv: ["dispatch"], cwd: "/repo", env: {}, nodePath: "/node", cliFile: "/cli.js" }, fake),
+    /dispatch requires a ticket id and action/,
+  );
+  await assert.rejects(
+    () => runCli({ argv: ["dispatch", "infra-004", "unknown"], cwd: "/repo", env: {}, nodePath: "/node", cliFile: "/cli.js" }, fake),
+    /Unknown workflow action: unknown/,
+  );
+});
+
+test("dispatch command requires tmux", async () => {
+  const fake = deps({
+    async hasTmux() {
+      return false;
+    },
+  });
+
+  await assert.rejects(
+    () => runCli({ argv: ["dispatch", "infra-004", "execute"], cwd: "/repo", env: {}, nodePath: "/node", cliFile: "/cli.js" }, fake),
+    /tmux is required.*wf-pi tui/,
+  );
+  assert.deepEqual(fake.dispatches, []);
 });

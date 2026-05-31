@@ -68,6 +68,13 @@ export async function switchClient(name: string, exec: TmuxExec = realTmuxExec):
   await exec.exec("tmux", ["switch-client", "-t", name]);
 }
 
+export async function sendTextToSession(name: string, text: string, exec: TmuxExec = realTmuxExec): Promise<void> {
+  const buffer = `wf-pi-send-${process.pid}`;
+  await exec.exec("tmux", ["set-buffer", "-b", buffer, "--", text]);
+  await exec.exec("tmux", ["paste-buffer", "-d", "-b", buffer, "-t", name]);
+  await exec.exec("tmux", ["send-keys", "-t", name, "Enter"]);
+}
+
 export function attachSessionArgs(name: string): string[] {
   return ["attach-session", "-t", name];
 }

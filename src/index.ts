@@ -3,6 +3,7 @@ export type {
   WorkflowActiveThemeSnapshot,
   WorkflowHeartbeat,
   WorkflowHeartbeatState,
+  WorkflowDispatchStatus,
   WorkflowSessionRecord,
   WorkflowSessionStatus,
   WorkflowTicketSessionRegistry,
@@ -62,6 +63,8 @@ export type {
 } from "./core/workflow-stage.js";
 export type { DashboardRunner, OpenDashboardOptions } from "./app/dashboard.js";
 export type { OpenTicketSessionOptions, TicketSessionRunner } from "./app/ticket-session.js";
+export type { DispatchWorkflowActionOptions, DispatchWorkflowActionResult } from "./app/workflow-dispatch.js";
+export type { BuildWorkflowActionPromptInput, WorkflowActionDefinition, WorkflowActionId } from "./core/workflow-actions.js";
 export type { WorkflowDashboardExtensionDeps } from "./extension/index.js";
 export type { ChromeThemeTokens, TmuxChrome } from "./core/chrome.js";
 export type { CommandResult, SwitchClientOptions, SwitchReturnBindingStatus, TmuxExec } from "./core/tmux.js";
@@ -69,6 +72,7 @@ export type { TicketSessionDisplayTitleInput } from "./core/names.js";
 export type { TicketSessionPaths } from "./core/paths.js";
 export { DASHBOARD_SESSION, dashboardEnv, openDashboard } from "./app/dashboard.js";
 export { openTicketSession, realTicketSessionRunner } from "./app/ticket-session.js";
+export { dispatchWorkflowAction } from "./app/workflow-dispatch.js";
 export { readJson, readJsonOr, writeJsonAtomic } from "./core/atomic-json.js";
 export { readTicketArtifactInventory, resolveTicketArtifactActions } from "./core/artifacts.js";
 export { extensionPath } from "./core/extension-path.js";
@@ -98,6 +102,7 @@ export {
   newSession,
   realTmuxExec,
   restoreSwitchReturnBinding,
+  sendTextToSession,
   sessionExists,
   switchClient,
   switchClientWithReturn,
@@ -144,4 +149,10 @@ export {
   selectWorkflowArtifact,
 } from "./core/features.js";
 export { WORKFLOW_STAGES, deriveWorkflowStage, readWorkflowStageArtifactState } from "./core/workflow-stage.js";
+export {
+  WORKFLOW_ACTIONS,
+  buildWorkflowActionPrompt,
+  getWorkflowActionDefinition,
+  isWorkflowActionId,
+} from "./core/workflow-actions.js";
 export { defaultDashboardState, reduceDashboardState, resolveDashboardView } from "./tui/dashboard-state.js";

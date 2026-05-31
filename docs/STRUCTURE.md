@@ -238,6 +238,12 @@ interface WorkflowSessionRecord {
   createdAt: number;
   updatedAt: number;
   error?: string;
+  lastDispatch?: {
+    action: "prime" | "plan-md" | "execute" | "review" | "reflect" | "commit";
+    status: "pending";
+    dispatchedAt: number;
+    promptSummary: string;
+  };
 }
 
 interface WorkflowTicketSessionRegistry {
@@ -269,6 +275,8 @@ interface WorkflowHeartbeat {
 
 The v1 registry supports one active session per ticket. `createWorkflowSessionRecord()` creates minimal operational rows with `status: "starting"`, resolved `projectCwd`, optional `agent`, and a tmux name derived from the workflow session ID. Registry rows deliberately do not copy canonical feature metadata such as description, priority, epic, dependencies, or workflow status; display titles are derived at render/launch time with `ticketSessionDisplayTitle({ ticketId, agent, description })`.
 
+`lastDispatch` is operational delivery state for workflow prompts sent to an existing ticket session. It records only the last action, pending delivery status, timestamp, and compact summary; it does not mutate canonical feature status, plan paths, history archives, or completion fields.
+
 `heartbeat.json` helpers validate schema, state vocabulary, ticket ID, optional session name, and optional active theme metadata. The Pi extension writes heartbeats only when `WF_PI_TICKET_ID` and `WF_PI_SESSION_ID` are present; it also maps heartbeats onto `session.json` only when an existing registry row has the matching workflow session ID. The extension never creates registry sessions because ticket-session launch owns tmux/session creation.
 
 ### Terminal dashboard rendering
@@ -285,8 +293,9 @@ The renderer consumes the resolved dashboard view plus injected chrome values su
 
 - `cliTuiCommand({ nodePath, cliPath })` builds a quoted `node <current-cli> tui` command so dashboard creation does not recurse through a stale global `wf-pi` binary.
 - `extensionDashboardCommand({ nodePath, extensionUrl })` derives `dist/cli.js` from the packaged extension path for the `/wf` command.
-- `TmuxExec` is the injectable boundary for non-interactive tmux calls such as `hasTmux`, `sessionExists`, `newSession`, `switchClient`, return-key binding, and chrome configuration.
+- `TmuxExec` is the injectable boundary for non-interactive tmux calls such as `hasTmux`, `sessionExists`, `newSession`, `switchClient`, return-key binding, chrome configuration, and workflow prompt delivery.
 - `attachSessionArgs(name)` centralizes outside-tmux attach arguments; `src/app/dashboard.ts` and `src/app/ticket-session.ts` own interactive spawn boundaries so tests can fake them.
+- `sendTextToSession(name, text)` sends multiline workflow prompts through a tmux buffer (`set-buffer`, `paste-buffer`, `send-keys Enter`) so prompts are not shell-quoted.
 - Dashboard and ticket chrome use tmux-safe labels and escape `#` format markers before placing project/ticket names in the status bar.
 - `buildPiArgs({ extensionPath })` intentionally launches ticket sessions with only `pi --extension <path>` in v1; workflow prompts, saved-session resume, fork, Skills, and MCP setup are separate flows.
 - `extensionPath(importMetaUrl)` resolves the built/linked workflow extension path used by ticket Pi launches.
@@ -305,6 +314,8 @@ pi --extension <resolved extension path>
 
 Outside tmux it attaches with `tmux attach-session -t <ticket session>`. Inside tmux it installs a guarded root `C-q` binding only for `wf-pi-ticket-*` sessions, switches the current client to the ticket session, and returns explicitly to the stable `wf-pi` dashboard session, recreating it with the current CLI `tui` command if needed. The binding stores and restores any previous `C-q` binding and refuses to replace a live foreign owner.
 
+`src/core/workflow-actions.ts` defines the six user-driven workflow actions (`prime`, `plan-md`, `execute`, `review`, `reflect`, `commit`) and builds phase-limited prompts that tell the receiving Pi session which skill to run, including explicit guards against non-selected phases, unsafe status completion, and unintended archive/commit work. `src/app/workflow-dispatch.ts` is the app seam for selected-ticket workflow actions: it reads the ticket, requires an existing registry row and live tmux session, gates confirmation-required actions such as `commit`, sends the prompt, and records `lastDispatch` as pending. It deliberately does not start/restart sessions, select skills/MCP, or auto-advance workflow phases.
+
 `src/cli.ts` dispatches:
 
 ```text
@@ -312,12 +323,13 @@ wf-pi              open/switch/attach the stable dashboard tmux session
 wf-pi dashboard    same as default
 wf-pi tui          run the current direct dashboard placeholder in this terminal
 wf-pi open-ticket <ticket-id>    open or attach the ticket Pi tmux session
+wf-pi dispatch <ticket-id> <action> [--yes]  send a workflow prompt to a live ticket session
 wf-pi open-plan <ticket-id>      print the resolved active plan path
 wf-pi open-archive <ticket-id>   print the resolved history/archive path
 wf-pi help         print usage
 ```
 
-The built package binary at `dist/cli.js` is a tiny ESM wrapper generated by `scripts/link-cli.mjs`; it imports `dist/src/cli.js` and calls `main()`. Running `wf-pi dashboard` and `wf-pi open-ticket` requires tmux and reports a clear `wf-pi tui` alternative when tmux is unavailable. `wf-pi tui` runs without tmux and reads `agent-work/features.yaml` from the project checkout.
+The built package binary at `dist/cli.js` is a tiny ESM wrapper generated by `scripts/link-cli.mjs`; it imports `dist/src/cli.js` and calls `main()`. Running `wf-pi dashboard`, `wf-pi open-ticket`, and `wf-pi dispatch` requires tmux and reports a clear `wf-pi tui` alternative when tmux is unavailable. `wf-pi tui` runs without tmux and reads `agent-work/features.yaml` from the project checkout.
 
 ## Navigation and flows
 

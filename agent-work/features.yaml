@@ -387,14 +387,14 @@
     files.
   plan_file: agent-work/history/20260531_flow-002_artifact_inventory.md
 - id: flow-003
-  status: pending
+  status: done
   description: Dispatch workflow skill actions into the selected ticket session.
   priority: 2
   depends_on:
   - flow-001
   - sess-002
   created_at: '2026-05-30'
-  completed_at: null
+  completed_at: '2026-05-31'
   epic: flow
   references:
   - agent-work/plans/flow-000.md
@@ -408,6 +408,7 @@
   it_works_when: It works when dashboard actions can send the correct prime, plan-md,
     execute, review, reflect, or commit prompt to the selected ticket session and
     show pending delivery status.
+  plan_file: agent-work/history/20260531_flow-003_workflow_dispatch.md
 - id: flow-004
   status: done
   description: Safely mutate `features.yaml` status and plan fields.

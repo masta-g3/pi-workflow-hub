@@ -3,14 +3,21 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openDashboard, dashboardEnv, type OpenDashboardOptions } from "./app/dashboard.js";
 import { openTicketSession, type OpenTicketSessionOptions } from "./app/ticket-session.js";
+import {
+  dispatchWorkflowAction,
+  type DispatchWorkflowActionOptions,
+  type DispatchWorkflowActionResult,
+} from "./app/workflow-dispatch.js";
 import { cliTuiCommand } from "./core/cli-command.js";
 import { readTicketArtifactInventory, resolveTicketArtifactActions, type TicketArtifactInventory } from "./core/artifacts.js";
 import { DEFAULT_FEATURES_PATH, readFeaturesFile, type FeatureTicket } from "./core/features.js";
 import { CLI_COMMAND } from "./core/names.js";
 import { hasTmux } from "./core/tmux.js";
+import { isWorkflowActionId } from "./core/workflow-actions.js";
 
 export type OpenDashboardInput = OpenDashboardOptions;
 export type OpenTicketSessionInput = OpenTicketSessionOptions;
+export type DispatchWorkflowActionInput = DispatchWorkflowActionOptions;
 
 export interface CliInput {
   argv: string[];
@@ -24,6 +31,7 @@ export interface CliDeps {
   hasTmux(): Promise<boolean>;
   openDashboard(input: OpenDashboardInput): Promise<void>;
   openTicketSession(input: OpenTicketSessionInput): Promise<unknown>;
+  dispatchWorkflowAction(input: DispatchWorkflowActionInput): Promise<DispatchWorkflowActionResult>;
   readFeaturesFile(path: string): Promise<FeatureTicket[]>;
   readTicketArtifactInventory(cwd: string, ticket: Pick<FeatureTicket, "id" | "plan_file">): Promise<TicketArtifactInventory>;
   print(line: string): void;
@@ -33,6 +41,7 @@ const realCliDeps: CliDeps = {
   hasTmux,
   openDashboard,
   openTicketSession,
+  dispatchWorkflowAction,
   readFeaturesFile,
   readTicketArtifactInventory,
   print(line) {
@@ -58,6 +67,9 @@ export async function runCli(input: CliInput, deps: CliDeps = realCliDeps): Prom
       return;
     case "open-ticket":
       await runOpenTicket(input, deps);
+      return;
+    case "dispatch":
+      await runDispatch(input, deps);
       return;
     case "help":
     case "--help":
@@ -112,6 +124,22 @@ async function runOpenTicket(input: CliInput, deps: CliDeps): Promise<void> {
   });
 }
 
+async function runDispatch(input: CliInput, deps: CliDeps): Promise<void> {
+  const ticketId = input.argv[1];
+  const action = input.argv[2];
+  if (!ticketId || !action) throw new Error("dispatch requires a ticket id and action");
+  if (!isWorkflowActionId(action)) throw new Error(`Unknown workflow action: ${action}`);
+  if (!(await deps.hasTmux())) throw new Error(`tmux is required for ticket sessions; use \`${CLI_COMMAND} tui\` to run the dashboard directly`);
+
+  const result = await deps.dispatchWorkflowAction({
+    cwd: input.cwd,
+    ticketId,
+    action,
+    confirmed: input.argv.includes("--yes"),
+  });
+  deps.print(result.sent ? `sent ${result.action} to ${result.tmuxSession}` : `not sent: ${result.reason}`);
+}
+
 async function runOpenArtifactPath(
   cwd: string,
   ticketId: string | undefined,
@@ -139,6 +167,7 @@ Usage:
   ${CLI_COMMAND} dashboard    open dashboard tmux session
   ${CLI_COMMAND} tui          run dashboard directly in this terminal
   ${CLI_COMMAND} open-ticket <ticket-id>    open or attach the ticket Pi tmux session
+  ${CLI_COMMAND} dispatch <ticket-id> <action> [--yes]  send workflow action to a live ticket session
   ${CLI_COMMAND} open-plan <ticket-id>      print resolved active plan path
   ${CLI_COMMAND} open-archive <ticket-id>   print resolved archive path
   ${CLI_COMMAND} help         show this help

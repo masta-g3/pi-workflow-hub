@@ -4,6 +4,7 @@ import { dirname, resolve } from "node:path";
 import { readJson, writeJsonAtomic } from "./atomic-json.js";
 import { ticketTmuxSessionName } from "./names.js";
 import { assertSafeTicketId, ticketHeartbeatPath, ticketSessionLockPath, ticketSessionPath } from "./paths.js";
+import { WORKFLOW_ACTION_SET, type WorkflowActionId } from "./workflow-actions.js";
 
 export const WORKFLOW_SESSION_STATUSES = ["starting", "running", "waiting", "idle", "error", "stopped"] as const;
 export type WorkflowSessionStatus = (typeof WORKFLOW_SESSION_STATUSES)[number];
@@ -30,6 +31,7 @@ const SESSION_KEYS = new Set([
   "createdAt",
   "updatedAt",
   "error",
+  "lastDispatch",
 ]);
 const HEARTBEAT_KEYS = new Set([
   "version",
@@ -49,6 +51,14 @@ const HEARTBEAT_KEYS = new Set([
 ]);
 const ACTIVE_THEME_KEYS = new Set(["name", "sourcePath", "tokens"]);
 const ACTIVE_THEME_TOKEN_KEYS = new Set(["accent", "success", "warning", "error", "muted", "dim", "text", "border", "statusLineBg"]);
+const DISPATCH_KEYS = new Set(["action", "status", "dispatchedAt", "promptSummary"]);
+
+export interface WorkflowDispatchStatus {
+  action: WorkflowActionId;
+  status: "pending";
+  dispatchedAt: number;
+  promptSummary: string;
+}
 
 export interface WorkflowSessionRecord {
   id: string;
@@ -66,6 +76,7 @@ export interface WorkflowSessionRecord {
   createdAt: number;
   updatedAt: number;
   error?: string;
+  lastDispatch?: WorkflowDispatchStatus;
 }
 
 export interface WorkflowTicketSessionRegistry {
@@ -286,6 +297,7 @@ function validateWorkflowSessionRecord(value: unknown, path: string, ticketId: s
   optionalString(value.model, path, "model");
   optionalString(value.provider, path, "provider");
   optionalString(value.error, path, "error");
+  optionalWorkflowDispatchStatus(value.lastDispatch, `${path}.lastDispatch`);
 }
 
 function assertKnownKeys(value: Record<string, unknown>, allowed: ReadonlySet<string>, path: string): void {
@@ -325,6 +337,16 @@ function optionalActiveTheme(value: unknown, path: string): void {
     if (typeof tokenValue === "number" && Number.isInteger(tokenValue) && tokenValue >= 0 && tokenValue <= 255) continue;
     throw new Error(`${tokensPath}.${token} must be a string or 0-255 integer`);
   }
+}
+
+function optionalWorkflowDispatchStatus(value: unknown, path: string): void {
+  if (value === undefined) return;
+  if (!isRecord(value)) throw new Error(`${path} must be an object`);
+  assertKnownKeys(value, DISPATCH_KEYS, path);
+  if (typeof value.action !== "string" || !WORKFLOW_ACTION_SET.has(value.action)) throw new Error(`${path}.action must be a workflow action`);
+  if (value.status !== "pending") throw new Error(`${path}.status must be pending`);
+  requiredNumber(value.dispatchedAt, path, "dispatchedAt");
+  requiredString(value.promptSummary, path, "promptSummary");
 }
 
 function requiredNumber(value: unknown, path: string, field: string): number {
