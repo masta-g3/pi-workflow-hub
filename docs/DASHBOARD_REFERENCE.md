@@ -251,8 +251,9 @@ It should include:
 - Last heartbeat/update time.
 - Optional unread/waiting indicator.
 - Recent action summary if available.
+- Project Skills summary when loaded: enabled count/names, `(project)` scope label, and `restart to apply` when a live session's launch snapshot differs from current project Skills.
 
-This box answers: **what are the agents currently doing for this ticket?**
+This box answers: **what are the agents currently doing for this ticket, and do project Skills changes require a restart?**
 
 For multi-session support, render one compact row per active session. If only one ticket-scoped Pi session is supported initially, keep the UI shaped so multiple rows can be added later without redesigning the whole detail column.
 
@@ -271,6 +272,7 @@ It should include:
 - Plan file path.
 - History/archive path when present.
 - Files touched or related files if known in future metadata.
+- Project Skills state path or compact Skills count if it is more useful there than in the session summary.
 - Any custom feature fields that are metadata-like rather than narrative.
 
 This box should not repeat the full description, plan text, or step-by-step implementation content already shown in the preview box.

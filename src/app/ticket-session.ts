@@ -10,6 +10,9 @@ import {
   PROJECT_ROOT_ENV,
   TICKET_SESSION_PREFIX,
   WORKFLOW_SESSION_ID_ENV,
+  WORKFLOW_SKILLS_COUNT_ENV,
+  WORKFLOW_SKILLS_ENV,
+  WORKFLOW_SKILLS_STATE_PATH_ENV,
   WORKFLOW_TICKET_ID_ENV,
   ticketSessionDisplayTitle,
 } from "../core/names.js";
@@ -20,7 +23,9 @@ import {
   loadTicketSessionRegistry,
   updateTicketSessionRegistry,
   type WorkflowSessionRecord,
+  type WorkflowSessionSkillsSnapshot,
 } from "../core/registry.js";
+import { loadProjectSkillsState, skillsSummary } from "../skills/attach.js";
 import {
   attachSessionArgs,
   configureTicketSessionStatusBar,
@@ -102,6 +107,7 @@ export async function restartTicketSession(
   const ticket = await findTicket(projectRoot, options.ticketId);
   const current = await requireExistingRegistryRecord(projectRoot, ticket.id);
   const sessionFile = options.mode === "resume" ? await savedPiSessionFile(current) : undefined;
+  const skills = await currentSkillsSnapshot(projectRoot);
 
   if (await sessionExists(current.tmuxSession, exec)) await killSession(current.tmuxSession, exec);
   await rm(ticketHeartbeatPath(projectRoot, ticket.id), { force: true });
@@ -109,6 +115,7 @@ export async function restartTicketSession(
   let record = await markSessionStarting(projectRoot, ticket.id, current.id, {
     now,
     clearPiMetadata: options.mode === "new-conversation",
+    skills,
   });
 
   try {
@@ -136,10 +143,10 @@ async function ensureRegistryRecord(
   now: () => number,
 ): Promise<{ record: WorkflowSessionRecord; created: boolean }> {
   let created = false;
-  const next = await updateTicketSessionRegistry(projectRoot, ticketId, (registry) => {
+  const next = await updateTicketSessionRegistry(projectRoot, ticketId, async (registry) => {
     if (!registry.session) {
       created = true;
-      return { version: 1, session: createWorkflowSessionRecord({ ticketId, projectCwd: projectRoot, planFile, now: now() }) };
+      return { version: 1, session: createWorkflowSessionRecord({ ticketId, projectCwd: projectRoot, planFile, now: now(), skills: await currentSkillsSnapshot(projectRoot) }) };
     }
     const session = {
       ...registry.session,
@@ -161,7 +168,7 @@ async function markSessionStarting(
   projectRoot: string,
   ticketId: string,
   sessionId: string,
-  options: { now: () => number; clearPiMetadata?: boolean },
+  options: { now: () => number; clearPiMetadata?: boolean; skills?: WorkflowSessionSkillsSnapshot },
 ): Promise<WorkflowSessionRecord> {
   const next = await updateTicketSessionRegistry(projectRoot, ticketId, (registry) => {
     if (!registry.session || registry.session.id !== sessionId) throw new Error(`Unknown session: ${sessionId}`);
@@ -169,6 +176,7 @@ async function markSessionStarting(
       ...registry.session,
       status: "starting",
       updatedAt: options.now(),
+      ...(options.skills !== undefined ? { skills: options.skills } : {}),
     };
     delete session.error;
     if (options.clearPiMetadata) {
@@ -278,6 +286,11 @@ function sessionNotRunningMessage(ticketId: string): string {
   return `ticket session is not running; choose \`wf-pi restart-ticket ${ticketId} resume\` or \`wf-pi restart-ticket ${ticketId} new\``;
 }
 
+async function currentSkillsSnapshot(projectRoot: string): Promise<WorkflowSessionSkillsSnapshot> {
+  const summary = skillsSummary(projectRoot, await loadProjectSkillsState(projectRoot));
+  return { statePath: summary.statePath, names: summary.names };
+}
+
 function ticketSessionEnv(
   projectRoot: string,
   record: WorkflowSessionRecord,
@@ -288,6 +301,9 @@ function ticketSessionEnv(
     [PROJECT_ROOT_ENV]: projectRoot,
     [WORKFLOW_TICKET_ID_ENV]: record.ticketId,
     [WORKFLOW_SESSION_ID_ENV]: record.id,
+    [WORKFLOW_SKILLS_STATE_PATH_ENV]: record.skills?.statePath,
+    [WORKFLOW_SKILLS_COUNT_ENV]: record.skills ? String(record.skills.names.length) : undefined,
+    [WORKFLOW_SKILLS_ENV]: record.skills && record.skills.names.length > 0 ? record.skills.names.join(",") : undefined,
   });
 }
 

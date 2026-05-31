@@ -5,6 +5,9 @@ export const DASHBOARD_SESSION_NAME = "wf-pi";
 export const TICKET_SESSION_PREFIX = "wf-pi-ticket-";
 export const WORKFLOW_TICKET_ID_ENV = "WF_PI_TICKET_ID";
 export const WORKFLOW_SESSION_ID_ENV = "WF_PI_SESSION_ID";
+export const WORKFLOW_SKILLS_STATE_PATH_ENV = "WF_PI_SKILLS_STATE_PATH";
+export const WORKFLOW_SKILLS_COUNT_ENV = "WF_PI_SKILLS_COUNT";
+export const WORKFLOW_SKILLS_ENV = "WF_PI_SKILLS";
 
 const SAFE_WORKFLOW_SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const CONTROL_CHARS = /[\u0000-\u001F\u007F]+/g;

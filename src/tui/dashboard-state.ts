@@ -8,7 +8,8 @@ import type {
   WorkflowSnapshot,
   WorkflowTicket,
 } from "../core/features.js";
-import type { WorkflowSessionStatus } from "../core/registry.js";
+import type { WorkflowSessionSkillsSnapshot, WorkflowSessionStatus } from "../core/registry.js";
+import type { ProjectSkillsSummary } from "../skills/attach.js";
 import type { WorkflowStage } from "../core/workflow-stage.js";
 
 export type DashboardStatusFilter = FeatureStatus | WorkflowStage;
@@ -45,6 +46,8 @@ export interface DashboardTicketSessionRow {
   piSessionFile?: string;
   updatedAt?: number;
   message?: string;
+  skills?: WorkflowSessionSkillsSnapshot;
+  restartToApplySkills?: boolean;
 }
 
 export interface ResolveDashboardViewOptions {
@@ -54,6 +57,7 @@ export interface ResolveDashboardViewOptions {
   outcomeByTicketId?: ReadonlyMap<string, TicketOutcomeSummary> | Record<string, TicketOutcomeSummary>;
   actionsByTicketId?: ReadonlyMap<string, readonly TicketArtifactAction[]> | Record<string, readonly TicketArtifactAction[]>;
   sessionsByTicketId?: ReadonlyMap<string, readonly DashboardTicketSessionRow[]> | Record<string, readonly DashboardTicketSessionRow[]>;
+  skillsByTicketId?: ReadonlyMap<string, ProjectSkillsSummary> | Record<string, ProjectSkillsSummary>;
 }
 
 export interface DashboardView {
@@ -111,6 +115,7 @@ export interface DashboardTicketCard {
   outcome?: TicketOutcomeSummary;
   actions: TicketArtifactAction[];
   sessions: DashboardTicketSessionRow[];
+  skills?: ProjectSkillsSummary;
   modelLabel: string;
   ticket: WorkflowTicket;
 }
@@ -285,6 +290,7 @@ function toTicketCard(ticket: WorkflowTicket, index: number, selected: boolean, 
     outcome: ticketOutcome(options, ticket.ticket.id),
     actions: ticketActions(options, ticket.ticket.id),
     sessions: injectedArray(options.sessionsByTicketId, ticket.ticket.id),
+    skills: ticketSkills(options, ticket.ticket.id),
     modelLabel: modelLabel(options, ticket.ticket.id),
     ticket,
   };
@@ -415,6 +421,12 @@ function ticketArtifacts(options: ResolveDashboardViewOptions, ticketId: string)
   const artifacts = options.artifactsByTicketId;
   if (!artifacts) return undefined;
   return isMap(artifacts) ? artifacts.get(ticketId) : artifacts[ticketId];
+}
+
+function ticketSkills(options: ResolveDashboardViewOptions, ticketId: string): ProjectSkillsSummary | undefined {
+  const skills = options.skillsByTicketId;
+  if (!skills) return undefined;
+  return isMap(skills) ? skills.get(ticketId) : skills[ticketId];
 }
 
 function ticketOutcome(options: ResolveDashboardViewOptions, ticketId: string): TicketOutcomeSummary | undefined {

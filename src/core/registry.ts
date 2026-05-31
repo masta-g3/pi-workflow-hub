@@ -32,6 +32,7 @@ const SESSION_KEYS = new Set([
   "updatedAt",
   "error",
   "lastDispatch",
+  "skills",
 ]);
 const HEARTBEAT_KEYS = new Set([
   "version",
@@ -52,12 +53,19 @@ const HEARTBEAT_KEYS = new Set([
 const ACTIVE_THEME_KEYS = new Set(["name", "sourcePath", "tokens"]);
 const ACTIVE_THEME_TOKEN_KEYS = new Set(["accent", "success", "warning", "error", "muted", "dim", "text", "border", "statusLineBg"]);
 const DISPATCH_KEYS = new Set(["action", "status", "dispatchedAt", "promptSummary"]);
+const SESSION_SKILLS_KEYS = new Set(["statePath", "names", "updatedAt"]);
 
 export interface WorkflowDispatchStatus {
   action: WorkflowActionId;
   status: "pending";
   dispatchedAt: number;
   promptSummary: string;
+}
+
+export interface WorkflowSessionSkillsSnapshot {
+  statePath: string;
+  names: string[];
+  updatedAt?: number;
 }
 
 export interface WorkflowSessionRecord {
@@ -77,6 +85,7 @@ export interface WorkflowSessionRecord {
   updatedAt: number;
   error?: string;
   lastDispatch?: WorkflowDispatchStatus;
+  skills?: WorkflowSessionSkillsSnapshot;
 }
 
 export interface WorkflowTicketSessionRegistry {
@@ -93,6 +102,7 @@ export interface CreateWorkflowSessionRecordInput {
   piSessionId?: string;
   sessionId?: string;
   now?: number;
+  skills?: WorkflowSessionSkillsSnapshot;
 }
 
 export interface WorkflowActiveThemeSnapshot {
@@ -136,6 +146,7 @@ export function createWorkflowSessionRecord(input: CreateWorkflowSessionRecordIn
     ...(input.planFile !== undefined ? { planFile: input.planFile } : {}),
     ...(input.piSessionFile !== undefined ? { piSessionFile: input.piSessionFile } : {}),
     ...(input.piSessionId !== undefined ? { piSessionId: input.piSessionId } : {}),
+    ...(input.skills !== undefined ? { skills: input.skills } : {}),
     createdAt: now,
     updatedAt: now,
   };
@@ -298,6 +309,7 @@ function validateWorkflowSessionRecord(value: unknown, path: string, ticketId: s
   optionalString(value.provider, path, "provider");
   optionalString(value.error, path, "error");
   optionalWorkflowDispatchStatus(value.lastDispatch, `${path}.lastDispatch`);
+  optionalSessionSkills(value.skills, `${path}.skills`);
 }
 
 function assertKnownKeys(value: Record<string, unknown>, allowed: ReadonlySet<string>, path: string): void {
@@ -347,6 +359,17 @@ function optionalWorkflowDispatchStatus(value: unknown, path: string): void {
   if (value.status !== "pending") throw new Error(`${path}.status must be pending`);
   requiredNumber(value.dispatchedAt, path, "dispatchedAt");
   requiredString(value.promptSummary, path, "promptSummary");
+}
+
+function optionalSessionSkills(value: unknown, path: string): void {
+  if (value === undefined) return;
+  if (!isRecord(value)) throw new Error(`${path} must be an object`);
+  assertKnownKeys(value, SESSION_SKILLS_KEYS, path);
+  requiredString(value.statePath, path, "statePath");
+  if (!Array.isArray(value.names) || value.names.some((name) => typeof name !== "string" || name.trim() === "")) {
+    throw new Error(`${path}.names must be an array of non-empty strings`);
+  }
+  optionalNumber(value.updatedAt, path, "updatedAt");
 }
 
 function requiredNumber(value: unknown, path: string, field: string): number {

@@ -13,6 +13,7 @@ import {
 } from "./dashboard-state.js";
 import { blank, fit, solveDashboardLayout, type ThreePaneLayout } from "./layout.js";
 import { plainStyles, type DashboardStyles } from "./theme.js";
+import { renderTwoColumnPicker, type PickerState } from "./two-column-picker.js";
 
 export interface DashboardRenderInput {
   snapshot: Parameters<typeof resolveDashboardView>[0];
@@ -30,8 +31,15 @@ export interface DashboardRenderInput {
   outcomeByTicketId?: ResolveDashboardViewOptions["outcomeByTicketId"];
   actionsByTicketId?: ResolveDashboardViewOptions["actionsByTicketId"];
   sessionsByTicketId?: ResolveDashboardViewOptions["sessionsByTicketId"];
+  skillsByTicketId?: ResolveDashboardViewOptions["skillsByTicketId"];
   footer?: DashboardFooterMode;
+  picker?: DashboardPickerMode;
   styles?: DashboardStyles;
+}
+
+export interface DashboardPickerMode {
+  state: PickerState;
+  message?: string;
 }
 
 export type DashboardFooterMode =
@@ -53,10 +61,16 @@ export function renderWorkflowDashboardLines(input: DashboardRenderInput): strin
     outcomeByTicketId: input.outcomeByTicketId,
     actionsByTicketId: input.actionsByTicketId,
     sessionsByTicketId: input.sessionsByTicketId,
+    skillsByTicketId: input.skillsByTicketId,
   });
   const top = renderTopStrip({ ...input, columns: layout.columns }, view, styles);
   const footer = renderFooter(layout.columns, styles, input.footer ?? { type: "normal" });
-  const lines = "epicWidth" in layout ? [top, ...renderThreePaneBody(view, layout, styles), footer] : [top, ...renderResizeBody(layout.columns, layout.rows - 2, layout.reason), footer];
+  const body = input.picker
+    ? renderPickerBody(input.picker, layout.columns, layout.rows - 2, styles)
+    : "epicWidth" in layout
+      ? renderThreePaneBody(view, layout, styles)
+      : renderResizeBody(layout.columns, layout.rows - 2, layout.reason);
+  const lines = [top, ...body, footer];
 
   return normalizeLines(lines, layout.columns, layout.rows);
 }
@@ -94,6 +108,21 @@ function renderFooter(columns: number, styles: DashboardStyles, footer: Dashboar
 
   const hints = columns >= 96 ? ["p send", "CLI open-ticket", "CLI restart-ticket", "CLI dispatch"] : ["p send", "CLI open", "CLI restart", "CLI dispatch"];
   return styles.statusLineBg(fit(` ${hints.join("      ")}`, columns));
+}
+
+function renderPickerBody(picker: DashboardPickerMode, columns: number, rows: number, styles: DashboardStyles): string[] {
+  const pickerLines = renderTwoColumnPicker(picker.state, Math.min(columns, 96), styles);
+  const message = picker.message ? [fit(` ${picker.message}`, Math.min(columns, 96))] : [];
+  const content = [...pickerLines, ...message];
+  const topPad = Math.max(0, Math.floor((rows - content.length) / 2));
+  const width = Math.min(columns, 96);
+  const leftPad = Math.max(0, Math.floor((columns - width) / 2));
+  const lines = [
+    ...Array.from({ length: topPad }, () => blank(columns)),
+    ...content.map((line) => fit(`${" ".repeat(leftPad)}${line}`, columns)),
+  ];
+  while (lines.length < rows) lines.push(blank(columns));
+  return lines.slice(0, rows);
 }
 
 function renderResizeBody(columns: number, rows: number, reason: "too-narrow" | "too-short"): string[] {
@@ -195,6 +224,7 @@ function renderDetailPane(view: DashboardView, styles: DashboardStyles, compact 
     ...renderPreview(card),
     ...renderArtifacts(card),
     ...renderSessions(card),
+    ...renderSkills(card),
     ...renderMetadata(card),
   ];
 }
@@ -288,6 +318,20 @@ function renderSessions(card: DashboardTicketCard): string[] {
       return ` ${session.status}  ${model}${restart}  ${session.tmuxSession}${message}`;
     }),
   ];
+}
+
+function renderSkills(card: DashboardTicketCard): string[] {
+  const summary = card.skills;
+  if (!summary) return [];
+  const names = skillNames(summary.names);
+  const restart = card.sessions.some((session) => session.restartToApplySkills) ? "  restart to apply" : "";
+  return [` SKILLS ${summary.count} enabled (project)   s edit${names ? `: ${names}` : ""}${restart}`];
+}
+
+function skillNames(names: readonly string[]): string {
+  const visible = names.slice(0, 3).join(", ");
+  const extra = names.length > 3 ? ` +${names.length - 3}` : "";
+  return `${visible}${extra}`;
 }
 
 function restartChoices(session: DashboardTicketSessionRow): string {

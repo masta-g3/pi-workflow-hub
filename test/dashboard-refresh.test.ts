@@ -4,11 +4,19 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mkdtemp } from "node:fs/promises";
 import { test } from "node:test";
-import { ticketHeartbeatPath } from "../src/core/paths.js";
+import { projectSkillsStatePath, ticketHeartbeatPath } from "../src/core/paths.js";
 import { createWorkflowSessionRecord, saveTicketSessionRegistry, writeWorkflowHeartbeat } from "../src/core/registry.js";
 import { readDashboardRefreshData } from "../src/app/dashboard-refresh.js";
 import { writeJsonAtomic } from "../src/core/atomic-json.js";
 import { defaultDashboardState } from "../src/tui/dashboard-state.js";
+import { setProjectSkills } from "../src/skills/attach.js";
+
+async function makeSkill(root: string, name: string): Promise<string> {
+  const path = join(root, name);
+  await mkdir(path, { recursive: true });
+  await writeFile(join(path, "SKILL.md"), `---\nname: ${name}\n---\n`, "utf8");
+  return path;
+}
 
 async function tempProject(features: string): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), "wf-pi-refresh-"));
@@ -38,11 +46,15 @@ test("dashboard refresh data loads artifacts, outcomes, stage hints, and session
   await writeFile(join(projectRoot, "agent-work", "tickets", "flow-007", "review.md"), "# review hint\n", "utf8");
   await writeFile(join(projectRoot, "agent-work", "tickets", "flow-007", "summary.md"), "# Outcome\nRefreshed dashboard\n", "utf8");
 
+  const docs = await makeSkill(projectRoot, "docs");
+  await setProjectSkills(projectRoot, [{ name: "docs", sourcePath: docs, enabled: true }]);
+
   const session = createWorkflowSessionRecord({
     ticketId: "flow-007",
     projectCwd: projectRoot,
     sessionId: "session-1",
     now: 10,
+    skills: { statePath: projectSkillsStatePath(projectRoot), names: [] },
   });
   await saveTicketSessionRegistry(projectRoot, "flow-007", { version: 1, session: { ...session, status: "running", model: "sonnet", updatedAt: 20 } });
   await writeWorkflowHeartbeat(projectRoot, "flow-007", {
@@ -71,6 +83,7 @@ test("dashboard refresh data loads artifacts, outcomes, stage hints, and session
   assert.equal(data.outcomeByTicketId.get("flow-007")?.message, "summary parsed");
   assert.equal(data.modelByTicketId.get("flow-007"), "opus");
   assert.equal(data.liveSessionCount, 1);
+  assert.deepEqual(data.skillsByTicketId.get("flow-007"), { statePath: projectSkillsStatePath(projectRoot), names: ["docs"], count: 1, loaded: true });
   assert.deepEqual(data.sessionsByTicketId.get("flow-007"), [
     {
       id: "session-1",
@@ -79,6 +92,8 @@ test("dashboard refresh data loads artifacts, outcomes, stage hints, and session
       modelLabel: "opus",
       updatedAt: 30,
       message: "idle for review",
+      skills: { statePath: projectSkillsStatePath(projectRoot), names: [] },
+      restartToApplySkills: true,
     },
   ]);
 });

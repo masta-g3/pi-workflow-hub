@@ -49,9 +49,33 @@ export function ticketSessionPaths(projectRoot: string, ticketId: string): Ticke
   };
 }
 
-export function workflowReturnKeyStateDir(env: Record<string, string | undefined> = process.env): string {
+export function workflowStateDir(env: Record<string, string | undefined> = process.env): string {
   const base = env.PI_CODING_AGENT_DIR ? resolve(env.PI_CODING_AGENT_DIR) : join(homedir(), ".pi", "agent");
-  return join(base, "wf-pi", "return-key");
+  return join(base, "wf-pi");
+}
+
+export function workflowConfigPath(env: Record<string, string | undefined> = process.env): string {
+  return join(workflowStateDir(env), "config.json");
+}
+
+export function defaultSkillPoolDir(env: Record<string, string | undefined> = process.env): string {
+  return join(workflowStateDir(env), "skills", "pool");
+}
+
+export function projectSessionsDir(projectRoot: string): string {
+  return join(resolve(projectRoot), ".pi", "sessions");
+}
+
+export function projectSkillsStatePath(projectRoot: string): string {
+  return join(projectSessionsDir(projectRoot), "skills.json");
+}
+
+export function projectSkillsDir(projectRoot: string): string {
+  return join(resolve(projectRoot), ".pi", "skills");
+}
+
+export function workflowReturnKeyStateDir(env: Record<string, string | undefined> = process.env): string {
+  return join(workflowStateDir(env), "return-key");
 }
 
 export function assertSafeTicketId(ticketId: string): string {

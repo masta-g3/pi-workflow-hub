@@ -5,6 +5,7 @@ export type {
   WorkflowHeartbeatState,
   WorkflowDispatchStatus,
   WorkflowSessionRecord,
+  WorkflowSessionSkillsSnapshot,
   WorkflowSessionStatus,
   WorkflowTicketSessionRegistry,
 } from "./core/registry.js";
@@ -62,7 +63,7 @@ export type {
   WorkflowStageState,
 } from "./core/workflow-stage.js";
 export type { DashboardRunner, OpenDashboardOptions } from "./app/dashboard.js";
-export type { DashboardTuiController, DashboardTuiInputStream, DashboardTuiOutput, DashboardTuiWatcher, RunDashboardTuiInput, StartDashboardTuiOptions } from "./app/dashboard-tui.js";
+export type { DashboardSkillsDeps, DashboardTuiController, DashboardTuiInputStream, DashboardTuiOutput, DashboardTuiWatcher, RunDashboardTuiInput, StartDashboardTuiOptions } from "./app/dashboard-tui.js";
 export type { DashboardRefreshData, ReadDashboardRefreshDataInput } from "./app/dashboard-refresh.js";
 export type { CreateDashboardRefreshWatcherOptions, DashboardRefreshWatcher, DebouncedCallback, RefreshTimerApi } from "./app/refresh-watch.js";
 export type { OpenTicketSessionOptions, TicketSessionRunner } from "./app/ticket-session.js";
@@ -74,7 +75,11 @@ export type { ChromeThemeTokens, TmuxChrome } from "./core/chrome.js";
 export type { CommandResult, SwitchClientOptions, SwitchReturnBindingStatus, TmuxExec } from "./core/tmux.js";
 export type { RefreshAction, RefreshState, RefreshStatus } from "./core/refresh.js";
 export type { TicketSessionDisplayTitleInput } from "./core/names.js";
-export type { DashboardFooterMode } from "./tui/workflow-view.js";
+export type { DashboardFooterMode, DashboardPickerMode } from "./tui/workflow-view.js";
+export type { PickerItem, PickerState } from "./tui/two-column-picker.js";
+export type { SkillCatalogEntry } from "./skills/catalog.js";
+export type { AttachSkillOptions, ProjectSkillSelection, ProjectSkillsState, ProjectSkillsSummary, SkillAttachment } from "./skills/attach.js";
+export type { WorkflowConfig } from "./core/config.js";
 export type { TicketSessionPaths } from "./core/paths.js";
 export { DASHBOARD_SESSION, dashboardEnv, openDashboard } from "./app/dashboard.js";
 export { runDashboardTui, startDashboardTui } from "./app/dashboard-tui.js";
@@ -103,6 +108,9 @@ export {
   PROJECT_ROOT_ENV,
   TICKET_SESSION_PREFIX,
   WORKFLOW_SESSION_ID_ENV,
+  WORKFLOW_SKILLS_COUNT_ENV,
+  WORKFLOW_SKILLS_ENV,
+  WORKFLOW_SKILLS_STATE_PATH_ENV,
   WORKFLOW_TICKET_ID_ENV,
   ticketSessionDisplayTitle,
   ticketTmuxSessionName,
@@ -126,6 +134,10 @@ export {
 export {
   agentWorkDir,
   assertSafeTicketId,
+  defaultSkillPoolDir,
+  projectSessionsDir,
+  projectSkillsDir,
+  projectSkillsStatePath,
   ticketHeartbeatPath,
   ticketLogsDir,
   ticketSessionLockPath,
@@ -133,6 +145,7 @@ export {
   ticketSessionPaths,
   ticketStateDir,
   ticketsStateDir,
+  workflowConfigPath,
   workflowReturnKeyStateDir,
 } from "./core/paths.js";
 export {
@@ -150,6 +163,10 @@ export {
   writeWorkflowHeartbeat,
 } from "./core/registry.js";
 export { STARTUP_HEARTBEAT_DELAYS_MS, WORKFLOW_HEARTBEAT_INTERVAL_MS, createWorkflowDashboardExtension } from "./extension/index.js";
+export { effectiveSkillPoolDirs, loadWorkflowConfig } from "./core/config.js";
+export { listSkillPool } from "./skills/catalog.js";
+export { attachSkill, detachSkill, emptyProjectSkillsSummary, loadProjectSkillsState, readProjectSkillsSummary, setProjectSkills, skillsSummary, sortedSkillNames } from "./skills/attach.js";
+export { movePickerSelection, renderTwoColumnPicker, switchPickerColumn, togglePickerItem, updatePickerFilter } from "./tui/two-column-picker.js";
 export { mutateFeatureFile, readFeatureFileSnapshot } from "./core/feature-mutations.js";
 export { formatSyncLabel, initialRefreshState, reduceRefreshState } from "./core/refresh.js";
 export {

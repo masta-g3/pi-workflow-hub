@@ -4,6 +4,16 @@ import { blank, fit } from "../tui/layout.js";
 import { defaultDashboardState, type DashboardState } from "../tui/dashboard-state.js";
 import { sendPromptToTicketSession, isSendableSessionStatus, type SendPromptToTicketSessionResult } from "./session-send.js";
 import { renderWorkflowDashboard, type DashboardFooterMode } from "../tui/workflow-view.js";
+import { listSkillPool, type SkillCatalogEntry } from "../skills/catalog.js";
+import { loadProjectSkillsState, setProjectSkills, type ProjectSkillSelection, type ProjectSkillsState } from "../skills/attach.js";
+import {
+  movePickerSelection,
+  switchPickerColumn,
+  togglePickerItem,
+  updatePickerFilter,
+  type PickerItem,
+  type PickerState,
+} from "../tui/two-column-picker.js";
 import { readDashboardRefreshData, type DashboardRefreshData, type ReadDashboardRefreshDataInput } from "./dashboard-refresh.js";
 import { createDashboardRefreshWatcher, type DashboardRefreshWatcher } from "./refresh-watch.js";
 
@@ -34,6 +44,12 @@ export interface DashboardTuiWatcherInput {
 
 export type DashboardTuiWatcher = DashboardRefreshWatcher;
 
+export interface DashboardSkillsDeps {
+  listSkillPool(env?: Record<string, string | undefined>): Promise<SkillCatalogEntry[]>;
+  loadProjectSkillsState(projectRoot: string): Promise<ProjectSkillsState>;
+  setProjectSkills(projectRoot: string, selections: ProjectSkillSelection[]): Promise<ProjectSkillsState>;
+}
+
 export interface StartDashboardTuiOptions {
   cwd: string;
   columns?: number;
@@ -44,6 +60,7 @@ export interface StartDashboardTuiOptions {
   createWatcher?: (input: DashboardTuiWatcherInput) => DashboardTuiWatcher;
   input?: DashboardTuiInputStream;
   sendPromptToTicketSession?: typeof sendPromptToTicketSession;
+  skills?: DashboardSkillsDeps;
 }
 
 export interface DashboardTuiController {
@@ -57,6 +74,7 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
   const now = options.now ?? Date.now;
   const readData = options.readData ?? readDashboardRefreshData;
   const sendPrompt = options.sendPromptToTicketSession ?? sendPromptToTicketSession;
+  const skillsDeps = options.skills ?? defaultSkillsDeps;
   let dashboardState: DashboardState = defaultDashboardState;
   let refreshState: RefreshState = initialRefreshState;
   let lastData: DashboardRefreshData | undefined;
@@ -66,6 +84,9 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
   let footer: DashboardFooterMode = { type: "normal" };
   let sending = false;
   let sendTargetId: string | undefined;
+  let skillsTargetId: string | undefined;
+  let picker: PickerState | undefined;
+  let applyingSkills = false;
   let resolveDone!: () => void;
   const done = new Promise<void>((resolve) => {
     resolveDone = resolve;
@@ -119,8 +140,10 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
           outcomeByTicketId: lastData.outcomeByTicketId,
           actionsByTicketId: lastData.actionsByTicketId,
           sessionsByTicketId: lastData.sessionsByTicketId,
+          skillsByTicketId: lastData.skillsByTicketId,
           modelByTicketId: lastData.modelByTicketId,
           footer,
+          picker: picker ? { state: picker, message: applyingSkills ? "applying skills..." : undefined } : undefined,
         })
       : renderDashboardError({ columns, rows, syncLabel, message: refreshState.error ?? "Dashboard has not loaded" });
     output.write(`\x1b[2J\x1b[H${body}`);
@@ -164,17 +187,22 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
   };
 
   function handleInput(data: string): void {
-    for (const char of [...data]) {
-      if (char === "\u0003") {
+    for (const token of inputTokens(data)) {
+      if (token === "\u0003") {
         stop();
         return;
       }
-      if (footer.type === "send") handleSendInput(char);
-      else handleNormalInput(char);
+      if (picker) handleSkillsInput(token);
+      else if (footer.type === "send") handleSendInput(token);
+      else handleNormalInput(token);
     }
   }
 
   function handleNormalInput(char: string): void {
+    if (char === "s") {
+      openSkillsPicker();
+      return;
+    }
     if (char !== "p") return;
     const ticket = selectedTicket();
     if (!ticket) {
@@ -200,7 +228,7 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
 
   function handleSendInput(char: string): void {
     if (footer.type !== "send" || sending) return;
-    if (char === "\u001b") {
+    if (char === "\u001b" || char.startsWith("\u001b[")) {
       footer = { type: "normal" };
       sendTargetId = undefined;
       render();
@@ -219,6 +247,73 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
       footer = { ...footer, value: `${footer.value}${char}`, error: undefined };
       render();
     }
+  }
+
+  function openSkillsPicker(): void {
+    const ticket = selectedTicket();
+    if (!ticket) {
+      showMessage("skills unavailable: no selected ticket");
+      return;
+    }
+
+    showMessage("loading skills...");
+    void Promise.all([skillsDeps.listSkillPool(), skillsDeps.loadProjectSkillsState(options.cwd)])
+      .then(([pool, state]) => {
+        skillsTargetId = ticket.id;
+        picker = { title: "Skills for project", selected: 0, filter: "", items: buildSkillItems(pool, state) };
+        footer = { type: "message", message: "enter apply  •  esc cancel" };
+        render();
+      })
+      .catch((error: unknown) => showMessage(errorMessage(error)));
+  }
+
+  function handleSkillsInput(token: string): void {
+    if (!picker || applyingSkills) return;
+    if (token === "\u001b") {
+      picker = undefined;
+      skillsTargetId = undefined;
+      footer = { type: "normal" };
+      render();
+      return;
+    }
+    if (token === "\r" || token === "\n") {
+      submitSkills();
+      return;
+    }
+    if (token === " " || token === "Space") picker = togglePickerItem(picker);
+    else if (token === "\u001b[A" || token === "k") picker = movePickerSelection(picker, -1);
+    else if (token === "\u001b[B" || token === "j") picker = movePickerSelection(picker, 1);
+    else if (token === "\u001b[C" || token === "\u001b[D" || token === "\t") picker = switchPickerColumn(picker);
+    else if (token === "\u007f" || token === "\b") picker = updatePickerFilter(picker, [...picker.filter].slice(0, -1).join(""));
+    else if (token.length === 1 && token >= " " && token !== "\u007f") picker = updatePickerFilter(picker, `${picker.filter}${token}`);
+    render();
+  }
+
+  function submitSkills(): void {
+    if (!picker || applyingSkills) return;
+    const ticketId = skillsTargetId;
+    if (!ticketId) {
+      showMessage("skills unavailable: no selected ticket");
+      return;
+    }
+
+    const selections = picker.items.map((item) => ({ name: item.name, sourcePath: item.sourcePath, enabled: item.enabled }));
+    applyingSkills = true;
+    render();
+    void skillsDeps.setProjectSkills(options.cwd, selections)
+      .then(() => requestLoad())
+      .then(() => {
+        applyingSkills = false;
+        picker = undefined;
+        skillsTargetId = undefined;
+        const hasLiveSession = (lastData?.sessionsByTicketId.get(ticketId) ?? []).some((session) => isSendableSessionStatus(session.status) || session.status === "starting");
+        showMessage(hasLiveSession ? "skills saved; restart wf-pi ticket session to load changes" : "skills saved");
+      })
+      .catch((error: unknown) => {
+        applyingSkills = false;
+        footer = { type: "message", message: errorMessage(error) };
+        render();
+      });
   }
 
   function submitSendPrompt(): void {
@@ -331,6 +426,37 @@ function renderDashboardError(input: { columns: number; rows: number; syncLabel:
 
 function sendResultMessage(result: SendPromptToTicketSessionResult): string {
   return result.sent ? `sent → ${result.ticketId}` : `not sent: ${result.reason}${result.status ? ` (${result.status})` : ""}`;
+}
+
+const defaultSkillsDeps: DashboardSkillsDeps = {
+  listSkillPool,
+  loadProjectSkillsState,
+  setProjectSkills,
+};
+
+function buildSkillItems(pool: SkillCatalogEntry[], state: ProjectSkillsState): PickerItem[] {
+  const items = new Map<string, PickerItem>();
+  for (const skill of pool) items.set(skill.name, { name: skill.name, sourcePath: skill.path, enabled: false });
+  for (const attachment of state.attached) {
+    items.set(attachment.name, { name: attachment.name, sourcePath: attachment.sourcePath, enabled: true });
+  }
+  return [...items.values()].sort((left, right) => left.name.localeCompare(right.name));
+}
+
+function inputTokens(data: string): string[] {
+  const tokens: string[] = [];
+  for (let index = 0; index < data.length;) {
+    const char = data[index];
+    const sequence = data.slice(index, index + 3);
+    if (sequence === "\u001b[A" || sequence === "\u001b[B" || sequence === "\u001b[C" || sequence === "\u001b[D") {
+      tokens.push(sequence);
+      index += 3;
+      continue;
+    }
+    tokens.push(char ?? "");
+    index += 1;
+  }
+  return tokens.filter(Boolean);
 }
 
 function errorMessage(error: unknown): string {

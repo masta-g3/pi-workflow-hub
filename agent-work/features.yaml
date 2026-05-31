@@ -588,14 +588,14 @@
     to a live ticket session without opening it and see whether delivery succeeded.
   plan_file: agent-work/history/20260531_sess-004_direct_prompt_send.md
 - id: sess-005
-  status: pending
+  status: done
   description: Reuse/adapt Agent Hub project Skills picker for ticket sessions.
   priority: 2
   depends_on:
   - sess-001
   - infra-006
   created_at: '2026-05-30'
-  completed_at: null
+  completed_at: '2026-05-31'
   epic: sess
   references:
   - agent-work/plans/sess-000.md
@@ -611,6 +611,7 @@
   it_works_when: It works when the dashboard can show and edit project skill attachments
     for the selected ticket session using a two-column picker and project-local `.pi/sessions/skills.json`
     state.
+  plan_file: agent-work/history/20260531_sess-005_skills_picker.md
 - id: sess-006
   status: pending
   description: Reuse/adapt Agent Hub MCP picker and project MCP state handling.

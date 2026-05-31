@@ -5,9 +5,18 @@ import { join } from "node:path";
 import { mkdtemp } from "node:fs/promises";
 import { test } from "node:test";
 import { openTicketSession, restartTicketSession, type TicketSessionRunner } from "../src/app/ticket-session.js";
-import { PROJECT_ROOT_ENV, WORKFLOW_SESSION_ID_ENV, WORKFLOW_TICKET_ID_ENV, ticketTmuxSessionName } from "../src/core/names.js";
-import { ticketHeartbeatPath, ticketSessionPath } from "../src/core/paths.js";
+import {
+  PROJECT_ROOT_ENV,
+  WORKFLOW_SESSION_ID_ENV,
+  WORKFLOW_SKILLS_COUNT_ENV,
+  WORKFLOW_SKILLS_ENV,
+  WORKFLOW_SKILLS_STATE_PATH_ENV,
+  WORKFLOW_TICKET_ID_ENV,
+  ticketTmuxSessionName,
+} from "../src/core/names.js";
+import { projectSkillsStatePath, ticketHeartbeatPath, ticketSessionPath } from "../src/core/paths.js";
 import { createWorkflowSessionRecord, loadTicketSessionRegistry, saveTicketSessionRegistry, writeWorkflowHeartbeat } from "../src/core/registry.js";
+import { setProjectSkills } from "../src/skills/attach.js";
 import type { CommandResult, TmuxExec } from "../src/core/tmux.js";
 
 interface Call {
@@ -35,6 +44,13 @@ function fakeRunner(): TicketSessionRunner & { calls: Call[] } {
       calls.push({ command, args });
     },
   };
+}
+
+async function makeSkill(root: string, name: string): Promise<string> {
+  const path = join(root, name);
+  await mkdir(path, { recursive: true });
+  await writeFile(join(path, "SKILL.md"), `---\nname: ${name}\n---\n`, "utf8");
+  return path;
 }
 
 async function tempProject(features = featureYaml()): Promise<string> {
@@ -104,10 +120,39 @@ test("openTicketSession creates registry, starts Pi tmux session, and attaches o
   assert.deepEqual(runner.calls, [{ command: "tmux", args: ["attach-session", "-t", record.tmuxSession] }]);
 });
 
-test("openTicketSession reuses existing live registry session without creating another tmux session", async () => {
+test("openTicketSession snapshots project skills into launch env and registry", async () => {
+  const project = await tempProject();
+  const docs = await makeSkill(project, "docs");
+  const tests = await makeSkill(project, "tests");
+  await setProjectSkills(project, [
+    { name: "tests", sourcePath: tests, enabled: true },
+    { name: "docs", sourcePath: docs, enabled: true },
+  ]);
+  const tmux = fakeTmux((call) => {
+    if (call.args[0] === "has-session") throw new Error("missing");
+    return { stdout: "", stderr: "" };
+  });
+
+  const record = await openTicketSession(
+    { cwd: project, ticketId: "sess-002", insideTmux: false, dashboardCommand: "dashboard", now: () => 1000 },
+    tmux,
+    fakeRunner(),
+  );
+
+  assert.deepEqual(record.skills, { statePath: projectSkillsStatePath(project), names: ["docs", "tests"] });
+  assert.deepEqual((await loadTicketSessionRegistry(project, "sess-002")).session?.skills, record.skills);
+  const command = tmux.calls.find((call) => call.args[0] === "new-session")?.args[6] ?? "";
+  assert.match(command, new RegExp(`${WORKFLOW_SKILLS_STATE_PATH_ENV}='${projectSkillsStatePath(project).replaceAll("/", "\\/")}'`));
+  assert.match(command, new RegExp(`${WORKFLOW_SKILLS_COUNT_ENV}='2'`));
+  assert.match(command, new RegExp(`${WORKFLOW_SKILLS_ENV}='docs,tests'`));
+});
+
+test("openTicketSession reuses existing live registry session without reading current skills state", async () => {
   const project = await tempProject();
   const record = createWorkflowSessionRecord({ ticketId: "sess-002", projectCwd: project, sessionId: "session-1", now: 10 });
   await saveTicketSessionRegistry(project, "sess-002", { version: 1, session: record });
+  await mkdir(join(project, ".pi", "sessions"), { recursive: true });
+  await writeFile(projectSkillsStatePath(project), "{", "utf8");
   const tmux = fakeTmux(() => ({ stdout: "", stderr: "" }));
   const runner = fakeRunner();
 
@@ -232,6 +277,35 @@ test("restartTicketSession resumes a saved Pi conversation with the existing reg
   assert.match(command, /--session/);
   assert.match(command, /saved pi session\.jsonl/);
   assert.deepEqual(runner.calls, [{ command: "tmux", args: ["attach-session", "-t", record.tmuxSession] }]);
+});
+
+test("restartTicketSession refreshes project skills snapshot", async () => {
+  const project = await tempProject();
+  const docs = await makeSkill(project, "docs");
+  await setProjectSkills(project, [{ name: "docs", sourcePath: docs, enabled: true }]);
+  const savedSession = join(project, "saved pi session.jsonl");
+  await writeFile(savedSession, "{}\n", "utf8");
+  const record = createWorkflowSessionRecord({
+    ticketId: "sess-002",
+    projectCwd: project,
+    sessionId: "session-1",
+    piSessionFile: savedSession,
+    now: 10,
+    skills: { statePath: projectSkillsStatePath(project), names: [] },
+  });
+  await saveTicketSessionRegistry(project, "sess-002", { version: 1, session: { ...record, status: "stopped", updatedAt: 20 } });
+  const tmux = fakeTmux(() => ({ stdout: "", stderr: "" }));
+
+  const restarted = await restartTicketSession(
+    { cwd: project, ticketId: "sess-002", mode: "resume", insideTmux: false, dashboardCommand: "dashboard", now: () => 50 },
+    tmux,
+    fakeRunner(),
+  );
+
+  assert.deepEqual(restarted.skills, { statePath: projectSkillsStatePath(project), names: ["docs"] });
+  const command = tmux.calls.find((call) => call.args[0] === "new-session")?.args[6] ?? "";
+  assert.match(command, new RegExp(`${WORKFLOW_SKILLS_COUNT_ENV}='1'`));
+  assert.match(command, new RegExp(`${WORKFLOW_SKILLS_ENV}='docs'`));
 });
 
 test("restartTicketSession starts a new conversation without replacing the registry row", async () => {

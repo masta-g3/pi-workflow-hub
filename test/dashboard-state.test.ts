@@ -199,11 +199,17 @@ test("dashboard view exposes injected preview, outcome, actions, and session row
   assert.deepEqual(view.selectedTicket?.sessions, sessionsByTicketId["dash-active"]);
   assert.equal(view.selectedTicket?.modelLabel, "opus");
 
+  const withSkills = resolveDashboardView(snapshot(), defaultDashboardState, {
+    skillsByTicketId: { "dash-active": { statePath: "/repo/.pi/sessions/skills.json", names: ["docs"], count: 1, loaded: true } },
+  });
+  assert.deepEqual(withSkills.selectedTicket?.skills, { statePath: "/repo/.pi/sessions/skills.json", names: ["docs"], count: 1, loaded: true });
+
   const missing = resolveDashboardView(snapshot(), { ...defaultDashboardState, selectedEpicId: "dash", selectedTicketId: "dash-ready" }, { modelByTicketId });
   assert.deepEqual(missing.selectedTicket?.previewLines, []);
   assert.equal(missing.selectedTicket?.outcome, undefined);
   assert.deepEqual(missing.selectedTicket?.actions, []);
   assert.deepEqual(missing.selectedTicket?.sessions, []);
+  assert.equal(missing.selectedTicket?.skills, undefined);
   assert.equal(missing.selectedTicket?.modelLabel, "—");
 });
 

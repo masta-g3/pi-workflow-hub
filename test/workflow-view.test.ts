@@ -328,6 +328,7 @@ test("workflow dashboard render shows injected selected-ticket detail boxes", ()
     artifactsByTicketId: detailArtifactsByTicketId,
     previewLinesByTicketId: detailPreviewLinesByTicketId,
     sessionsByTicketId: detailSessionsByTicketId,
+    skillsByTicketId: { "dash-002": { statePath: "/repo/.pi/sessions/skills.json", names: ["docs", "repo-rules", "tests", "ux"], count: 4, loaded: true } },
   });
 
   assert.match(output, /TICKET dash-002/);
@@ -351,6 +352,8 @@ test("workflow dashboard render shows injected selected-ticket detail boxes", ()
   assert.match(output, /AGENT SESSIONS \(tmux\)/);
   assert.match(output, /running\s+opus\s+wf-pi-ticket-running-session/);
   assert.match(output, /stopped\s+gpt-5\.5\s+restart: resume\/new/);
+  assert.match(output, /SKILLS/);
+  assert.match(output, /SKILLS 4 enabled \(project\)\s+s edit: docs/);
   assert.match(output, /METADATA/);
   assert.match(output, /Dependencies dash-001/);
   assert.match(output, /References 2\s+Plan file agent-work\/plans\/dash-002\.md/);

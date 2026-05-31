@@ -1,0 +1,65 @@
+import { homedir } from "node:os";
+import { isAbsolute, join, resolve } from "node:path";
+import { readJson } from "./atomic-json.js";
+import { defaultSkillPoolDir, workflowConfigPath } from "./paths.js";
+
+export interface WorkflowConfig {
+  version: 1;
+  skills?: {
+    poolDirs?: string[];
+  };
+}
+
+export async function loadWorkflowConfig(env: Record<string, string | undefined> = process.env): Promise<WorkflowConfig> {
+  const path = workflowConfigPath(env);
+  try {
+    const config = await readJson<unknown>(path);
+    return parseWorkflowConfig(config, path);
+  } catch (error) {
+    if (isErrno(error, "ENOENT")) return { version: 1 };
+    if (error instanceof SyntaxError) throw new Error(`${path} contains invalid JSON: ${error.message}`);
+    throw error;
+  }
+}
+
+export async function effectiveSkillPoolDirs(env: Record<string, string | undefined> = process.env): Promise<string[]> {
+  const config = await loadWorkflowConfig(env);
+  const configured = config.skills?.poolDirs?.map((dir) => dir.trim()).filter(Boolean) ?? [];
+  const dirs = configured.length > 0 ? configured : [defaultSkillPoolDir(env)];
+  return dirs.map(expandPath);
+}
+
+function parseWorkflowConfig(value: unknown, path: string): WorkflowConfig {
+  if (!isRecord(value)) throw new Error(`${path} must be an object`);
+  assertKnownKeys(value, new Set(["version", "skills"]), path);
+  if (value.version !== 1) throw new Error(`${path}.version must be 1`);
+  if (value.skills !== undefined) {
+    if (!isRecord(value.skills)) throw new Error(`${path}.skills must be an object`);
+    assertKnownKeys(value.skills, new Set(["poolDirs"]), `${path}.skills`);
+    if (value.skills.poolDirs !== undefined) {
+      if (!Array.isArray(value.skills.poolDirs) || value.skills.poolDirs.some((dir) => typeof dir !== "string")) {
+        throw new Error(`${path}.skills.poolDirs must be an array of strings`);
+      }
+    }
+  }
+  return value as unknown as WorkflowConfig;
+}
+
+function expandPath(path: string): string {
+  const expanded = path === "~" ? homedir() : path.startsWith("~/") ? join(homedir(), path.slice(2)) : path;
+  return isAbsolute(expanded) ? expanded : resolve(expanded);
+}
+
+function assertKnownKeys(value: Record<string, unknown>, allowed: ReadonlySet<string>, path: string): void {
+  for (const key of Object.keys(value)) {
+    if (!allowed.has(key)) throw new Error(`${path}.${key} is not supported`);
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isErrno(error: unknown, code: string): boolean {
+  return typeof error === "object" && error !== null && "code" in error && error.code === code;
+}

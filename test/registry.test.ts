@@ -68,6 +68,18 @@ test("session registry save/load round trips a session record", async () => {
 
 
 
+test("session registry save/load round trips skills snapshot", async () => {
+  const projectRoot = await tempProject();
+  const registry = {
+    version: 1 as const,
+    session: session({ skills: { statePath: join(projectRoot, ".pi", "sessions", "skills.json"), names: ["docs", "tests"], updatedAt: 50 } }),
+  };
+
+  await saveTicketSessionRegistry(projectRoot, "infra-003", registry);
+
+  assert.deepEqual(await loadTicketSessionRegistry(projectRoot, "infra-003"), registry);
+});
+
 test("session registry save/load round trips pending workflow dispatch state", async () => {
   const projectRoot = await tempProject();
   const registry = {
@@ -162,6 +174,17 @@ test("session registry rejects unsupported versions, corrupt JSON, and ticket mi
 });
 
 
+
+test("session registry rejects invalid skills snapshots", async () => {
+  const projectRoot = await tempProject();
+  const path = ticketSessionPath(projectRoot, "infra-003");
+
+  await writeJsonAtomic(path, { version: 1, session: session({ skills: { statePath: "", names: ["docs"] } }) });
+  await assert.rejects(() => loadTicketSessionRegistry(projectRoot, "infra-003"), /session\.json.*skills\.statePath/);
+
+  await writeJsonAtomic(path, { version: 1, session: session({ skills: { statePath: "/tmp/skills.json", names: [""] } }) });
+  await assert.rejects(() => loadTicketSessionRegistry(projectRoot, "infra-003"), /session\.json.*skills\.names/);
+});
 
 test("session registry rejects invalid workflow dispatch state", async () => {
   const projectRoot = await tempProject();

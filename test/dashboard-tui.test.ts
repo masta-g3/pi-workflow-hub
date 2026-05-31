@@ -55,6 +55,7 @@ function data(description = "Refresh dashboard files", sessions: DashboardRefres
     outcomeByTicketId: new Map(),
     actionsByTicketId: new Map(),
     sessionsByTicketId: sessions,
+    skillsByTicketId: new Map(),
     modelByTicketId: new Map(),
     liveSessionCount: 0,
   };
@@ -308,6 +309,141 @@ test("dashboard TUI ignores arrow escape sequences without printing them into th
   const rendered = chunks.at(-1) ?? "";
   assert.doesNotMatch(rendered, /\[A/);
   assert.doesNotMatch(rendered, /send to flow-007/);
+  controller.stop();
+});
+
+test("dashboard TUI opens skills picker and applies a bulk selection", async () => {
+  const chunks: string[] = [];
+  const input = new FakeInput();
+  const applied: unknown[] = [];
+  const controller = startDashboardTui({
+    cwd: "/repo",
+    columns: 120,
+    rows: 30,
+    input,
+    output: { write: (chunk) => chunks.push(chunk) },
+    readData: async () => data("Skill target"),
+    createWatcher: () => ({ async start() {}, stop() {} }),
+    skills: {
+      async listSkillPool() {
+        return [
+          { name: "docs", path: "/pool/docs" },
+          { name: "tests", path: "/pool/tests" },
+        ];
+      },
+      async loadProjectSkillsState() {
+        return { version: 1, attached: [{ name: "docs", source: "path", sourcePath: "/pool/docs", materializedPath: "/repo/.pi/skills/docs" }] };
+      },
+      async setProjectSkills(projectRoot, selections) {
+        applied.push({ projectRoot, selections });
+        return { version: 1, attached: [] };
+      },
+    },
+  });
+
+  await controller.ready;
+  input.send("s");
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.match(chunks.at(-1) ?? "", /Skills for project/);
+  assert.match(chunks.at(-1) ?? "", /> ✓ docs/);
+  input.send("\u001b[C");
+  assert.match(chunks.at(-1) ?? "", />   tests/);
+  input.send(" ");
+  input.send("\r");
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.deepEqual(applied, [
+    {
+      projectRoot: "/repo",
+      selections: [
+        { name: "docs", sourcePath: "/pool/docs", enabled: true },
+        { name: "tests", sourcePath: "/pool/tests", enabled: true },
+      ],
+    },
+  ]);
+  assert.match(chunks.at(-1) ?? "", /skills saved/);
+  controller.stop();
+});
+
+test("dashboard TUI skills picker handles escape, arrow bytes, and apply errors", async () => {
+  const chunks: string[] = [];
+  const input = new FakeInput();
+  let writes = 0;
+  const controller = startDashboardTui({
+    cwd: "/repo",
+    columns: 120,
+    rows: 30,
+    input,
+    output: { write: (chunk) => chunks.push(chunk) },
+    readData: async () => data("Skill target"),
+    createWatcher: () => ({ async start() {}, stop() {} }),
+    skills: {
+      async listSkillPool() {
+        return [
+          { name: "a", path: "/pool/a" },
+          { name: "b", path: "/pool/b" },
+        ];
+      },
+      async loadProjectSkillsState() {
+        return { version: 1, attached: [] };
+      },
+      async setProjectSkills() {
+        writes += 1;
+        throw new Error("cannot write skills");
+      },
+    },
+  });
+
+  await controller.ready;
+  input.send("s");
+  await new Promise((resolve) => setImmediate(resolve));
+  input.send("\u001b[B");
+  assert.match(chunks.at(-1) ?? "", />   b/);
+  input.send("\u001b");
+  assert.doesNotMatch(chunks.at(-1) ?? "", /Skills for project/);
+  assert.equal(writes, 0);
+
+  input.send("s");
+  await new Promise((resolve) => setImmediate(resolve));
+  input.send("\r");
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(writes, 1);
+  assert.match(chunks.at(-1) ?? "", /cannot write skills/);
+  assert.match(chunks.at(-1) ?? "", /Skills for project/);
+  controller.stop();
+});
+
+test("dashboard TUI reports skills picker unavailable without a selected ticket", async () => {
+  const chunks: string[] = [];
+  const input = new FakeInput();
+  const controller = startDashboardTui({
+    cwd: "/repo",
+    columns: 120,
+    rows: 30,
+    input,
+    output: { write: (chunk) => chunks.push(chunk) },
+    readData: async () => ({
+      ...data("No ticket"),
+      snapshot: buildWorkflowSnapshot([], { showCompleted: false }),
+      state: { ...defaultDashboardState },
+    }),
+    createWatcher: () => ({ async start() {}, stop() {} }),
+    skills: {
+      async listSkillPool() {
+        throw new Error("should not load skills");
+      },
+      async loadProjectSkillsState() {
+        throw new Error("should not load skills");
+      },
+      async setProjectSkills() {
+        throw new Error("should not apply skills");
+      },
+    },
+  });
+
+  await controller.ready;
+  input.send("s");
+  assert.match(chunks.at(-1) ?? "", /skills unavailable: no selected ticket/);
   controller.stop();
 });
 
