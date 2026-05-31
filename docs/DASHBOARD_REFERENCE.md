@@ -1,0 +1,306 @@
+# Workflow Dashboard UI Reference
+
+This document explains the intended dashboard layout shown in `agent-work/wf-pi-extension.png`. It is the durable reference for future epics that implement the Pi workflow dashboard.
+
+Companion reference: [`AGENT_HUB_FEATURES_TO_BORROW.md`](AGENT_HUB_FEATURES_TO_BORROW.md) records which `pi-agent-hub` infrastructure should be ported, adapted, shared, deferred, or skipped.
+
+## Purpose
+
+The dashboard is a project-local command center for `agent-work/features.yaml`. It should let a developer or agent quickly answer:
+
+- Which epics exist in the current project?
+- Which tickets are pending, active, blocked, or complete?
+- What is the selected ticket about?
+- Which workflow artifact should be read next: feature metadata, active plan, or archived history?
+- Which Pi/tmux sessions are active for the selected ticket?
+- How do I attach, restart, or continue work on the selected ticket?
+
+The UI borrows infrastructure ideas from Agent Hub (`../pi-command-center`, package name `pi-agent-hub`) but has a different product model: the primary navigation unit is the **workflow ticket**, grouped by **epic**, backed by `agent-work/features.yaml`.
+
+## High-level layout
+
+```text
+┌──────────────┬──────────────────────────────┬──────────────────────────────────────┐
+│ Epic sidebar │ Ticket list / epic tickets   │ Selected ticket detail column        │
+│              │                              │                                      │
+│              │                              │ ┌ General ticket info + artifact ┐  │
+│              │                              │ ├ Feature/plan/history preview   ┤  │
+│              │                              │ ├ Active agent session summary   ┤  │
+│              │                              │ └ Ticket metadata summary        ┘  │
+└──────────────┴──────────────────────────────┴──────────────────────────────────────┘
+```
+
+The screenshot currently contains some inherited Agent Hub labels. During implementation, remove dashboard labels that do not vary or do not add workflow meaning, especially the redundant `Agent` heading shown at the top of multiple panels.
+
+## Panel 1: Epic sidebar
+
+The leftmost bar lists epics available in the current project.
+
+### Source
+
+- `agent-work/features.yaml`
+- `feature.epic` groups tickets into epics.
+- Tickets without an `epic` value should appear in a clear fallback group such as `No epic` or `Ungrouped`.
+
+### Default filtering
+
+By default, hide epics where every ticket is complete or terminal.
+
+Terminal statuses:
+
+- `done`
+- `abandoned`
+- `superseded`
+
+Recommended default:
+
+- Hide fully terminal epics.
+- Hide terminal tickets inside visible epics unless the user toggles completed visibility on.
+
+Rationale: the dashboard should emphasize active decision-making. Completed work should be available but not consume default scan space.
+
+### Required toggle
+
+Provide a hotkey or command to switch completed visibility on and off.
+
+Suggested behavior:
+
+| Mode | Epic visibility | Ticket visibility |
+| --- | --- | --- |
+| Default | Hide epics where all tickets are terminal | Hide terminal tickets inside visible epics |
+| Show completed | Show all epics | Show all tickets |
+
+Suggested hotkey: `c` or `C` for `show completed`.
+
+### Epic row content
+
+Each epic row should communicate enough state without becoming crowded:
+
+- Epic name.
+- Count of visible tickets.
+- Active/in-progress count when nonzero.
+- Optional done/total progress indicator when completed visibility is enabled.
+
+Example:
+
+```text
+▶ auth        3 active  7 total
+  workflow    1 active  4 total
+  docs        2 pending
+```
+
+## Panel 2: Ticket list
+
+The middle panel shows tickets for the selected epic, including status and operational state.
+
+### Source
+
+- `agent-work/features.yaml`
+- Derived session registry or heartbeat state once implemented.
+- Optional plan/history file existence checks.
+
+### Ticket row content
+
+Each row should show:
+
+- Selection marker.
+- Ticket id.
+- Status.
+- Priority.
+- Short description.
+- Dependency/blocker signal if dependencies are incomplete.
+- Current Pi session/model signal if a ticket session is active.
+- Workflow artifact indicator when useful: has plan, has history, missing plan, etc.
+
+The screenshot uses labels such as `codex` or `claude` as agent names. In this dashboard those labels should represent the **main model used by the Pi session**, not a generic agent identity. Examples:
+
+- `opus`
+- `sonnet`
+- `gpt-5.5`
+- `gpt-5.2`
+- `o3`
+
+If no live Pi session exists for the ticket, leave the model field empty or show a muted placeholder such as `—`.
+
+### Status semantics
+
+Recommended status rendering:
+
+| Status | Meaning | Default visual tone |
+| --- | --- | --- |
+| `pending` | Ready or waiting to be started | neutral/muted |
+| `in_progress` | Active workflow ticket | accent/blue |
+| `done` | Completed and committed | success/green |
+| `abandoned` | Intentionally dropped | dim |
+| `superseded` | Replaced by another ticket | dim |
+| blocked derived state | Dependencies incomplete | warning/yellow |
+
+`blocked` is not a canonical `features.yaml` status. It should be derived from `depends_on` references whose tickets are not terminal-successful.
+
+### Sorting
+
+Initial recommendation:
+
+1. Non-terminal tickets first.
+2. `in_progress` before `pending`.
+3. Unblocked before blocked.
+4. Lower `priority` number first.
+5. Stable by feature file order as tie-breaker.
+
+Do not reorder rows unexpectedly while the user is navigating. If live data refreshes, preserve selection by ticket id.
+
+## Panel 3: Selected ticket detail column
+
+The rightmost column is a stack of boxes for the selected ticket.
+
+```text
+┌ General ticket info + current artifact path ┐
+├ Feature / plan / history preview            ┤
+├ Active agent session summary                ┤
+└ Ticket metadata summary                     ┘
+```
+
+### Box 3.1: General ticket info and artifact path
+
+The top box shows high-signal identity and navigation information for the selected ticket.
+
+It should include:
+
+- Ticket id.
+- Short description/title.
+- Epic.
+- Current status.
+- Derived workflow stage.
+- Current model/session label if active.
+- Relevant artifact path.
+
+Artifact path rules:
+
+| Workflow moment | Path to show |
+| --- | --- |
+| Before planning | `agent-work/features.yaml` or no plan yet indicator |
+| Planning / execution / review / reflect | `feature.plan_file`, usually under `agent-work/plans/` |
+| Done / commit archive | archived history path, usually under `agent-work/history/` |
+
+If the feature points at a missing file, show the expected path with a warning state instead of silently hiding it.
+
+### Box 3.2: Feature / plan / history preview
+
+The second box previews the content that best explains what the ticket is about and what should happen next.
+
+Preview source depends on workflow stage:
+
+| Stage | Preview content |
+| --- | --- |
+| Before `plan-md` | Feature YAML metadata from `agent-work/features.yaml`: description, dependencies, references, acceptance hints, notes, or other ticket-local fields. |
+| During planning or implementation | Active Markdown plan from `feature.plan_file`. |
+| During review/reflect | Active Markdown plan, preferably scrolled or summarized around current progress/checklist sections. |
+| After commit/done | Archived historical plan or workflow record under `agent-work/history/`. |
+
+This box is about **ticket substance**: what the work is, the plan, and implementation context. Avoid duplicating metadata that belongs in the bottom metadata box.
+
+### Box 3.3: Active agent session summary
+
+The third box summarizes live or recent activity for ticket-scoped Pi/tmux sessions.
+
+It should include:
+
+- Whether a ticket session exists.
+- tmux session name.
+- Pi session file if known.
+- Main model name used by the session.
+- Runtime state: stopped, starting, idle, running, waiting, error.
+- Last heartbeat/update time.
+- Optional unread/waiting indicator.
+- Recent action summary if available.
+
+This box answers: **what are the agents currently doing for this ticket?**
+
+For multi-session support, render one compact row per active session. If only one ticket-scoped Pi session is supported initially, keep the UI shaped so multiple rows can be added later without redesigning the whole detail column.
+
+### Box 3.4: Ticket metadata summary
+
+The bottom box contains operational metadata, not the full ticket story.
+
+It should include:
+
+- Priority.
+- Created date.
+- Completed date when present.
+- Dependencies.
+- Blocking / blocked-by state.
+- References.
+- Plan file path.
+- History/archive path when present.
+- Files touched or related files if known in future metadata.
+- Any custom feature fields that are metadata-like rather than narrative.
+
+This box should not repeat the full description, plan text, or step-by-step implementation content already shown in the preview box.
+
+## Model labels vs agent labels
+
+The dashboard should not present `codex`, `claude`, or similar strings as fixed agent identities unless they are truly the active runtime identity. In normal usage, the visible label should be the Pi session's primary model.
+
+Examples:
+
+```text
+model: opus
+model: sonnet
+model: gpt-5.5
+model: gpt-5.2
+```
+
+If provider and model are both useful, prefer a compact form:
+
+```text
+anthropic/opus
+openai/gpt-5.5
+```
+
+Avoid redundant static `Agent` labels at panel tops.
+
+## Completed-work visibility
+
+Completed-work visibility is a first-class dashboard state.
+
+### Default
+
+```text
+showCompleted = false
+```
+
+- Fully completed epics are hidden.
+- Completed tickets are hidden within mixed epics.
+- Counts should make hidden work discoverable, for example `3 visible · 5 done hidden` when space allows.
+
+### Toggle on
+
+```text
+showCompleted = true
+```
+
+- All epics are shown.
+- All tickets are shown.
+- Terminal tickets should be visually dimmer than active work.
+
+### Persistence
+
+Initial implementation can keep this as in-memory UI state. Later versions may persist it in project-local dashboard state if users expect it to survive restarts.
+
+## Selection and data refresh rules
+
+- Preserve selected epic by epic id/name across refreshes.
+- Preserve selected ticket by ticket id across refreshes.
+- If the selected ticket becomes hidden due to completed filtering, move selection to the nearest visible ticket and show a short notification.
+- If `features.yaml` changes on disk, refresh the dashboard without requiring restart.
+- Malformed YAML should show an explicit error panel and keep the last valid snapshot visible if available.
+
+## Implementation notes for future epics
+
+- Build a pure view model before building terminal rendering.
+- Keep completed filtering and ticket sorting in pure functions with tests.
+- Keep artifact-source selection in a pure function with tests:
+  - feature metadata vs active plan vs archived history.
+- Keep session/model labels separate from ticket data; they come from Pi/tmux heartbeat or registry state.
+- Keep panel rendering width-safe with Pi TUI truncation helpers.
+- Prefer small composable render functions for each box in the right column.

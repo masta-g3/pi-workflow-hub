@@ -1,1 +1,764 @@
-[]
+- id: infra-001
+  status: pending
+  description: Audit Agent Hub and define the exact infrastructure to reuse, adapt,
+    or leave behind.
+  priority: 1
+  depends_on: []
+  created_at: '2026-05-30'
+  completed_at: null
+  epic: infra
+  references:
+  - agent-work/plans/infra-000.md
+  - ../pi-command-center/docs/STRUCTURE.md
+  - ../pi-command-center/docs/FEATURES.md
+  - docs/AGENT_HUB_FEATURES_TO_BORROW.md
+  steps:
+  - It works when a checked-in reuse map identifies the Agent Hub modules, copied/adapted
+    APIs, rejected generic-hub concepts, and migration risks for tmux, registry, heartbeat,
+    skills, MCP, and tests.
+  - Compare `../pi-command-center/src/core`, `src/app`, `src/extension`, `src/skills`,
+    and `src/mcp` against wf requirements.
+  - Add concrete module placement recommendations and test targets.
+  it_works_when: It works when a checked-in reuse map identifies the Agent Hub modules,
+    copied/adapted APIs, rejected generic-hub concepts, and migration risks for tmux,
+    registry, heartbeat, skills, MCP, and tests.
+- id: infra-002
+  status: pending
+  description: Implement typed workflow domain model and robust `agent-work/features.yaml`
+    reader.
+  priority: 1
+  depends_on:
+  - infra-001
+  created_at: '2026-05-30'
+  completed_at: null
+  epic: infra
+  references:
+  - agent-work/plans/infra-000.md
+  - docs/AGENT_HUB_FEATURES_TO_BORROW.md
+  steps:
+  - It works when valid feature files parse into typed ticket/epic/view-model data
+    and malformed files produce actionable errors covered by tests.
+  - Support status, priority, dependencies, plan/history references, epics, dates,
+    and workflow-specific optional fields.
+  - Add fixtures for empty, multi-epic, blocked, completed, and malformed files.
+  it_works_when: It works when valid feature files parse into typed ticket/epic/view-model
+    data and malformed files produce actionable errors covered by tests.
+- id: infra-003
+  status: pending
+  description: Define project-local workflow registry, heartbeat, locks, and atomic
+    persistence primitives.
+  priority: 1
+  depends_on:
+  - infra-002
+  created_at: '2026-05-30'
+  completed_at: null
+  epic: infra
+  references:
+  - agent-work/plans/infra-000.md
+  - ../pi-command-center/docs/CONFIG.md
+  - docs/AGENT_HUB_FEATURES_TO_BORROW.md
+  steps:
+  - It works when project-local registry and heartbeat files can be read/written atomically
+    with tests for missing, corrupt, and concurrent-like update scenarios.
+  - Decide exact paths under `agent-work/tickets/` or `.pi/` and document the trade-off.
+  - Port only the minimal atomic JSON/write patterns needed from Agent Hub.
+  it_works_when: It works when project-local registry and heartbeat files can be read/written
+    atomically with tests for missing, corrupt, and concurrent-like update scenarios.
+- id: infra-004
+  status: pending
+  description: Adapt Agent Hub tmux command substrate and stable dashboard launcher
+    for `wf-pi`.
+  priority: 1
+  depends_on:
+  - infra-003
+  created_at: '2026-05-30'
+  completed_at: null
+  epic: infra
+  references:
+  - agent-work/plans/infra-000.md
+  - ../pi-command-center/docs/FEATURES.md
+  - docs/AGENT_HUB_FEATURES_TO_BORROW.md
+  steps:
+  - It works when `wf-pi` creates/attaches/switches to one stable dashboard tmux session
+    and all tmux command generation is covered by tests without requiring live tmux.
+  - Centralize session names, tmux quoting, inside/outside tmux behavior, and dashboard
+    command construction.
+  - Avoid inheriting generic Agent Hub grouping features unless required by tickets.
+  it_works_when: It works when `wf-pi` creates/attaches/switches to one stable dashboard
+    tmux session and all tmux command generation is covered by tests without requiring
+    live tmux.
+- id: infra-005
+  status: pending
+  description: Implement Pi extension heartbeat bridge and `/wf` command integration.
+  priority: 1
+  depends_on:
+  - infra-004
+  created_at: '2026-05-30'
+  completed_at: null
+  epic: infra
+  references:
+  - agent-work/plans/infra-000.md
+  - docs/AGENT_HUB_FEATURES_TO_BORROW.md
+  steps:
+  - It works when a Pi session loaded with the extension writes ticket/session heartbeat
+    data and `/wf` opens or refreshes the workflow dashboard without duplicate extension
+    registration.
+  - Record active model/theme/session name/status where Pi exposes it.
+  - Handle extension reload/shutdown cleanly.
+  it_works_when: It works when a Pi session loaded with the extension writes ticket/session
+    heartbeat data and `/wf` opens or refreshes the workflow dashboard without duplicate
+    extension registration.
+- id: infra-006
+  status: pending
+  description: Harden the shared-library boundary with Agent Hub-derived compatibility
+    tests.
+  priority: 2
+  depends_on:
+  - infra-001
+  - infra-004
+  - infra-005
+  created_at: '2026-05-30'
+  completed_at: null
+  epic: infra
+  references:
+  - agent-work/plans/infra-000.md
+  - docs/AGENT_HUB_FEATURES_TO_BORROW.md
+  steps:
+  - It works when adapted Agent Hub behavior has focused tests proving wf-specific
+    names, paths, restart semantics, and extension idempotency without importing accidental
+    generic dashboard state.
+  - Add regression tests for tmux names, return binding script generation, heartbeat
+    freshness, and config defaults.
+  - Document future extraction candidates but do not create a shared package prematurely.
+  it_works_when: It works when adapted Agent Hub behavior has focused tests proving
+    wf-specific names, paths, restart semantics, and extension idempotency without
+    importing accidental generic dashboard state.
+- id: dash-001
+  status: pending
+  description: Design the workflow dashboard information architecture and terminal
+    component plan with `frontend-designer`.
+  priority: 1
+  depends_on:
+  - infra-002
+  created_at: '2026-05-30'
+  completed_at: null
+  epic: dash
+  references:
+  - agent-work/plans/dash-000.md
+  - docs/STRUCTURE.md
+  - agent-work/wf-pi-extension.png
+  - docs/DASHBOARD_REFERENCE.md
+  steps:
+  - It works when `frontend-designer` has produced a detailed implementation-ready
+    UI plan covering layout grid, panels, component states, colors, keyboard model,
+    resize behavior, and acceptance screenshots/fixtures.
+  - Delegate UI/UX planning directly to the frontend-designer sub-agent before coding.
+  - Capture the plan in the ticket plan file with concrete component contracts for
+    execution.
+  it_works_when: It works when `frontend-designer` has produced a detailed implementation-ready
+    UI plan covering layout grid, panels, component states, colors, keyboard model,
+    resize behavior, and acceptance screenshots/fixtures.
+  requires_subagent: frontend-designer
+  planning_note: Before implementation, involve the frontend-designer sub-agent to
+    produce a detailed terminal UI/UX plan and component-level implementation guidance;
+    execute against that plan.
+- id: dash-002
+  status: pending
+  description: Implement the three-pane dashboard render model matching the screenshot
+    structure.
+  priority: 2
+  depends_on:
+  - dash-001
+  - infra-002
+  created_at: '2026-05-30'
+  completed_at: null
+  epic: dash
+  references:
+  - agent-work/plans/dash-000.md
+  - docs/STRUCTURE.md
+  - agent-work/wf-pi-extension.png
+  - docs/DASHBOARD_REFERENCE.md
+  steps:
+  - It works when fixture data renders left epic navigation, center ticket list, right
+    ticket detail, top sync/live bar, and bottom hotkeys in width-safe terminal output
+    verified by snapshot-style tests.
+  - Use the frontend-designer plan as the source of truth for spacing, hierarchy,
+    borders, and typography.
+  - Keep render functions pure and separated from controller state.
+  it_works_when: It works when fixture data renders left epic navigation, center ticket
+    list, right ticket detail, top sync/live bar, and bottom hotkeys in width-safe
+    terminal output verified by snapshot-style tests.
+  requires_subagent: frontend-designer
+  planning_note: Before implementation, involve the frontend-designer sub-agent to
+    produce a detailed terminal UI/UX plan and component-level implementation guidance;
+    execute against that plan.
+- id: dash-003
+  status: pending
+  description: Implement epic sidebar, ticket cards, completed-work toggle, filtering,
+    ticket sorting, and keyboard navigation.
+  priority: 2
+  depends_on:
+  - dash-002
+  created_at: '2026-05-30'
+  completed_at: null
+  epic: dash
+  references:
+  - agent-work/plans/dash-000.md
+  - docs/DASHBOARD_REFERENCE.md
+  steps:
+  - It works when users can move through epics/tickets, toggle completed visibility,
+    filter by text/status/model, and preserve selection across refreshes with tests
+    for navigation edge cases.
+  - Involve frontend-designer for card density, active row styling, completed/hidden
+    affordances, search affordances, and no-match states.
+  - 'Implement the reference sorting order: non-terminal first, in-progress before
+    pending, unblocked before blocked, lower priority first, original YAML order as
+    tie-breaker.'
+  it_works_when: It works when users can move through epics/tickets, toggle completed
+    visibility, filter by text/status/model, and preserve selection across refreshes
+    with tests for navigation edge cases.
+  requires_subagent: frontend-designer
+  planning_note: Before implementation, involve the frontend-designer sub-agent to
+    produce a detailed terminal UI/UX plan and component-level implementation guidance;
+    execute against that plan.
+- id: dash-004
+  status: pending
+  description: Implement selected-ticket detail panel with summary, outcome, metadata,
+    and agent sessions.
+  priority: 2
+  depends_on:
+  - dash-002
+  - sess-001
+  - flow-002
+  created_at: '2026-05-30'
+  completed_at: null
+  epic: dash
+  references:
+  - agent-work/plans/dash-000.md
+  - docs/DASHBOARD_REFERENCE.md
+  steps:
+  - 'It works when selecting a ticket updates the right-hand detail boxes: general
+    info/artifact path, feature-plan-history preview, active session summary, and
+    metadata summary.'
+  - Ask frontend-designer to refine section ordering, truncation, and visual hierarchy
+    before implementation.
+  - Use live Pi model/provider labels such as opus, sonnet, or gpt-5.5 rather than
+    static codex/claude agent labels; render missing artifacts and offline sessions
+    clearly.
+  it_works_when: 'It works when selecting a ticket updates the right-hand detail boxes:
+    general info/artifact path, feature-plan-history preview, active session summary,
+    and metadata summary.'
+  requires_subagent: frontend-designer
+  planning_note: Before implementation, involve the frontend-designer sub-agent to
+    produce a detailed terminal UI/UX plan and component-level implementation guidance;
+    execute against that plan.
+- id: dash-005
+  status: pending
+  description: Implement workflow progress timeline and status grammar widgets.
+  priority: 2
+  depends_on:
+  - dash-002
+  - flow-001
+  created_at: '2026-05-30'
+  completed_at: null
+  epic: dash
+  references:
+  - agent-work/plans/dash-000.md
+  - docs/DASHBOARD_REFERENCE.md
+  steps:
+  - It works when each ticket card shows a deterministic I→P→E→R→F→C workflow timeline
+    and the selected ticket panel explains active/completed/blocked stages.
+  - Have frontend-designer specify glyphs, colors, labels, and compact/narrow variants,
+    including derived blocked state and terminal-status dimming.
+  - Cover pending, in-progress, committed, blocked, and abandoned examples.
+  it_works_when: It works when each ticket card shows a deterministic I→P→E→R→F→C
+    workflow timeline and the selected ticket panel explains active/completed/blocked
+    stages.
+  requires_subagent: frontend-designer
+  planning_note: Before implementation, involve the frontend-designer sub-agent to
+    produce a detailed terminal UI/UX plan and component-level implementation guidance;
+    execute against that plan.
+- id: dash-006
+  status: pending
+  description: Implement help, legends, resize behavior, empty states, and narrow-screen
+    states.
+  priority: 3
+  depends_on:
+  - dash-003
+  - dash-004
+  - dash-005
+  created_at: '2026-05-30'
+  completed_at: null
+  epic: dash
+  references:
+  - agent-work/plans/dash-000.md
+  - docs/DASHBOARD_REFERENCE.md
+  steps:
+  - It works when `?` shows a coherent help/legend overlay and the dashboard remains
+    usable across wide, medium, narrow, empty, and error states.
+  - Delegate the responsive rules and overlay design to frontend-designer.
+  - Add render tests for key terminal widths and empty feature files.
+  it_works_when: It works when `?` shows a coherent help/legend overlay and the dashboard
+    remains usable across wide, medium, narrow, empty, and error states.
+  requires_subagent: frontend-designer
+  planning_note: Before implementation, involve the frontend-designer sub-agent to
+    produce a detailed terminal UI/UX plan and component-level implementation guidance;
+    execute against that plan.
+- id: dash-007
+  status: pending
+  description: Polish theme, tmux chrome, and Pi visual alignment.
+  priority: 3
+  depends_on:
+  - dash-006
+  - sess-002
+  created_at: '2026-05-30'
+  completed_at: null
+  epic: dash
+  references:
+  - agent-work/plans/dash-000.md
+  - ../pi-command-center/docs/CONFIG.md
+  - docs/DASHBOARD_REFERENCE.md
+  steps:
+  - It works when dashboard colors, borders, tmux status bar, and live/sync indicators
+    align with Pi themes and the screenshot while remaining readable in dark/light
+    themes.
+  - Have frontend-designer review final terminal screenshots and specify polish changes.
+  - Borrow Agent Hub theme-token and chrome patterns only where they fit wf status
+    vocabulary.
+  it_works_when: It works when dashboard colors, borders, tmux status bar, and live/sync
+    indicators align with Pi themes and the screenshot while remaining readable in
+    dark/light themes.
+  requires_subagent: frontend-designer
+  planning_note: Before implementation, involve the frontend-designer sub-agent to
+    produce a detailed terminal UI/UX plan and component-level implementation guidance;
+    execute against that plan.
+- id: flow-001
+  status: pending
+  description: Derive workflow stage from feature rows and `agent-work/` artifacts.
+  priority: 1
+  depends_on:
+  - infra-002
+  created_at: '2026-05-30'
+  completed_at: null
+  epic: flow
+  references:
+  - agent-work/plans/flow-000.md
+  - docs/DASHBOARD_REFERENCE.md
+  steps:
+  - It works when the code classifies each ticket into init/prime/plan/execute/review/reflect/commit/done/blocked
+    using deterministic rules tested against artifact fixtures.
+  - Read plan_file, history files, ticket scratch directories, status, completed_at,
+    and dependencies.
+  - Document ambiguity rules rather than guessing hidden state.
+  it_works_when: It works when the code classifies each ticket into init/prime/plan/execute/review/reflect/commit/done/blocked
+    using deterministic rules tested against artifact fixtures.
+- id: flow-002
+  status: pending
+  description: Resolve plan, history, ticket scratch, and summary artifact paths.
+  priority: 2
+  depends_on:
+  - flow-001
+  created_at: '2026-05-30'
+  completed_at: null
+  epic: flow
+  references:
+  - agent-work/plans/flow-000.md
+  - docs/DASHBOARD_REFERENCE.md
+  steps:
+  - It works when a ticket detail view model links existing plan/history/ticket artifacts,
+    reports missing expected artifacts, and never scans unrelated project files.
+  - Support current workflow path conventions under `agent-work/plans`, `history`,
+    and `tickets`.
+  - Add tests for active, archived, and scratch-only tickets.
+  it_works_when: It works when a ticket detail view model links existing plan/history/ticket
+    artifacts, reports missing expected artifacts, and never scans unrelated project
+    files.
+- id: flow-003
+  status: pending
+  description: Dispatch workflow skill actions into the selected ticket session.
+  priority: 2
+  depends_on:
+  - flow-001
+  - sess-002
+  created_at: '2026-05-30'
+  completed_at: null
+  epic: flow
+  references:
+  - agent-work/plans/flow-000.md
+  - docs/DASHBOARD_REFERENCE.md
+  steps:
+  - It works when dashboard actions can send the correct prime, plan-md, execute,
+    review, reflect, or commit prompt to the selected ticket session and show pending
+    delivery status.
+  - Gate destructive or ambiguous actions through confirmation.
+  - Keep the user-driven workflow order; do not auto-advance without explicit action.
+  it_works_when: It works when dashboard actions can send the correct prime, plan-md,
+    execute, review, reflect, or commit prompt to the selected ticket session and
+    show pending delivery status.
+- id: flow-004
+  status: pending
+  description: Safely mutate `features.yaml` status and plan fields.
+  priority: 2
+  depends_on:
+  - infra-002
+  created_at: '2026-05-30'
+  completed_at: null
+  epic: flow
+  references:
+  - agent-work/plans/flow-000.md
+  - docs/DASHBOARD_REFERENCE.md
+  steps:
+  - It works when dashboard mutations for status, plan_file, and terminal completion
+    update YAML through deterministic helpers while preserving unrelated fields and
+    comments where practical.
+  - Prefer existing `features_yaml.sh` semantics or a TypeScript equivalent with the
+    same contract.
+  - Test concurrent-like stale read/write detection and invalid transitions.
+  it_works_when: It works when dashboard mutations for status, plan_file, and terminal
+    completion update YAML through deterministic helpers while preserving unrelated
+    fields and comments where practical.
+- id: flow-005
+  status: pending
+  description: Compute dependency blockers and next-ticket recommendations.
+  priority: 2
+  depends_on:
+  - flow-004
+  created_at: '2026-05-30'
+  completed_at: null
+  epic: flow
+  references:
+  - agent-work/plans/flow-000.md
+  - docs/DASHBOARD_REFERENCE.md
+  steps:
+  - It works when blocked tickets, ready tickets, hidden completed counts, active
+    tickets, and recommended next work are visible and match workflow helper behavior
+    in fixture tests.
+  - Respect `depends_on`, terminal statuses, priority, epic grouping, and in-progress
+    preference.
+  - Expose blocker reasons to the UI detail panel.
+  it_works_when: It works when blocked tickets, ready tickets, hidden completed counts,
+    active tickets, and recommended next work are visible and match workflow helper
+    behavior in fixture tests.
+- id: flow-006
+  status: pending
+  description: Render archive/outcome data and wire open-plan/open-archive actions.
+  priority: 2
+  depends_on:
+  - flow-002
+  - dash-004
+  created_at: '2026-05-30'
+  completed_at: null
+  epic: flow
+  references:
+  - agent-work/plans/flow-000.md
+  - docs/DASHBOARD_REFERENCE.md
+  steps:
+  - It works when completed tickets show archive outcome/completed/deferred sections
+    and keyboard actions can open/copy the relevant plan or archive paths.
+  - Parse structured headings conservatively from Markdown artifacts.
+  - Handle missing or malformed archives with clear detail panel messaging.
+  it_works_when: It works when completed tickets show archive outcome/completed/deferred
+    sections and keyboard actions can open/copy the relevant plan or archive paths.
+- id: flow-007
+  status: pending
+  description: Implement file watching and refresh sync indicators.
+  priority: 3
+  depends_on:
+  - flow-004
+  - dash-002
+  created_at: '2026-05-30'
+  completed_at: null
+  epic: flow
+  references:
+  - agent-work/plans/flow-000.md
+  - docs/DASHBOARD_REFERENCE.md
+  steps:
+  - It works when edits to `features.yaml` or related artifacts refresh the dashboard,
+    update `synced/stale/error` indicators, and preserve user selection/filter state.
+  - Use a simple polling or watch strategy with explicit debounce.
+  - Test refresh reducer behavior separately from filesystem timing.
+  it_works_when: It works when edits to `features.yaml` or related artifacts refresh
+    the dashboard, update `synced/stale/error` indicators, and preserve user selection/filter
+    state.
+- id: sess-001
+  status: pending
+  description: Define ticket session registry and tmux naming conventions.
+  priority: 1
+  depends_on:
+  - infra-003
+  created_at: '2026-05-30'
+  completed_at: null
+  epic: sess
+  references:
+  - agent-work/plans/sess-000.md
+  - docs/AGENT_HUB_FEATURES_TO_BORROW.md
+  steps:
+  - It works when ticket IDs map to stable registry rows, tmux session names, display
+    titles, and heartbeat file paths with collision and rename behavior covered by
+    tests.
+  - Use ticket identity as the primary grouping axis.
+  - 'Keep registry fields minimal: ticketId, agent, tmuxSession, cwd, piSessionFile,
+    status, updatedAt.'
+  it_works_when: It works when ticket IDs map to stable registry rows, tmux session
+    names, display titles, and heartbeat file paths with collision and rename behavior
+    covered by tests.
+- id: sess-002
+  status: pending
+  description: Implement spawn, attach, and return flow for ticket Pi sessions.
+  priority: 2
+  depends_on:
+  - sess-001
+  - infra-004
+  - infra-005
+  created_at: '2026-05-30'
+  completed_at: null
+  epic: sess
+  references:
+  - agent-work/plans/sess-000.md
+  - ../pi-command-center/docs/FEATURES.md
+  - docs/AGENT_HUB_FEATURES_TO_BORROW.md
+  steps:
+  - It works when pressing open/spawn creates or switches to a ticket-scoped Pi tmux
+    session and Ctrl+Q returns to the workflow dashboard.
+  - Adapt Agent Hub dashboard return bindings and managed-session launch args.
+  - Start Pi in the project root with ticket context available to the extension.
+  it_works_when: It works when pressing open/spawn creates or switches to a ticket-scoped
+    Pi tmux session and Ctrl+Q returns to the workflow dashboard.
+- id: sess-003
+  status: pending
+  description: Implement restart, resume, and new-conversation choices.
+  priority: 2
+  depends_on:
+  - sess-002
+  created_at: '2026-05-30'
+  completed_at: null
+  epic: sess
+  references:
+  - agent-work/plans/sess-000.md
+  - docs/AGENT_HUB_FEATURES_TO_BORROW.md
+  steps:
+  - It works when users can restart a ticket session, resume its saved Pi conversation,
+    or start a new conversation without losing the dashboard registry row.
+  - Borrow Agent Hub restart semantics but relabel choices around ticket work.
+  - Show clear confirmation and status transitions for stopped/error sessions.
+  it_works_when: It works when users can restart a ticket session, resume its saved
+    Pi conversation, or start a new conversation without losing the dashboard registry
+    row.
+- id: sess-004
+  status: pending
+  description: Implement direct prompt/send-to-agent from the dashboard.
+  priority: 2
+  depends_on:
+  - sess-002
+  - flow-003
+  created_at: '2026-05-30'
+  completed_at: null
+  epic: sess
+  references:
+  - agent-work/plans/sess-000.md
+  - docs/AGENT_HUB_FEATURES_TO_BORROW.md
+  steps:
+  - It works when a user can send a one-line prompt or workflow command to a live
+    ticket session without opening it and see whether delivery succeeded.
+  - Reuse Agent Hub tmux paste/send approach with safe quoting.
+  - Support idle, running, stopped, and missing-session outcomes.
+  it_works_when: It works when a user can send a one-line prompt or workflow command
+    to a live ticket session without opening it and see whether delivery succeeded.
+- id: sess-005
+  status: pending
+  description: Reuse/adapt Agent Hub project Skills picker for ticket sessions.
+  priority: 2
+  depends_on:
+  - sess-001
+  - infra-006
+  created_at: '2026-05-30'
+  completed_at: null
+  epic: sess
+  references:
+  - agent-work/plans/sess-000.md
+  - ../pi-command-center/docs/CONFIG.md
+  - docs/AGENT_HUB_FEATURES_TO_BORROW.md
+  steps:
+  - It works when the dashboard can show and edit project skill attachments for the
+    selected ticket session using a two-column picker and project-local `.pi/sessions/skills.json`
+    state.
+  - Port only the skills catalog/attach/picker pieces needed for workflow sessions.
+  - Document whether skill changes require session restart and surface that hint in
+    the UI.
+  it_works_when: It works when the dashboard can show and edit project skill attachments
+    for the selected ticket session using a two-column picker and project-local `.pi/sessions/skills.json`
+    state.
+- id: sess-006
+  status: pending
+  description: Reuse/adapt Agent Hub MCP picker and project MCP state handling.
+  priority: 2
+  depends_on:
+  - sess-001
+  - infra-006
+  created_at: '2026-05-30'
+  completed_at: null
+  epic: sess
+  references:
+  - agent-work/plans/sess-000.md
+  - ../pi-command-center/docs/CONFIG.md
+  - docs/AGENT_HUB_FEATURES_TO_BORROW.md
+  steps:
+  - It works when the dashboard can show and edit project MCP server enablement for
+    the selected ticket session and pass MCP state to restarted Pi sessions.
+  - Reuse catalog parsing, project config writes, and picker behavior from Agent Hub
+    where appropriate.
+  - Keep pooled MCP behavior explicit and documented.
+  it_works_when: It works when the dashboard can show and edit project MCP server
+    enablement for the selected ticket session and pass MCP state to restarted Pi
+    sessions.
+- id: sess-007
+  status: pending
+  description: Show multi-agent and subagent rows nested under tickets with live status.
+  priority: 3
+  depends_on:
+  - sess-002
+  - sess-005
+  - sess-006
+  - dash-004
+  created_at: '2026-05-30'
+  completed_at: null
+  epic: sess
+  references:
+  - agent-work/plans/sess-000.md
+  - docs/AGENT_HUB_FEATURES_TO_BORROW.md
+  steps:
+  - It works when the selected-ticket detail panel lists model/session rows with tmux
+    session, runtime status, sync freshness, and nested subagent relationship data
+    from registry and heartbeat fixtures.
+  - Involve frontend-designer for the compact row presentation and status grammar
+    inside the detail panel.
+  - Prune stale rows only through explicit refresh logic, not render-time mutation.
+  it_works_when: It works when the selected-ticket detail panel lists model/session
+    rows with tmux session, runtime status, sync freshness, and nested subagent relationship
+    data from registry and heartbeat fixtures.
+  requires_subagent: frontend-designer
+  planning_note: Before implementation, involve the frontend-designer sub-agent to
+    produce a detailed terminal UI/UX plan and component-level implementation guidance;
+    execute against that plan.
+- id: ship-001
+  status: pending
+  description: Finish CLI commands and package manifest for local and Pi package installation.
+  priority: 2
+  depends_on:
+  - infra-004
+  - infra-005
+  created_at: '2026-05-30'
+  completed_at: null
+  epic: ship
+  references:
+  - agent-work/plans/ship-000.md
+  - docs/DASHBOARD_REFERENCE.md
+  - docs/AGENT_HUB_FEATURES_TO_BORROW.md
+  steps:
+  - It works when `wf-pi`, `wf-pi tui`, and Pi package loading all start the correct
+    dashboard/extension entrypoints from source and built package installs.
+  - Add help output, version output, and clear missing-project diagnostics.
+  - Ensure package files include docs and reference image but exclude build/test junk.
+  it_works_when: It works when `wf-pi`, `wf-pi tui`, and Pi package loading all start
+    the correct dashboard/extension entrypoints from source and built package installs.
+- id: ship-002
+  status: pending
+  description: Build fixture-driven tests for features, sessions, rendering, and dashboard
+    actions.
+  priority: 2
+  depends_on:
+  - infra-002
+  - dash-002
+  - sess-001
+  created_at: '2026-05-30'
+  completed_at: null
+  epic: ship
+  references:
+  - agent-work/plans/ship-000.md
+  - docs/DASHBOARD_REFERENCE.md
+  - docs/AGENT_HUB_FEATURES_TO_BORROW.md
+  steps:
+  - It works when `npm test` covers representative feature YAML, registry/heartbeat
+    data, render snapshots, controller actions, and action dispatch reducers without
+    requiring live Pi or tmux.
+  - Create compact fixtures that mirror the screenshot's tui/agents/telemetry/planner
+    epics.
+  - Keep tests deterministic and fast.
+  it_works_when: It works when `npm test` covers representative feature YAML, registry/heartbeat
+    data, render snapshots, controller actions, and action dispatch reducers without
+    requiring live Pi or tmux.
+- id: ship-003
+  status: pending
+  description: Add tmux smoke tests and doctor diagnostics.
+  priority: 3
+  depends_on:
+  - sess-003
+  - ship-002
+  created_at: '2026-05-30'
+  completed_at: null
+  epic: ship
+  references:
+  - agent-work/plans/ship-000.md
+  - docs/DASHBOARD_REFERENCE.md
+  - docs/AGENT_HUB_FEATURES_TO_BORROW.md
+  steps:
+  - It works when a developer can run diagnostics that report tmux availability, stale
+    sessions, missing extension build, invalid feature files, and common PATH/package
+    issues with exact remediation.
+  - Use live tmux only in opt-in smoke tests.
+  - Borrow Agent Hub doctor/install diagnostics patterns where useful.
+  it_works_when: It works when a developer can run diagnostics that report tmux availability,
+    stale sessions, missing extension build, invalid feature files, and common PATH/package
+    issues with exact remediation.
+- id: ship-004
+  status: pending
+  description: Write user and developer docs including Agent Hub reuse guidance.
+  priority: 3
+  depends_on:
+  - infra-006
+  - dash-006
+  - flow-007
+  - sess-006
+  created_at: '2026-05-30'
+  completed_at: null
+  epic: ship
+  references:
+  - agent-work/plans/ship-000.md
+  - docs/STRUCTURE.md
+  - docs/DASHBOARD_REFERENCE.md
+  - docs/AGENT_HUB_FEATURES_TO_BORROW.md
+  steps:
+  - It works when README and docs explain install, dashboard usage, workflow actions,
+    session lifecycle, skills/MCP setup, architecture, and exactly what was borrowed
+    from Agent Hub.
+  - Update `docs/STRUCTURE.md` with final paths, state files, and design patterns.
+  - Include terminal screenshots or fixture renders when available.
+  it_works_when: It works when README and docs explain install, dashboard usage, workflow
+    actions, session lifecycle, skills/MCP setup, architecture, and exactly what was
+    borrowed from Agent Hub.
+- id: ship-005
+  status: pending
+  description: Prepare package checks and an example demo workflow project.
+  priority: 3
+  depends_on:
+  - ship-001
+  - ship-002
+  - ship-003
+  - ship-004
+  - dash-007
+  created_at: '2026-05-30'
+  completed_at: null
+  epic: ship
+  references:
+  - agent-work/plans/ship-000.md
+  - docs/DASHBOARD_REFERENCE.md
+  - docs/AGENT_HUB_FEATURES_TO_BORROW.md
+  steps:
+  - It works when `npm run package:check` passes, a demo `agent-work/features.yaml`
+    can render a screenshot-like dashboard, and local Pi install/uninstall instructions
+    are verified.
+  - Create an example project or fixture command for reviewers.
+  - Document known non-goals and post-v1 ideas.
+  it_works_when: It works when `npm run package:check` passes, a demo `agent-work/features.yaml`
+    can render a screenshot-like dashboard, and local Pi install/uninstall instructions
+    are verified.
