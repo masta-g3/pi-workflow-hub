@@ -246,9 +246,9 @@ The v1 registry supports one active session per ticket. `createWorkflowSessionRe
 
 ### Terminal dashboard rendering
 
-`src/tui/layout.ts`, `src/tui/theme.ts`, and `src/tui/workflow-view.ts` contain the pure terminal render shell for the workflow dashboard. The renderer consumes an existing `WorkflowSnapshot` plus injected chrome values such as source path, sync label, live count, and selected ids; it does not read files, inspect tmux, launch sessions, handle keyboard input, or run a live TUI loop.
+`src/tui/layout.ts`, `src/tui/theme.ts`, `src/tui/dashboard-state.ts`, and `src/tui/workflow-view.ts` contain the pure terminal dashboard model and renderer. `dashboard-state.ts` is the home for UI-only dashboard state: completed visibility, text/status/model filters, selected epic/ticket ids, semantic navigation reducers, and resolved epic/ticket card rows. It consumes an existing `WorkflowSnapshot` and optional injected model labels; it does not read files, inspect tmux, discover sessions, handle keyboard input, or run a live TUI loop.
 
-The render model targets large terminals with a top status strip, responsive `xl`/`lg` three-pane body, epic/ticket/detail panels, footer hints, and resize banners for unsupported or too-short sizes. Width-sensitive code is centralized through Pi TUI helpers (`visibleWidth`, `truncateToWidth`, `wrapTextWithAnsi`) and is tested with structural invariants instead of a live terminal.
+The renderer consumes the resolved dashboard view plus injected chrome values such as source path, sync label, and live count. It targets large terminals with a top status strip, responsive `xl`/`lg` three-pane body, compact epic rows, dense ticket cards, filter/completed affordances, detail panel, footer hints, and resize banners for unsupported or too-short sizes. Width-sensitive code is centralized through Pi TUI helpers (`visibleWidth`, `truncateToWidth`, `wrapTextWithAnsi`) and is tested with structural invariants instead of a live terminal.
 
 ### Tmux command substrate and dashboard launcher
 

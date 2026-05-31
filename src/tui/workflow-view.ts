@@ -1,10 +1,19 @@
 import { wrapTextWithAnsi } from "@earendil-works/pi-tui";
-import { DEFAULT_FEATURES_PATH, type WorkflowEpic, type WorkflowSnapshot, type WorkflowTicket } from "../core/features.js";
+import { DEFAULT_FEATURES_PATH, type WorkflowTicket } from "../core/features.js";
+import {
+  defaultDashboardState,
+  resolveDashboardView,
+  type DashboardFilterState,
+  type DashboardState,
+  type DashboardTicketCard,
+  type DashboardView,
+  type ResolveDashboardViewOptions,
+} from "./dashboard-state.js";
 import { blank, fit, solveDashboardLayout, type ThreePaneLayout } from "./layout.js";
 import { plainStyles, type DashboardStyles } from "./theme.js";
 
 export interface DashboardRenderInput {
-  snapshot: WorkflowSnapshot;
+  snapshot: Parameters<typeof resolveDashboardView>[0];
   columns: number;
   rows: number;
   sourcePath?: string;
@@ -12,12 +21,9 @@ export interface DashboardRenderInput {
   liveSessionCount?: number;
   selectedEpicId?: string;
   selectedTicketId?: string;
+  state?: DashboardState;
+  modelByTicketId?: ResolveDashboardViewOptions["modelByTicketId"];
   styles?: DashboardStyles;
-}
-
-interface Selection {
-  epic: WorkflowEpic | undefined;
-  ticket: WorkflowTicket | undefined;
 }
 
 export function renderWorkflowDashboard(input: DashboardRenderInput): string {
@@ -27,23 +33,40 @@ export function renderWorkflowDashboard(input: DashboardRenderInput): string {
 export function renderWorkflowDashboardLines(input: DashboardRenderInput): string[] {
   const styles = input.styles ?? plainStyles();
   const layout = solveDashboardLayout({ columns: input.columns, rows: input.rows });
-  const top = renderTopStrip({ ...input, columns: layout.columns }, styles);
+  const view = resolveDashboardView(input.snapshot, renderState(input), { modelByTicketId: input.modelByTicketId });
+  const top = renderTopStrip({ ...input, columns: layout.columns }, view, styles);
   const footer = renderFooter(layout.columns, styles);
-  const lines = "epicWidth" in layout ? [top, ...renderThreePaneBody(input, layout), footer] : [top, ...renderResizeBody(layout.columns, layout.rows - 2, layout.reason), footer];
+  const lines = "epicWidth" in layout ? [top, ...renderThreePaneBody(view, layout), footer] : [top, ...renderResizeBody(layout.columns, layout.rows - 2, layout.reason), footer];
 
   return normalizeLines(lines, layout.columns, layout.rows);
 }
 
-function renderTopStrip(input: DashboardRenderInput, styles: DashboardStyles): string {
+function renderState(input: DashboardRenderInput): DashboardState {
+  return {
+    showCompleted: input.state?.showCompleted ?? defaultDashboardState.showCompleted,
+    selectedEpicId: input.state?.selectedEpicId ?? input.selectedEpicId,
+    selectedTicketId: input.state?.selectedTicketId ?? input.selectedTicketId,
+    filter: {
+      text: input.state?.filter.text ?? defaultDashboardState.filter.text,
+      statuses: input.state?.filter.statuses ?? defaultDashboardState.filter.statuses,
+      model: input.state?.filter.model ?? defaultDashboardState.filter.model,
+    },
+  };
+}
+
+function renderTopStrip(input: DashboardRenderInput, view: DashboardView, styles: DashboardStyles): string {
   const sourcePath = input.sourcePath ?? DEFAULT_FEATURES_PATH;
   const syncLabel = input.syncLabel ?? "—";
   const liveSessionCount = input.liveSessionCount ?? 0;
-  const line = ` wf dashboard  source: ${sourcePath}  sync: ${syncLabel}  live: ${liveSessionCount}`;
+  const completed = view.state.showCompleted ? "shown" : "hidden";
+  const filter = filterSummary(view.state.filter);
+  const filterPart = filter ? `  filter: ${filter}` : "";
+  const line = ` wf dashboard  source: ${sourcePath}  sync: ${syncLabel}  live: ${liveSessionCount}  completed: ${completed}${filterPart}`;
   return styles.statusLineBg(fit(line, input.columns));
 }
 
 function renderFooter(columns: number, styles: DashboardStyles): string {
-  const hints = columns >= 96 ? ["enter open", "a spawn agent", "/ filter", "r refresh", "q quit", "? help"] : ["enter open", "q quit", "? help"];
+  const hints = columns >= 96 ? ["↑/↓ move", "c completed", "/ filter"] : ["↑/↓", "c", "/"];
   return styles.statusLineBg(fit(` ${hints.join("      ")}`, columns));
 }
 
@@ -59,69 +82,85 @@ function renderResizeBody(columns: number, rows: number, reason: "too-narrow" | 
   });
 }
 
-function renderThreePaneBody(input: DashboardRenderInput, layout: ThreePaneLayout): string[] {
-  const selection = selectVisible(input.snapshot, input.selectedEpicId, input.selectedTicketId);
-  const epicLines = padPane(renderEpicPane(input.snapshot, selection), layout.epicWidth, layout.bodyRows);
-  const ticketLines = padPane(renderTicketPane(selection), layout.ticketWidth, layout.bodyRows);
-  const detailLines = padPane(renderDetailPane(selection), layout.detailWidth, layout.bodyRows);
+function renderThreePaneBody(view: DashboardView, layout: ThreePaneLayout): string[] {
+  const epicLines = padPane(renderEpicPane(view), layout.epicWidth, layout.bodyRows);
+  const ticketLines = padPane(renderTicketPane(view, layout), layout.ticketWidth, layout.bodyRows);
+  const detailLines = padPane(renderDetailPane(view), layout.detailWidth, layout.bodyRows);
 
   return Array.from({ length: layout.bodyRows }, (_, index) => `${epicLines[index] ?? blank(layout.epicWidth)}│${ticketLines[index] ?? blank(layout.ticketWidth)}│${detailLines[index] ?? blank(layout.detailWidth)}`);
 }
 
-function selectVisible(snapshot: WorkflowSnapshot, selectedEpicId: string | undefined, selectedTicketId: string | undefined): Selection {
-  const epic = snapshot.epics.find((item) => item.id === selectedEpicId) ?? snapshot.epics[0];
-  const ticket = epic?.visibleTickets.find((item) => item.ticket.id === selectedTicketId) ?? epic?.visibleTickets[0];
-  return { epic, ticket };
-}
-
-function renderEpicPane(snapshot: WorkflowSnapshot, selection: Selection): string[] {
+function renderEpicPane(view: DashboardView): string[] {
   const lines = ["", " EPICS", ""];
 
-  if (snapshot.epics.length === 0) {
-    lines.push(" No visible epics");
+  if (view.epics.length === 0) {
+    lines.push(` ${emptyMessage(view)}`);
     return lines;
   }
 
-  for (const epic of snapshot.epics) {
-    const marker = epic.id === selection.epic?.id ? "▶" : " ";
-    const active = epic.activeCount > 0 ? ` active ${epic.activeCount}` : "";
-    lines.push(` ${marker} ${epic.title}  ${epic.visibleCount}${active}`);
+  for (const epic of view.epics) {
+    const marker = epic.selected ? "▶" : " ";
+    const active = epic.activeCount > 0 ? `  ${epic.activeCount}a` : "";
+    const completed = view.state.showCompleted ? `  ${epic.doneCount}/${epic.totalCount}d` : epic.hiddenCompletedCount > 0 ? `  ${epic.hiddenCompletedCount}h` : "";
+    lines.push(` ${marker} ${epic.title}  ${epic.visibleCount}v${active}${completed}`);
   }
 
   return lines;
 }
 
-function renderTicketPane(selection: Selection): string[] {
-  if (!selection.epic) {
-    return ["", " EPIC: —", " 0 tickets • 0 blocked • 0 committed", "", " TICKETS (0)", " No visible tickets"];
+function renderTicketPane(view: DashboardView, layout: ThreePaneLayout): string[] {
+  if (!view.selectedEpic) {
+    const lines = ["", " EPIC: —", ` ${view.totals.visibleTickets} tickets`, ""];
+    const filter = filterSummary(view.state.filter);
+    if (filter) lines.push(` FILTER / ${filter}   ${view.totals.visibleTickets} matches`, "");
+    lines.push(` ${emptyMessage(view)}`, " No visible tickets");
+    return lines;
   }
 
-  const blockedCount = selection.epic.visibleTickets.filter((ticket) => ticket.blocked).length;
-  const committedCount = selection.epic.tickets.filter((ticket) => ticket.successful).length;
+  const blockedCount = view.selectedEpic.tickets.filter((ticket) => ticket.blocked).length;
+  const hidden = view.selectedEpic.hiddenCompletedCount > 0 ? ` • ${view.selectedEpic.hiddenCompletedCount} hidden` : "";
   const lines = [
     "",
-    ` EPIC: ${selection.epic.title}`,
-    ` ${selection.epic.visibleCount} tickets • ${blockedCount} blocked • ${committedCount} committed`,
+    ` EPIC: ${view.selectedEpic.title}`,
+    ` ${view.selectedEpic.visibleCount} tickets • ${blockedCount} blocked${hidden}`,
     "",
-    ` TICKETS (${selection.epic.visibleCount})`,
-    " ──────────────────────────────────────────────────────────────────────────────",
   ];
 
-  if (selection.epic.visibleTickets.length === 0) {
+  const filter = filterSummary(view.state.filter);
+  if (filter) lines.push(` FILTER / ${filter}   ${view.totals.visibleTickets} matches`, "");
+
+  lines.push(` TICKETS (${view.selectedEpic.visibleCount})`, " ──────────────────────────────────────────────────────────────────────────────");
+
+  if (view.selectedEpic.tickets.length === 0) {
     lines.push(" No visible tickets");
     return lines;
   }
 
-  selection.epic.visibleTickets.forEach((ticket, index) => {
-    const marker = ticket.ticket.id === selection.ticket?.ticket.id ? ">" : " ";
-    lines.push(` ${marker} ${index + 1} ${ticket.ticket.id} P${ticket.ticket.priority} ${ticket.stage.stage} ${ticket.ticket.description}`);
-  });
+  for (const ticket of view.selectedEpic.tickets) {
+    lines.push(...renderTicketCard(ticket, layout.tier));
+  }
 
   return lines;
 }
 
-function renderDetailPane(selection: Selection): string[] {
-  if (!selection.ticket) {
+function renderTicketCard(ticket: DashboardTicketCard, tier: ThreePaneLayout["tier"]): string[] {
+  const marker = ticket.selected ? ">" : " ";
+  const stage = ticket.stage.toUpperCase();
+  const status = ticket.statusLabel.toUpperCase() === stage ? "" : ` ${ticket.statusLabel}`;
+  const model = `model: ${ticket.modelLabel}`;
+
+  if (tier === "lg") {
+    const blockers = ticket.blockedBy.length > 0 ? ` blocked:${ticket.blockedBy.join(",")}` : "";
+    return [` ${marker} ${ticket.id} P${ticket.priority} ${stage}${status} ${model}${blockers} ${ticket.description}`];
+  }
+
+  const blockers = ticket.blockedBy.length > 0 ? `blocked: ${ticket.blockedBy.join(", ")}` : "ready";
+  return [` ${marker} ${ticket.id}  P${ticket.priority}  ${stage}${status}   ${model}`, `   ${blockers}  ${ticket.artifactLabel}  ${ticket.description}`];
+}
+
+function renderDetailPane(view: DashboardView): string[] {
+  const ticket = view.selectedTicket?.ticket;
+  if (!ticket) {
     return [
       "",
       " TICKET —",
@@ -138,7 +177,6 @@ function renderDetailPane(selection: Selection): string[] {
     ];
   }
 
-  const ticket = selection.ticket;
   const lines = ["", ` TICKET ${ticket.ticket.id} ${statusLabel(ticket)}`];
   lines.push(...wrapTextWithAnsi(` ${ticket.ticket.description}`, 80).slice(0, 2));
   lines.push("", " SUMMARY", ` ${ticket.artifact.kind}: ${ticket.artifact.path}`, ` stage: ${ticket.stage.stage}`);
@@ -148,6 +186,20 @@ function renderDetailPane(selection: Selection): string[] {
   lines.push(` References ${ticket.ticket.references?.length ?? 0}`);
   if (ticket.ticket.plan_file) lines.push(` Plan file ${ticket.ticket.plan_file}`);
   return lines;
+}
+
+function emptyMessage(view: DashboardView): string {
+  if (view.emptyReason === "completed-hidden") return "All work is completed — press c to show";
+  if (view.emptyReason === "filter-no-epics" || view.emptyReason === "filter-no-tickets") return "No epics match filter";
+  return "No epics in features.yaml";
+}
+
+function filterSummary(filter: DashboardFilterState): string {
+  const parts = [];
+  if (filter.text.trim()) parts.push(filter.text.trim());
+  if (filter.statuses.length > 0) parts.push(`status:${filter.statuses.join(",")}`);
+  if (filter.model.trim()) parts.push(`model:${filter.model.trim()}`);
+  return parts.join(" ");
 }
 
 function statusLabel(ticket: WorkflowTicket): string {

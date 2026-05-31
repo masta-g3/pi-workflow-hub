@@ -18,6 +18,16 @@ export type {
   WorkflowTicket,
 } from "./core/features.js";
 export type {
+  DashboardAction,
+  DashboardEpicRow,
+  DashboardFilterState,
+  DashboardState,
+  DashboardStatusFilter,
+  DashboardTicketCard,
+  DashboardView,
+  ResolveDashboardViewOptions,
+} from "./tui/dashboard-state.js";
+export type {
   DeriveWorkflowStageInput,
   WorkflowStage,
   WorkflowStageArtifactState,
@@ -96,3 +106,4 @@ export {
   selectWorkflowArtifact,
 } from "./core/features.js";
 export { WORKFLOW_STAGES, deriveWorkflowStage, readWorkflowStageArtifactState } from "./core/workflow-stage.js";
+export { defaultDashboardState, reduceDashboardState, resolveDashboardView } from "./tui/dashboard-state.js";

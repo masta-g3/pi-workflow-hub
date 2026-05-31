@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { buildWorkflowSnapshot, type FeatureTicket } from "../src/core/features.js";
+import { defaultDashboardState } from "../src/tui/dashboard-state.js";
 import { classifyDashboardTier, fit, solveDashboardLayout } from "../src/tui/layout.js";
 import { renderWorkflowDashboard, renderWorkflowDashboardLines } from "../src/tui/workflow-view.js";
 
@@ -136,19 +137,18 @@ test("workflow dashboard render includes top strip, footer, and resize banners",
   assert.match(large.split("\n")[0] ?? "", /source: agent-work\/features\.yaml/);
   assert.match(large.split("\n")[0] ?? "", /sync: synced 12s ago/);
   assert.match(large.split("\n")[0] ?? "", /live: 3/);
-  assert.match(large.split("\n").at(-1) ?? "", /enter open/);
-  assert.match(large.split("\n").at(-1) ?? "", /a spawn agent/);
+  assert.match(large.split("\n").at(-1) ?? "", /↑\/↓ move/);
+  assert.match(large.split("\n").at(-1) ?? "", /c completed/);
   assert.match(large.split("\n").at(-1) ?? "", /\/ filter/);
-  assert.match(large.split("\n").at(-1) ?? "", /r refresh/);
-  assert.match(large.split("\n").at(-1) ?? "", /q quit/);
-  assert.match(large.split("\n").at(-1) ?? "", /\? help/);
+  assert.doesNotMatch(large.split("\n").at(-1) ?? "", /spawn agent/);
+  assert.doesNotMatch(large.split("\n").at(-1) ?? "", /r refresh/);
 
   assert.match(renderWorkflowDashboard({ snapshot, columns: 44, rows: 10 }), /Resize wider/);
   assert.match(renderWorkflowDashboard({ snapshot, columns: 80, rows: 10 }), /Resize taller/);
   assert.match(renderWorkflowDashboard({ snapshot, columns: 150, rows: 10 }), /Resize taller/);
 });
 
-test("workflow dashboard render creates xl and lg three-pane placeholder shell", () => {
+test("workflow dashboard render creates xl and lg three-pane dashboard cards", () => {
   const snapshot = buildWorkflowSnapshot(fixtureTickets, { showCompleted: true });
 
   const xl = renderWorkflowDashboard({
@@ -163,26 +163,72 @@ test("workflow dashboard render creates xl and lg three-pane placeholder shell",
   });
 
   assert.match(xl, /EPICS\s+│\s+EPIC: dash/);
-  assert.match(xl, /TICKETS \(3\)/);
+  assert.match(xl, /TICKETS \(2\)/);
   assert.match(xl, /TICKET dash-002/);
   assert.match(xl, /SUMMARY/);
   assert.match(xl, /AGENT SESSIONS \(tmux\)/);
   assert.match(xl, /No live session data in render model/);
   assert.match(xl, /METADATA/);
-  assert.match(xl, /3 tickets • 1 blocked • 1 committed/);
-  assert.match(xl, /▶ dash/);
-  assert.match(xl, /> 1 dash-002/);
+  assert.match(xl, /2 tickets • 1 blocked • 1 hidden/);
+  assert.match(xl, /▶ dash\s+2v\s+1a\s+1h/);
+  assert.match(xl, /> dash-002\s+P2\s+PLAN\s+in_progress\s+model: —/);
+  assert.match(xl, /dash-003\s+P2\s+BLOCKED\s+model: —/);
+  assert.doesNotMatch(xl, /BLOCKED\s+BLOCKED/);
+  assert.match(xl, /blocked: dash-002/);
   assert.doesNotMatch(xl, /\u001B\[/);
 
   const lg = renderWorkflowDashboard({ snapshot, columns: 100, rows: 30, selectedEpicId: "dash", selectedTicketId: "dash-002" });
   assert.match(lg, /EPICS\s+│\s+EPIC: dash/);
   assert.match(lg, /TICKET dash-002/);
+  assert.match(lg, /> dash-002 P2 PLAN in_progress model: —/);
   assert.match(lg, /AGENT SESSIONS/);
+});
+
+test("workflow dashboard render shows completed, filter, model, and no-match affordances", () => {
+  const snapshot = buildWorkflowSnapshot(fixtureTickets, { showCompleted: true });
+
+  const completed = renderWorkflowDashboard({
+    snapshot,
+    columns: 150,
+    rows: 45,
+    state: { ...defaultDashboardState, showCompleted: true, selectedEpicId: "dash", selectedTicketId: "dash-001" },
+    modelByTicketId: { "dash-002": "sonnet" },
+  });
+  assert.match(completed, /completed: shown/);
+  assert.match(completed, /▶ dash\s+3v\s+1a\s+1\/3d/);
+  assert.match(completed, /> dash-001\s+P1\s+DONE\s+model: —/);
+
+  const filtered = renderWorkflowDashboard({
+    snapshot,
+    columns: 150,
+    rows: 45,
+    state: { ...defaultDashboardState, filter: { text: "sonnet", statuses: [], model: "" } },
+    modelByTicketId: { "dash-002": "sonnet" },
+  });
+  assert.match(filtered, /filter: sonnet/);
+  assert.match(filtered, /FILTER \/ sonnet\s+1 matches/);
+  assert.match(filtered, /model: sonnet/);
+
+  const noMatch = renderWorkflowDashboard({
+    snapshot,
+    columns: 150,
+    rows: 45,
+    state: { ...defaultDashboardState, filter: { text: "missing", statuses: [], model: "" } },
+  });
+  assert.match(noMatch, /FILTER \/ missing\s+0 matches/);
+  assert.match(noMatch, /No epics match filter/);
+
+  const completedOnly = renderWorkflowDashboard({
+    snapshot: buildWorkflowSnapshot([fixtureTickets[0]], { showCompleted: true }),
+    columns: 120,
+    rows: 20,
+  });
+  assert.match(completedOnly, /All work is completed — press c to show/);
 });
 
 test("workflow dashboard render handles empty and CJK snapshots safely", () => {
   const empty = renderWorkflowDashboard({ snapshot: buildWorkflowSnapshot([]), columns: 120, rows: 20 });
-  assert.match(empty, /No visible epics/);
+  assert.match(empty, /No epics in features\.yaml/);
   assert.match(empty, /No visible tickets/);
 
   const cjkSnapshot = buildWorkflowSnapshot([
