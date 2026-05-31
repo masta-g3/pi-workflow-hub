@@ -26,6 +26,8 @@ export interface DashboardRenderInput {
   modelByTicketId?: ResolveDashboardViewOptions["modelByTicketId"];
   artifactsByTicketId?: ResolveDashboardViewOptions["artifactsByTicketId"];
   previewLinesByTicketId?: ResolveDashboardViewOptions["previewLinesByTicketId"];
+  outcomeByTicketId?: ResolveDashboardViewOptions["outcomeByTicketId"];
+  actionsByTicketId?: ResolveDashboardViewOptions["actionsByTicketId"];
   sessionsByTicketId?: ResolveDashboardViewOptions["sessionsByTicketId"];
   styles?: DashboardStyles;
 }
@@ -41,6 +43,8 @@ export function renderWorkflowDashboardLines(input: DashboardRenderInput): strin
     modelByTicketId: input.modelByTicketId,
     artifactsByTicketId: input.artifactsByTicketId,
     previewLinesByTicketId: input.previewLinesByTicketId,
+    outcomeByTicketId: input.outcomeByTicketId,
+    actionsByTicketId: input.actionsByTicketId,
     sessionsByTicketId: input.sessionsByTicketId,
   });
   const top = renderTopStrip({ ...input, columns: layout.columns }, view, styles);
@@ -94,7 +98,7 @@ function renderResizeBody(columns: number, rows: number, reason: "too-narrow" | 
 function renderThreePaneBody(view: DashboardView, layout: ThreePaneLayout, styles: DashboardStyles): string[] {
   const epicLines = padPane(renderEpicPane(view), layout.epicWidth, layout.bodyRows);
   const ticketLines = padPane(renderTicketPane(view, layout, styles), layout.ticketWidth, layout.bodyRows);
-  const detailLines = padPane(renderDetailPane(view, styles), layout.detailWidth, layout.bodyRows);
+  const detailLines = padPane(renderDetailPane(view, styles, layout.bodyRows <= 28), layout.detailWidth, layout.bodyRows);
 
   return Array.from({ length: layout.bodyRows }, (_, index) => `${epicLines[index] ?? blank(layout.epicWidth)}│${ticketLines[index] ?? blank(layout.ticketWidth)}│${detailLines[index] ?? blank(layout.detailWidth)}`);
 }
@@ -167,13 +171,13 @@ function renderTicketCard(ticket: DashboardTicketCard, tier: ThreePaneLayout["ti
   return [` ${marker} ${ticket.id}  P${ticket.priority}  ${timeline}  ${status}   ${model}`, `   ${blockers}  ${ticket.artifactLabel}  ${ticket.description}`];
 }
 
-function renderDetailPane(view: DashboardView, styles: DashboardStyles): string[] {
+function renderDetailPane(view: DashboardView, styles: DashboardStyles, compact = false): string[] {
   const card = view.selectedTicket;
   if (!card) return renderEmptyDetailPane();
 
   return [
     ...renderTicketSummary(card, styles),
-    ...renderSummaryOutcome(card),
+    ...renderSummaryOutcome(card, compact),
     ...workflowExplanationLines(card.ticket, styles),
     ...renderPreview(card),
     ...renderArtifacts(card),
@@ -207,8 +211,34 @@ function renderTicketSummary(card: DashboardTicketCard, styles: DashboardStyles)
   return lines;
 }
 
-function renderSummaryOutcome(card: DashboardTicketCard): string[] {
-  return [" SUMMARY", ` Current artifact ${currentArtifactPath(card)}`, ` Outcome: ${artifactOutcome(card)}`];
+function renderSummaryOutcome(card: DashboardTicketCard, compact = false): string[] {
+  const lines = [" SUMMARY", ` Current artifact ${currentArtifactPath(card)}`, ` Outcome: ${artifactOutcome(card)}`];
+  if (card.outcome?.parsed && !compact) {
+    lines.push(...renderOutcomeSection("OUTCOME", card.outcome.sections.outcome));
+    lines.push(...renderOutcomeSection("COMPLETED", card.outcome.sections.completed));
+    lines.push(...renderOutcomeSection("DEFERRED", card.outcome.sections.deferred));
+  }
+  lines.push(...renderActions(card, compact));
+  return lines;
+}
+
+function renderOutcomeSection(label: string, values: string[]): string[] {
+  const first = values.map((value) => value.trim()).find(Boolean);
+  return first ? [` ${label} ${first}`] : [];
+}
+
+function renderActions(card: DashboardTicketCard, compact = false): string[] {
+  const actions = compact ? card.actions.filter((action) => action.enabled).slice(0, 1) : card.actions.slice(0, 2);
+  if (actions.length === 0) return [];
+  return actions.map((action, index) => {
+    const prefix = index === 0 ? " ACTIONS" : "        ";
+    const target = action.enabled && action.path ? action.path : `unavailable: ${action.disabledReason ?? "no target"}`;
+    return `${prefix} ${actionKey(action.id)} ${action.label} ${target}`;
+  });
+}
+
+function actionKey(id: string): string {
+  return id === "open-plan" ? "p" : "a";
 }
 
 function renderPreview(card: DashboardTicketCard): string[] {
@@ -227,7 +257,7 @@ function renderArtifacts(card: DashboardTicketCard): string[] {
   lines.push(...card.artifacts.unsupported.slice(0, 2).map((issue) => ` unsupported ${issue.path}`));
 
   const current = card.artifacts.current;
-  const extraLinks = card.artifacts.links.filter((link) => link.kind !== current.kind || link.path !== current.path).slice(0, 3);
+  const extraLinks = card.artifacts.links.filter((link) => link.kind !== "features" && (link.kind !== current.kind || link.path !== current.path)).slice(0, 3);
   lines.push(...extraLinks.map((link) => ` ${link.kind} ${link.path}`));
   return lines;
 }
@@ -266,6 +296,7 @@ function currentArtifactPath(card: DashboardTicketCard): string {
 }
 
 function artifactOutcome(card: DashboardTicketCard): string {
+  if (card.outcome) return card.outcome.message;
   if (card.artifacts?.current.exists === false || card.ticket.artifact.missing) return `${currentArtifactKind(card).replaceAll("_", " ")} file is missing`;
   if (card.artifacts?.current.exists) return `${currentArtifactKind(card).replaceAll("_", " ")} file exists`;
   return card.ticket.stage.evidence[0]?.detail ?? "no durable workflow artifacts found";

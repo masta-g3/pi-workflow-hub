@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buildWorkflowSnapshot, parseFeaturesYaml } from "../src/core/features.js";
 import type { TicketArtifactInventory } from "../src/core/artifacts.js";
+import type { TicketOutcomeSummary } from "../src/core/outcomes.js";
 import {
   defaultDashboardState,
   reduceDashboardState,
@@ -30,6 +31,21 @@ const artifactsByTicketId: Record<string, TicketArtifactInventory> = {
 
 const previewLinesByTicketId = {
   "dash-active": ["**Feature:** dash-active", "Implement active dashboard work"],
+};
+
+const outcomeByTicketId: Record<string, TicketOutcomeSummary> = {
+  "dash-active": {
+    ticketId: "dash-active",
+    artifactPath: "agent-work/history/dash-active.md",
+    artifactKind: "history",
+    parsed: true,
+    message: "archived history parsed",
+    sections: {
+      outcome: ["Rendered archive outcome data"],
+      completed: ["Added dashboard assertions"],
+      deferred: ["Interactive key loop"],
+    },
+  },
 };
 
 const sessionsByTicketId: Record<string, DashboardTicketSessionRow[]> = {
@@ -155,20 +171,38 @@ test("dashboard view hides completed work by default and preserves core ticket s
   assert.equal(filtered.epics[0]?.blockedCount, 1);
 });
 
-test("dashboard view exposes injected preview lines and session rows without inferring models", () => {
+test("dashboard view exposes injected preview, outcome, actions, and session rows without inferring models", () => {
   const view = resolveDashboardView(snapshot(), defaultDashboardState, {
     modelByTicketId,
     artifactsByTicketId,
     previewLinesByTicketId,
+    outcomeByTicketId,
     sessionsByTicketId,
   });
 
   assert.deepEqual(view.selectedTicket?.previewLines, previewLinesByTicketId["dash-active"]);
+  assert.deepEqual(view.selectedTicket?.outcome, outcomeByTicketId["dash-active"]);
+  assert.deepEqual(view.selectedTicket?.actions, [
+    {
+      id: "open-plan",
+      label: "open plan",
+      enabled: true,
+      path: "agent-work/plans/dash-active.md",
+    },
+    {
+      id: "open-archive",
+      label: "open archive",
+      enabled: false,
+      disabledReason: "no archive linked",
+    },
+  ]);
   assert.deepEqual(view.selectedTicket?.sessions, sessionsByTicketId["dash-active"]);
   assert.equal(view.selectedTicket?.modelLabel, "opus");
 
   const missing = resolveDashboardView(snapshot(), { ...defaultDashboardState, selectedEpicId: "dash", selectedTicketId: "dash-ready" }, { modelByTicketId });
   assert.deepEqual(missing.selectedTicket?.previewLines, []);
+  assert.equal(missing.selectedTicket?.outcome, undefined);
+  assert.deepEqual(missing.selectedTicket?.actions, []);
   assert.deepEqual(missing.selectedTicket?.sessions, []);
   assert.equal(missing.selectedTicket?.modelLabel, "—");
 });

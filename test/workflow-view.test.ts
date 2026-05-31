@@ -2,12 +2,24 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import type { TicketArtifactInventory } from "../src/core/artifacts.js";
+import type { TicketOutcomeSummary } from "../src/core/outcomes.js";
 import { buildWorkflowSnapshot, type FeatureTicket } from "../src/core/features.js";
 import { defaultDashboardState, type DashboardTicketSessionRow } from "../src/tui/dashboard-state.js";
 import { classifyDashboardTier, fit, solveDashboardLayout } from "../src/tui/layout.js";
 import { renderWorkflowDashboard, renderWorkflowDashboardLines } from "../src/tui/workflow-view.js";
 
 const detailArtifactsByTicketId: Record<string, TicketArtifactInventory> = {
+  "dash-001": {
+    ticketId: "dash-001",
+    current: { kind: "history", path: "agent-work/history/dash-001.md", exists: true, source: "plan_file" },
+    links: [
+      { kind: "features", path: "agent-work/features.yaml", exists: true, source: "features" },
+      { kind: "history", path: "agent-work/history/dash-001.md", exists: true, source: "plan_file" },
+      { kind: "active_plan", path: "agent-work/plans/dash-001.md", exists: false, source: "convention" },
+    ],
+    missing: [],
+    unsupported: [],
+  },
   "dash-002": {
     ticketId: "dash-002",
     current: { kind: "active_plan", path: "agent-work/plans/dash-002.md", exists: true, source: "plan_file" },
@@ -24,6 +36,32 @@ const detailArtifactsByTicketId: Record<string, TicketArtifactInventory> = {
       },
     ],
     unsupported: [],
+  },
+};
+
+const detailOutcomeByTicketId: Record<string, TicketOutcomeSummary> = {
+  "dash-001": {
+    ticketId: "dash-001",
+    artifactPath: "agent-work/history/dash-001.md",
+    artifactKind: "history",
+    parsed: true,
+    message: "archived history parsed",
+    sections: {
+      outcome: ["Designed dashboard information architecture", "This second outcome line should be capped out"],
+      completed: ["Documented terminal layout", "This second completed line should be capped out"],
+      deferred: ["Keyboard loop remains future work", "This second deferred line should be capped out"],
+    },
+  },
+};
+
+const missingOutcomeByTicketId: Record<string, TicketOutcomeSummary> = {
+  "dash-001": {
+    ticketId: "dash-001",
+    artifactPath: "agent-work/history/missing-dash-001.md",
+    artifactKind: "history",
+    parsed: false,
+    message: "history file is missing",
+    sections: { outcome: [], completed: [], deferred: [] },
   },
 };
 
@@ -258,6 +296,9 @@ test("workflow dashboard render shows injected selected-ticket detail boxes", ()
   assert.match(output, /2\. ## Goal/);
   assert.match(output, /3\. Render selected-ticket detail boxes without live/);
   assert.doesNotMatch(output, /This fourth line should be clipped/);
+  assert.match(output, /ACTIONS/);
+  assert.match(output, /p open plan agent-work\/plans\/dash-002\.md/);
+  assert.match(output, /a open archive unavailable: no archive linked/);
   assert.match(output, /ARTIFACTS/);
   assert.match(output, /active_plan agent-work\/plans\/dash-002\.md/);
   assert.match(output, /summary agent-work\/tickets\/dash-002\/summary\.md/);
@@ -286,6 +327,56 @@ test("workflow dashboard render shows injected selected-ticket detail boxes", ()
   assert.match(compact, /stopped\s+gpt-5\.5/);
   assert.match(compact, /METADATA/);
   assert.match(compact, /References 2/);
+});
+
+test("workflow dashboard render shows parsed archive outcomes and compact archive actions", () => {
+  const snapshot = buildWorkflowSnapshot(fixtureTickets, { showCompleted: true });
+
+  const output = renderWorkflowDashboard({
+    snapshot,
+    columns: 150,
+    rows: 45,
+    state: { ...defaultDashboardState, showCompleted: true, selectedEpicId: "dash", selectedTicketId: "dash-001" },
+    artifactsByTicketId: detailArtifactsByTicketId,
+    outcomeByTicketId: detailOutcomeByTicketId,
+  });
+
+  assert.match(output, /TICKET dash-001/);
+  assert.match(output, /Outcome: archived history parsed/);
+  assert.match(output, /OUTCOME Designed dashboard information architecture/);
+  assert.match(output, /COMPLETED Documented terminal layout/);
+  assert.match(output, /DEFERRED Keyboard loop remains future work/);
+  assert.doesNotMatch(output, /This second outcome line should be capped out/);
+  assert.match(output, /ACTIONS/);
+  assert.match(output, /p open plan unavailable: active plan file is/);
+  assert.match(output, /a open archive agent-work\/history\/dash-001\.md/);
+
+  const compact = renderWorkflowDashboardLines({
+    snapshot,
+    columns: 100,
+    rows: 30,
+    state: { ...defaultDashboardState, showCompleted: true, selectedEpicId: "dash", selectedTicketId: "dash-001" },
+    artifactsByTicketId: detailArtifactsByTicketId,
+    outcomeByTicketId: detailOutcomeByTicketId,
+  });
+  assert.equal(compact.every((line) => visibleWidth(line) === 100), true);
+  assert.match(compact.join("\n"), /AGENT SESSIONS/);
+  assert.match(compact.join("\n"), /METADATA/);
+});
+
+test("workflow dashboard render shows missing archive outcome messages", () => {
+  const snapshot = buildWorkflowSnapshot(fixtureTickets, { showCompleted: true });
+  const output = renderWorkflowDashboard({
+    snapshot,
+    columns: 150,
+    rows: 45,
+    state: { ...defaultDashboardState, showCompleted: true, selectedEpicId: "dash", selectedTicketId: "dash-001" },
+    artifactsByTicketId: detailArtifactsByTicketId,
+    outcomeByTicketId: missingOutcomeByTicketId,
+  });
+
+  assert.match(output, /Outcome: history file is missing/);
+  assert.doesNotMatch(output, /OUTCOME Designed dashboard/);
 });
 
 test("workflow dashboard render shows distinct empty detail states", () => {

@@ -3,6 +3,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openDashboard, dashboardEnv, type OpenDashboardOptions } from "./app/dashboard.js";
 import { cliTuiCommand } from "./core/cli-command.js";
+import { readTicketArtifactInventory, resolveTicketArtifactActions, type TicketArtifactInventory } from "./core/artifacts.js";
 import { DEFAULT_FEATURES_PATH, readFeaturesFile, type FeatureTicket } from "./core/features.js";
 import { CLI_COMMAND } from "./core/names.js";
 import { hasTmux } from "./core/tmux.js";
@@ -21,6 +22,7 @@ export interface CliDeps {
   hasTmux(): Promise<boolean>;
   openDashboard(input: OpenDashboardInput): Promise<void>;
   readFeaturesFile(path: string): Promise<FeatureTicket[]>;
+  readTicketArtifactInventory(cwd: string, ticket: Pick<FeatureTicket, "id" | "plan_file">): Promise<TicketArtifactInventory>;
   print(line: string): void;
 }
 
@@ -28,6 +30,7 @@ const realCliDeps: CliDeps = {
   hasTmux,
   openDashboard,
   readFeaturesFile,
+  readTicketArtifactInventory,
   print(line) {
     console.log(line);
   },
@@ -42,6 +45,12 @@ export async function runCli(input: CliInput, deps: CliDeps = realCliDeps): Prom
       return;
     case "tui":
       await runTuiPlaceholder(input.cwd, deps);
+      return;
+    case "open-plan":
+      await runOpenArtifactPath(input.cwd, input.argv[1], "open-plan", deps);
+      return;
+    case "open-archive":
+      await runOpenArtifactPath(input.cwd, input.argv[1], "open-archive", deps);
       return;
     case "help":
     case "--help":
@@ -82,6 +91,25 @@ async function runTuiPlaceholder(cwd: string, deps: CliDeps): Promise<void> {
   deps.print("Dashboard TUI will be implemented in the first feature epic.");
 }
 
+async function runOpenArtifactPath(
+  cwd: string,
+  ticketId: string | undefined,
+  actionId: "open-plan" | "open-archive",
+  deps: CliDeps,
+): Promise<void> {
+  if (!ticketId) throw new Error(`${actionId} requires a ticket id`);
+
+  const features = await deps.readFeaturesFile(join(cwd, DEFAULT_FEATURES_PATH));
+  const ticket = features.find((item) => item.id === ticketId);
+  if (!ticket) throw new Error(`Unknown ticket: ${ticketId}`);
+
+  const inventory = await deps.readTicketArtifactInventory(cwd, ticket);
+  const action = resolveTicketArtifactActions(inventory).find((item) => item.id === actionId);
+  if (!action?.enabled || !action.path) throw new Error(`${actionId} ${ticketId}: ${action?.disabledReason ?? "no artifact target"}`);
+
+  deps.print(action.path);
+}
+
 function printHelp(deps: CliDeps): void {
   deps.print(`${CLI_COMMAND}
 
@@ -89,6 +117,8 @@ Usage:
   ${CLI_COMMAND}              open dashboard tmux session
   ${CLI_COMMAND} dashboard    open dashboard tmux session
   ${CLI_COMMAND} tui          run dashboard directly in this terminal
+  ${CLI_COMMAND} open-plan <ticket-id>      print resolved active plan path
+  ${CLI_COMMAND} open-archive <ticket-id>   print resolved archive path
   ${CLI_COMMAND} help         show this help
 `);
 }

@@ -28,8 +28,22 @@ export interface TicketArtifactInventory {
   unsupported: TicketArtifactIssue[];
 }
 
+export type TicketArtifactActionId = "open-plan" | "open-archive";
+
+export interface TicketArtifactAction {
+  id: TicketArtifactActionId;
+  label: string;
+  enabled: boolean;
+  path?: string;
+  disabledReason?: string;
+}
+
 const RESERVED_TICKET_ARTIFACT_NAMES = new Set(["heartbeat.json", "logs", "session.json", "session.lock"]);
 const SUMMARY_ARTIFACT_NAMES = new Set(["summary.json", "summary.log", "summary.md"]);
+
+export function resolveTicketArtifactActions(inventory: TicketArtifactInventory): TicketArtifactAction[] {
+  return [resolveOpenPlanAction(inventory), resolveOpenArchiveAction(inventory)];
+}
 
 export async function readTicketArtifactInventory(
   projectRoot: string,
@@ -80,6 +94,62 @@ export async function readTicketArtifactInventory(
   }
 
   return { ticketId, current, links, missing, unsupported };
+}
+
+function resolveOpenPlanAction(inventory: TicketArtifactInventory): TicketArtifactAction {
+  const activePlans = inventory.links.filter((link) => link.kind === "active_plan");
+  const safePlans = activePlans.filter((link) => isSafeActionPath(link.path));
+  const target = preferredPlanFileLink(safePlans.filter((link) => link.exists));
+  if (target) return { id: "open-plan", label: "open plan", enabled: true, path: target.path };
+
+  return {
+    id: "open-plan",
+    label: "open plan",
+    enabled: false,
+    disabledReason: activePlanDisabledReason(activePlans, safePlans),
+  };
+}
+
+function resolveOpenArchiveAction(inventory: TicketArtifactInventory): TicketArtifactAction {
+  if (inventory.current.kind === "history" && inventory.current.exists && isSafeActionPath(inventory.current.path)) {
+    return { id: "open-archive", label: "open archive", enabled: true, path: inventory.current.path };
+  }
+
+  const histories = inventory.links.filter((link) => link.kind === "history");
+  const safeHistories = histories.filter((link) => isSafeActionPath(link.path));
+  const target = newestHistoryLink(safeHistories.filter((link) => link.exists));
+  if (target) return { id: "open-archive", label: "open archive", enabled: true, path: target.path };
+
+  return {
+    id: "open-archive",
+    label: "open archive",
+    enabled: false,
+    disabledReason: archiveDisabledReason(histories, safeHistories),
+  };
+}
+
+function activePlanDisabledReason(activePlans: TicketArtifactLink[], safePlans: TicketArtifactLink[]): string {
+  if (activePlans.length === 0) return "no active plan linked";
+  return safePlans.length === 0 ? "active plan path is unsupported" : "active plan file is missing";
+}
+
+function archiveDisabledReason(histories: TicketArtifactLink[], safeHistories: TicketArtifactLink[]): string {
+  if (histories.length === 0) return "no archive linked";
+  return safeHistories.length === 0 ? "archive path is unsupported" : "archive file is missing";
+}
+
+function preferredPlanFileLink(links: TicketArtifactLink[]): TicketArtifactLink | undefined {
+  return links.find((link) => link.source === "plan_file") ?? links[0];
+}
+
+function newestHistoryLink(links: TicketArtifactLink[]): TicketArtifactLink | undefined {
+  return [...links].sort((left, right) => right.path.localeCompare(left.path))[0];
+}
+
+function isSafeActionPath(path: string): boolean {
+  if (isAbsolute(path) || path.includes("\\")) return false;
+  const parts = path.split("/");
+  return parts.length > 0 && parts.every((part) => part !== "" && part !== "." && part !== "..");
 }
 
 function addLink(links: TicketArtifactLink[], link: TicketArtifactLink): void {

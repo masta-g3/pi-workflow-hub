@@ -1,4 +1,5 @@
-import type { TicketArtifactInventory } from "../core/artifacts.js";
+import { resolveTicketArtifactActions, type TicketArtifactAction, type TicketArtifactInventory } from "../core/artifacts.js";
+import type { TicketOutcomeSummary } from "../core/outcomes.js";
 import type {
   FeatureStatus,
   WorkflowDependencyBlocker,
@@ -50,6 +51,8 @@ export interface ResolveDashboardViewOptions {
   modelByTicketId?: ReadonlyMap<string, string> | Record<string, string>;
   artifactsByTicketId?: ReadonlyMap<string, TicketArtifactInventory> | Record<string, TicketArtifactInventory>;
   previewLinesByTicketId?: ReadonlyMap<string, readonly string[]> | Record<string, readonly string[]>;
+  outcomeByTicketId?: ReadonlyMap<string, TicketOutcomeSummary> | Record<string, TicketOutcomeSummary>;
+  actionsByTicketId?: ReadonlyMap<string, readonly TicketArtifactAction[]> | Record<string, readonly TicketArtifactAction[]>;
   sessionsByTicketId?: ReadonlyMap<string, readonly DashboardTicketSessionRow[]> | Record<string, readonly DashboardTicketSessionRow[]>;
 }
 
@@ -105,6 +108,8 @@ export interface DashboardTicketCard {
   artifactLabel: string;
   artifacts?: TicketArtifactInventory;
   previewLines: string[];
+  outcome?: TicketOutcomeSummary;
+  actions: TicketArtifactAction[];
   sessions: DashboardTicketSessionRow[];
   modelLabel: string;
   ticket: WorkflowTicket;
@@ -277,6 +282,8 @@ function toTicketCard(ticket: WorkflowTicket, index: number, selected: boolean, 
     artifactLabel: ticket.artifact.kind,
     artifacts: ticketArtifacts(options, ticket.ticket.id),
     previewLines: injectedArray(options.previewLinesByTicketId, ticket.ticket.id),
+    outcome: ticketOutcome(options, ticket.ticket.id),
+    actions: ticketActions(options, ticket.ticket.id),
     sessions: injectedArray(options.sessionsByTicketId, ticket.ticket.id),
     modelLabel: modelLabel(options, ticket.ticket.id),
     ticket,
@@ -408,6 +415,19 @@ function ticketArtifacts(options: ResolveDashboardViewOptions, ticketId: string)
   const artifacts = options.artifactsByTicketId;
   if (!artifacts) return undefined;
   return isMap(artifacts) ? artifacts.get(ticketId) : artifacts[ticketId];
+}
+
+function ticketOutcome(options: ResolveDashboardViewOptions, ticketId: string): TicketOutcomeSummary | undefined {
+  const outcomes = options.outcomeByTicketId;
+  if (!outcomes) return undefined;
+  return isMap(outcomes) ? outcomes.get(ticketId) : outcomes[ticketId];
+}
+
+function ticketActions(options: ResolveDashboardViewOptions, ticketId: string): TicketArtifactAction[] {
+  const actions = options.actionsByTicketId;
+  if (actions) return injectedArray(actions, ticketId);
+  const artifacts = ticketArtifacts(options, ticketId);
+  return artifacts ? resolveTicketArtifactActions(artifacts) : [];
 }
 
 function injectedArray<T>(values: ReadonlyMap<string, readonly T[]> | Record<string, readonly T[]> | undefined, ticketId: string): T[] {

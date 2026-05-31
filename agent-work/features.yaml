@@ -455,14 +455,14 @@
     behavior in fixture tests.
   plan_file: agent-work/history/20260531_flow-005_next_work.md
 - id: flow-006
-  status: pending
+  status: done
   description: Render archive/outcome data and wire open-plan/open-archive actions.
   priority: 2
   depends_on:
   - flow-002
   - dash-004
   created_at: '2026-05-30'
-  completed_at: null
+  completed_at: '2026-05-31'
   epic: flow
   references:
   - agent-work/plans/flow-000.md
@@ -474,6 +474,7 @@
   - Handle missing or malformed archives with clear detail panel messaging.
   it_works_when: It works when completed tickets show archive outcome/completed/deferred
     sections and keyboard actions can open/copy the relevant plan or archive paths.
+  plan_file: agent-work/history/20260531_flow-006_outcome_actions.md
 - id: flow-007
   status: pending
   description: Implement file watching and refresh sync indicators.

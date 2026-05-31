@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { readTicketArtifactInventory, type TicketArtifactLink } from "../src/core/artifacts.js";
+import { readTicketArtifactInventory, resolveTicketArtifactActions, type TicketArtifactInventory, type TicketArtifactLink } from "../src/core/artifacts.js";
 
 function linkPaths(links: TicketArtifactLink[], kind: TicketArtifactLink["kind"]): string[] {
   return links.filter((link) => link.kind === kind).map((link) => link.path);
@@ -125,6 +125,117 @@ test("resolves scratch-only ticket artifacts and summary artifacts without opera
   } finally {
     await rm(projectRoot, { recursive: true, force: true });
   }
+});
+
+test("resolves open-plan and open-archive action descriptors", () => {
+  const inventory: TicketArtifactInventory = {
+    ticketId: "flow-006",
+    current: { kind: "history", path: "agent-work/history/20260531_flow-006.md", exists: true, source: "plan_file" },
+    links: [
+      { kind: "active_plan", path: "agent-work/plans/flow-006.md", exists: true, source: "convention" },
+      { kind: "active_plan", path: "agent-work/plans/current-flow-006.md", exists: true, source: "plan_file" },
+      { kind: "history", path: "agent-work/history/20260530_flow-006.md", exists: true, source: "convention" },
+      { kind: "history", path: "agent-work/history/20260531_flow-006.md", exists: true, source: "plan_file" },
+    ],
+    missing: [],
+    unsupported: [],
+  };
+
+  assert.deepEqual(resolveTicketArtifactActions(inventory), [
+    {
+      id: "open-plan",
+      label: "open plan",
+      enabled: true,
+      path: "agent-work/plans/current-flow-006.md",
+    },
+    {
+      id: "open-archive",
+      label: "open archive",
+      enabled: true,
+      path: "agent-work/history/20260531_flow-006.md",
+    },
+  ]);
+});
+
+test("resolves newest archive fallback and disabled artifact action reasons", () => {
+  const fallback: TicketArtifactInventory = {
+    ticketId: "flow-006",
+    current: { kind: "features", path: "agent-work/features.yaml", exists: true, source: "features" },
+    links: [
+      { kind: "history", path: "agent-work/history/20260530_flow-006.md", exists: true, source: "convention" },
+      { kind: "history", path: "agent-work/history/20260531_flow-006.md", exists: true, source: "convention" },
+    ],
+    missing: [],
+    unsupported: [],
+  };
+
+  const fallbackActions = resolveTicketArtifactActions(fallback);
+  assert.deepEqual(fallbackActions[0], {
+    id: "open-plan",
+    label: "open plan",
+    enabled: false,
+    disabledReason: "no active plan linked",
+  });
+  assert.deepEqual(fallbackActions[1], {
+    id: "open-archive",
+    label: "open archive",
+    enabled: true,
+    path: "agent-work/history/20260531_flow-006.md",
+  });
+
+  const missing: TicketArtifactInventory = {
+    ticketId: "flow-006",
+    current: { kind: "active_plan", path: "agent-work/plans/missing.md", exists: false, source: "plan_file" },
+    links: [
+      { kind: "active_plan", path: "agent-work/plans/missing.md", exists: false, source: "plan_file" },
+      { kind: "history", path: "agent-work/history/missing.md", exists: false, source: "plan_file" },
+    ],
+    missing: [],
+    unsupported: [],
+  };
+
+  assert.deepEqual(resolveTicketArtifactActions(missing), [
+    {
+      id: "open-plan",
+      label: "open plan",
+      enabled: false,
+      disabledReason: "active plan file is missing",
+    },
+    {
+      id: "open-archive",
+      label: "open archive",
+      enabled: false,
+      disabledReason: "archive file is missing",
+    },
+  ]);
+});
+
+test("artifact action descriptors reject non-project-relative targets", () => {
+  const inventory: TicketArtifactInventory = {
+    ticketId: "flow-006",
+    current: { kind: "history", path: "/tmp/archive.md", exists: true, source: "plan_file" },
+    links: [
+      { kind: "active_plan", path: "../plan.md", exists: true, source: "plan_file" },
+      { kind: "history", path: "/tmp/archive.md", exists: true, source: "plan_file" },
+    ],
+    missing: [],
+    unsupported: [],
+  };
+
+  assert.deepEqual(resolveTicketArtifactActions(inventory), [
+    {
+      id: "open-plan",
+      label: "open plan",
+      enabled: false,
+      disabledReason: "active plan path is unsupported",
+    },
+    {
+      id: "open-archive",
+      label: "open archive",
+      enabled: false,
+      disabledReason: "archive path is unsupported",
+    },
+  ]);
 });
 
 test("rejects unsafe paths and reports unsupported project-relative plan_file paths", async () => {
