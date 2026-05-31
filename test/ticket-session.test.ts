@@ -7,6 +7,9 @@ import { test } from "node:test";
 import { openTicketSession, restartTicketSession, type TicketSessionRunner } from "../src/app/ticket-session.js";
 import {
   PROJECT_ROOT_ENV,
+  WORKFLOW_MCP_COUNT_ENV,
+  WORKFLOW_MCP_ENV,
+  WORKFLOW_MCP_STATE_PATH_ENV,
   WORKFLOW_SESSION_ID_ENV,
   WORKFLOW_SKILLS_COUNT_ENV,
   WORKFLOW_SKILLS_ENV,
@@ -14,9 +17,10 @@ import {
   WORKFLOW_TICKET_ID_ENV,
   ticketTmuxSessionName,
 } from "../src/core/names.js";
-import { projectSkillsStatePath, ticketHeartbeatPath, ticketSessionPath } from "../src/core/paths.js";
+import { projectMcpStatePath, projectSkillsStatePath, ticketHeartbeatPath, ticketSessionPath } from "../src/core/paths.js";
 import { createWorkflowSessionRecord, loadTicketSessionRegistry, saveTicketSessionRegistry, writeWorkflowHeartbeat } from "../src/core/registry.js";
 import { setProjectSkills } from "../src/skills/attach.js";
+import { setProjectMcpServers } from "../src/mcp/config.js";
 import type { CommandResult, TmuxExec } from "../src/core/tmux.js";
 
 interface Call {
@@ -116,7 +120,7 @@ test("openTicketSession creates registry, starts Pi tmux session, and attaches o
   assert.match(command, new RegExp(`${WORKFLOW_SESSION_ID_ENV}='${record.id}'`));
   assert.match(command, / pi |^pi |pi --extension/);
   assert.match(command, /--extension/);
-  assert.doesNotMatch(command, /--session|--fork|Run ONLY|MCP|Skills/);
+  assert.doesNotMatch(command, /--session|--fork|Run ONLY|Skills/);
   assert.deepEqual(runner.calls, [{ command: "tmux", args: ["attach-session", "-t", record.tmuxSession] }]);
 });
 
@@ -147,12 +151,36 @@ test("openTicketSession snapshots project skills into launch env and registry", 
   assert.match(command, new RegExp(`${WORKFLOW_SKILLS_ENV}='docs,tests'`));
 });
 
-test("openTicketSession reuses existing live registry session without reading current skills state", async () => {
+test("openTicketSession snapshots project MCP state into launch env and registry", async () => {
+  const project = await tempProject();
+  await setProjectMcpServers(project, ["filesystem", "github"]);
+  const tmux = fakeTmux((call) => {
+    if (call.args[0] === "has-session") throw new Error("missing");
+    return { stdout: "", stderr: "" };
+  });
+
+  const record = await openTicketSession(
+    { cwd: project, ticketId: "sess-002", insideTmux: false, dashboardCommand: "dashboard", now: () => 1000 },
+    tmux,
+    fakeRunner(),
+  );
+
+  assert.deepEqual(record.mcp, { statePath: projectMcpStatePath(project), names: ["filesystem", "github"] });
+  assert.deepEqual((await loadTicketSessionRegistry(project, "sess-002")).session?.mcp, record.mcp);
+  const command = tmux.calls.find((call) => call.args[0] === "new-session")?.args[6] ?? "";
+  assert.match(command, new RegExp(`${WORKFLOW_MCP_STATE_PATH_ENV}='${projectMcpStatePath(project).replaceAll("/", "\\/")}'`));
+  assert.match(command, new RegExp(`${WORKFLOW_MCP_COUNT_ENV}='2'`));
+  assert.match(command, new RegExp(`${WORKFLOW_MCP_ENV}='filesystem,github'`));
+  assert.doesNotMatch(command, /--mcp|MCP servers/);
+});
+
+test("openTicketSession reuses existing live registry session without reading current skills or MCP state", async () => {
   const project = await tempProject();
   const record = createWorkflowSessionRecord({ ticketId: "sess-002", projectCwd: project, sessionId: "session-1", now: 10 });
   await saveTicketSessionRegistry(project, "sess-002", { version: 1, session: record });
   await mkdir(join(project, ".pi", "sessions"), { recursive: true });
   await writeFile(projectSkillsStatePath(project), "{", "utf8");
+  await writeFile(projectMcpStatePath(project), "{", "utf8");
   const tmux = fakeTmux(() => ({ stdout: "", stderr: "" }));
   const runner = fakeRunner();
 
@@ -308,8 +336,37 @@ test("restartTicketSession refreshes project skills snapshot", async () => {
   assert.match(command, new RegExp(`${WORKFLOW_SKILLS_ENV}='docs'`));
 });
 
+test("restartTicketSession refreshes project MCP snapshot", async () => {
+  const project = await tempProject();
+  await setProjectMcpServers(project, ["filesystem"]);
+  const savedSession = join(project, "saved pi session.jsonl");
+  await writeFile(savedSession, "{}\n", "utf8");
+  const record = createWorkflowSessionRecord({
+    ticketId: "sess-002",
+    projectCwd: project,
+    sessionId: "session-1",
+    piSessionFile: savedSession,
+    now: 10,
+    mcp: { statePath: projectMcpStatePath(project), names: [] },
+  });
+  await saveTicketSessionRegistry(project, "sess-002", { version: 1, session: { ...record, status: "stopped", updatedAt: 20 } });
+  const tmux = fakeTmux(() => ({ stdout: "", stderr: "" }));
+
+  const restarted = await restartTicketSession(
+    { cwd: project, ticketId: "sess-002", mode: "resume", insideTmux: false, dashboardCommand: "dashboard", now: () => 50 },
+    tmux,
+    fakeRunner(),
+  );
+
+  assert.deepEqual(restarted.mcp, { statePath: projectMcpStatePath(project), names: ["filesystem"] });
+  const command = tmux.calls.find((call) => call.args[0] === "new-session")?.args[6] ?? "";
+  assert.match(command, new RegExp(`${WORKFLOW_MCP_COUNT_ENV}='1'`));
+  assert.match(command, new RegExp(`${WORKFLOW_MCP_ENV}='filesystem'`));
+});
+
 test("restartTicketSession starts a new conversation without replacing the registry row", async () => {
   const project = await tempProject();
+  await setProjectMcpServers(project, ["filesystem"]);
   const savedSession = join(project, "saved.jsonl");
   await writeFile(savedSession, "{}\n", "utf8");
   const record = createWorkflowSessionRecord({
@@ -359,6 +416,7 @@ test("restartTicketSession starts a new conversation without replacing the regis
   assert.equal(restarted.provider, undefined);
   assert.equal(restarted.error, undefined);
   assert.equal(restarted.lastDispatch, undefined);
+  assert.deepEqual(restarted.mcp, { statePath: projectMcpStatePath(project), names: ["filesystem"] });
   await assert.rejects(() => stat(ticketHeartbeatPath(project, "sess-002")), /ENOENT/);
   const command = tmux.calls.find((call) => call.args[0] === "new-session")?.args[6] ?? "";
   assert.doesNotMatch(command, /--session/);

@@ -125,6 +125,7 @@ export async function readDashboardSourceFingerprint(projectRoot: string): Promi
   const entries: FingerprintEntry[] = [];
   entries.push(await statEntry(projectRoot, DEFAULT_FEATURES_PATH, { missingAllowed: true }));
   entries.push(await statEntry(projectRoot, ".pi/sessions/skills.json", { missingAllowed: true }));
+  entries.push(await statEntry(projectRoot, ".pi/sessions/mcp.json", { missingAllowed: true }));
   entries.push(...(await directEntries(projectRoot, "agent-work/plans", { optional: true })));
   entries.push(...(await directEntries(projectRoot, "agent-work/history", { optional: true })));
 

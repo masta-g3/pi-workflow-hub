@@ -4,12 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mkdtemp } from "node:fs/promises";
 import { test } from "node:test";
-import { projectSkillsStatePath, ticketHeartbeatPath } from "../src/core/paths.js";
+import { projectMcpStatePath, projectSkillsStatePath, ticketHeartbeatPath } from "../src/core/paths.js";
 import { createWorkflowSessionRecord, saveTicketSessionRegistry, writeWorkflowHeartbeat } from "../src/core/registry.js";
 import { readDashboardRefreshData } from "../src/app/dashboard-refresh.js";
 import { writeJsonAtomic } from "../src/core/atomic-json.js";
 import { defaultDashboardState } from "../src/tui/dashboard-state.js";
 import { setProjectSkills } from "../src/skills/attach.js";
+import { setProjectMcpServers } from "../src/mcp/config.js";
 
 async function makeSkill(root: string, name: string): Promise<string> {
   const path = join(root, name);
@@ -48,6 +49,7 @@ test("dashboard refresh data loads artifacts, outcomes, stage hints, and session
 
   const docs = await makeSkill(projectRoot, "docs");
   await setProjectSkills(projectRoot, [{ name: "docs", sourcePath: docs, enabled: true }]);
+  await setProjectMcpServers(projectRoot, ["filesystem"]);
 
   const session = createWorkflowSessionRecord({
     ticketId: "flow-007",
@@ -55,6 +57,7 @@ test("dashboard refresh data loads artifacts, outcomes, stage hints, and session
     sessionId: "session-1",
     now: 10,
     skills: { statePath: projectSkillsStatePath(projectRoot), names: [] },
+    mcp: { statePath: projectMcpStatePath(projectRoot), names: [] },
   });
   await saveTicketSessionRegistry(projectRoot, "flow-007", { version: 1, session: { ...session, status: "running", model: "sonnet", updatedAt: 20 } });
   await writeWorkflowHeartbeat(projectRoot, "flow-007", {
@@ -84,6 +87,7 @@ test("dashboard refresh data loads artifacts, outcomes, stage hints, and session
   assert.equal(data.modelByTicketId.get("flow-007"), "opus");
   assert.equal(data.liveSessionCount, 1);
   assert.deepEqual(data.skillsByTicketId.get("flow-007"), { statePath: projectSkillsStatePath(projectRoot), names: ["docs"], count: 1, loaded: true });
+  assert.deepEqual(data.mcpByTicketId.get("flow-007"), { statePath: projectMcpStatePath(projectRoot), names: ["filesystem"], count: 1, loaded: true });
   assert.deepEqual(data.sessionsByTicketId.get("flow-007"), [
     {
       id: "session-1",
@@ -94,8 +98,27 @@ test("dashboard refresh data loads artifacts, outcomes, stage hints, and session
       message: "idle for review",
       skills: { statePath: projectSkillsStatePath(projectRoot), names: [] },
       restartToApplySkills: true,
+      mcp: { statePath: projectMcpStatePath(projectRoot), names: [] },
+      restartToApplyMcp: true,
     },
   ]);
+});
+
+test("dashboard refresh data treats pre-MCP live session snapshots as stale when MCP is enabled", async () => {
+  const projectRoot = await tempProject(`- id: flow-007
+  status: pending
+  description: Refresh dashboard files
+  priority: 3
+  depends_on: []
+  epic: flow
+`);
+  await setProjectMcpServers(projectRoot, ["filesystem"]);
+  const session = createWorkflowSessionRecord({ ticketId: "flow-007", projectCwd: projectRoot, sessionId: "session-1", now: 10 });
+  await saveTicketSessionRegistry(projectRoot, "flow-007", { version: 1, session: { ...session, status: "running", updatedAt: 20 } });
+
+  const data = await readDashboardRefreshData({ projectRoot, state: defaultDashboardState });
+
+  assert.equal(data.sessionsByTicketId.get("flow-007")?.[0]?.restartToApplyMcp, true);
 });
 
 test("dashboard refresh data moves invisible selections through existing dashboard state rules", async () => {

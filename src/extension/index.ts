@@ -3,6 +3,7 @@ import { dashboardEnv, openDashboard, type OpenDashboardOptions } from "../app/d
 import { extensionDashboardCommand } from "../core/cli-command.js";
 import {
   PROJECT_ROOT_ENV,
+  WORKFLOW_MCP_ENV,
   WORKFLOW_SESSION_ID_ENV,
   WORKFLOW_TICKET_ID_ENV,
 } from "../core/names.js";
@@ -16,6 +17,7 @@ import {
   type WorkflowHeartbeatState,
   type WorkflowSessionStatus,
 } from "../core/registry.js";
+import { registerMcpTools } from "../mcp/register-tools.js";
 
 export const WORKFLOW_HEARTBEAT_INTERVAL_MS = 15_000;
 export const STARTUP_HEARTBEAT_DELAYS_MS = [250, 1_000, 3_000] as const;
@@ -34,6 +36,7 @@ export interface WorkflowDashboardExtensionDeps {
     clearTimeout(timer: TimerHandle): void;
   };
   openDashboard?(options: OpenDashboardOptions): Promise<void>;
+  registerMcpTools?: typeof registerMcpTools;
 }
 
 type PiTheme = {
@@ -82,6 +85,7 @@ export function createWorkflowDashboardExtension(deps: WorkflowDashboardExtensio
   const now = deps.now ?? Date.now;
   const timers = deps.timers ?? realTimers;
   const launchDashboard = deps.openDashboard ?? openDashboard;
+  const loadMcpTools = deps.registerMcpTools ?? registerMcpTools;
   const dashboardCommand = () =>
     extensionDashboardCommand({ nodePath: deps.nodePath ?? process.execPath, extensionUrl: deps.extensionUrl ?? import.meta.url });
 
@@ -94,6 +98,7 @@ export function createWorkflowDashboardExtension(deps: WorkflowDashboardExtensio
     let stateSince = now();
     let heartbeatTimer: TimerHandle | undefined;
     let startupHeartbeatTimers: TimerHandle[] = [];
+    let mcpCleanup: (() => Promise<void>) | undefined;
 
     function heartbeatTarget() {
       const ticketId = nonEmptyEnv(env[WORKFLOW_TICKET_ID_ENV]);
@@ -155,7 +160,9 @@ export function createWorkflowDashboardExtension(deps: WorkflowDashboardExtensio
 
     pi.on("session_start", async (_event, ctx) => {
       if (!heartbeatTarget()) return;
+      const projectRoot = projectRootFrom((ctx as PiContext).cwd, env);
       await heartbeat("waiting", ctx as PiContext);
+      mcpCleanup = await loadMcpTools(pi, projectRoot, { enabledServerIdsEnv: env[WORKFLOW_MCP_ENV] });
       clearHeartbeatTimers();
       heartbeatTimer = timers.setInterval(() => void heartbeat(currentState, ctx as PiContext), WORKFLOW_HEARTBEAT_INTERVAL_MS);
       startupHeartbeatTimers = STARTUP_HEARTBEAT_DELAYS_MS.map((delay) =>
@@ -166,9 +173,17 @@ export function createWorkflowDashboardExtension(deps: WorkflowDashboardExtensio
     pi.on("agent_start", async (_event, ctx) => heartbeat("running", ctx as PiContext));
     pi.on("agent_end", async (_event, ctx) => heartbeat("waiting", ctx as PiContext));
     pi.on("session_shutdown", async (_event, ctx) => {
+      let cleanupError: unknown;
       try {
         clearHeartbeatTimers();
+        try {
+          await mcpCleanup?.();
+        } catch (error) {
+          cleanupError = error;
+        }
+        mcpCleanup = undefined;
         await heartbeat("shutdown", ctx as PiContext);
+        if (cleanupError) throw cleanupError;
       } finally {
         delete globalState[EXTENSION_KEY];
       }

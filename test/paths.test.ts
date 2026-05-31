@@ -12,7 +12,9 @@ import {
   ticketSessionPaths,
   ticketStateDir,
   ticketsStateDir,
+  defaultMcpCatalogPath,
   defaultSkillPoolDir,
+  projectMcpStatePath,
   projectSessionsDir,
   projectSkillsDir,
   projectSkillsStatePath,
@@ -65,16 +67,18 @@ test("accepts safe flat ticket ids", () => {
   assert.equal(assertSafeTicketId("flow_alpha"), "flow_alpha");
 });
 
-test("derives project-local skill state paths", () => {
+test("derives project-local skill and MCP state paths", () => {
   const root = join(tmpdir(), "wf-pi-project");
   assert.equal(projectSessionsDir(root), join(root, ".pi", "sessions"));
   assert.equal(projectSkillsStatePath(root), join(root, ".pi", "sessions", "skills.json"));
+  assert.equal(projectMcpStatePath(root), join(root, ".pi", "sessions", "mcp.json"));
   assert.equal(projectSkillsDir(root), join(root, ".pi", "skills"));
 });
 
-test("derives workflow config and skill pool paths", () => {
+test("derives workflow config, skill pool, and MCP catalog paths", () => {
   assert.equal(workflowConfigPath({ PI_CODING_AGENT_DIR: "/tmp/pi-agent" }), join("/tmp/pi-agent", "wf-pi", "config.json"));
   assert.equal(defaultSkillPoolDir({ PI_CODING_AGENT_DIR: "/tmp/pi-agent" }), join("/tmp/pi-agent", "wf-pi", "skills", "pool"));
+  assert.equal(defaultMcpCatalogPath({ PI_CODING_AGENT_DIR: "/tmp/pi-agent" }), join("/tmp/pi-agent", "wf-pi", "mcp.json"));
 });
 
 test("derives tmux-server-global return key state path", () => {

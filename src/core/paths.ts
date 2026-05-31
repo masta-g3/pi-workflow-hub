@@ -62,12 +62,20 @@ export function defaultSkillPoolDir(env: Record<string, string | undefined> = pr
   return join(workflowStateDir(env), "skills", "pool");
 }
 
+export function defaultMcpCatalogPath(env: Record<string, string | undefined> = process.env): string {
+  return join(workflowStateDir(env), "mcp.json");
+}
+
 export function projectSessionsDir(projectRoot: string): string {
   return join(resolve(projectRoot), ".pi", "sessions");
 }
 
 export function projectSkillsStatePath(projectRoot: string): string {
   return join(projectSessionsDir(projectRoot), "skills.json");
+}
+
+export function projectMcpStatePath(projectRoot: string): string {
+  return join(projectSessionsDir(projectRoot), "mcp.json");
 }
 
 export function projectSkillsDir(projectRoot: string): string {

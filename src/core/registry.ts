@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, rm } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { readJson, writeJsonAtomic } from "./atomic-json.js";
+import { assertMcpServerId } from "./mcp-server-id.js";
 import { ticketTmuxSessionName } from "./names.js";
 import { assertSafeTicketId, ticketHeartbeatPath, ticketSessionLockPath, ticketSessionPath } from "./paths.js";
 import { WORKFLOW_ACTION_SET, type WorkflowActionId } from "./workflow-actions.js";
@@ -33,6 +34,7 @@ const SESSION_KEYS = new Set([
   "error",
   "lastDispatch",
   "skills",
+  "mcp",
 ]);
 const HEARTBEAT_KEYS = new Set([
   "version",
@@ -54,6 +56,7 @@ const ACTIVE_THEME_KEYS = new Set(["name", "sourcePath", "tokens"]);
 const ACTIVE_THEME_TOKEN_KEYS = new Set(["accent", "success", "warning", "error", "muted", "dim", "text", "border", "statusLineBg"]);
 const DISPATCH_KEYS = new Set(["action", "status", "dispatchedAt", "promptSummary"]);
 const SESSION_SKILLS_KEYS = new Set(["statePath", "names", "updatedAt"]);
+const SESSION_MCP_KEYS = new Set(["statePath", "names", "updatedAt"]);
 
 export interface WorkflowDispatchStatus {
   action: WorkflowActionId;
@@ -63,6 +66,12 @@ export interface WorkflowDispatchStatus {
 }
 
 export interface WorkflowSessionSkillsSnapshot {
+  statePath: string;
+  names: string[];
+  updatedAt?: number;
+}
+
+export interface WorkflowSessionMcpSnapshot {
   statePath: string;
   names: string[];
   updatedAt?: number;
@@ -86,6 +95,7 @@ export interface WorkflowSessionRecord {
   error?: string;
   lastDispatch?: WorkflowDispatchStatus;
   skills?: WorkflowSessionSkillsSnapshot;
+  mcp?: WorkflowSessionMcpSnapshot;
 }
 
 export interface WorkflowTicketSessionRegistry {
@@ -103,6 +113,7 @@ export interface CreateWorkflowSessionRecordInput {
   sessionId?: string;
   now?: number;
   skills?: WorkflowSessionSkillsSnapshot;
+  mcp?: WorkflowSessionMcpSnapshot;
 }
 
 export interface WorkflowActiveThemeSnapshot {
@@ -147,6 +158,7 @@ export function createWorkflowSessionRecord(input: CreateWorkflowSessionRecordIn
     ...(input.piSessionFile !== undefined ? { piSessionFile: input.piSessionFile } : {}),
     ...(input.piSessionId !== undefined ? { piSessionId: input.piSessionId } : {}),
     ...(input.skills !== undefined ? { skills: input.skills } : {}),
+    ...(input.mcp !== undefined ? { mcp: input.mcp } : {}),
     createdAt: now,
     updatedAt: now,
   };
@@ -310,6 +322,7 @@ function validateWorkflowSessionRecord(value: unknown, path: string, ticketId: s
   optionalString(value.error, path, "error");
   optionalWorkflowDispatchStatus(value.lastDispatch, `${path}.lastDispatch`);
   optionalSessionSkills(value.skills, `${path}.skills`);
+  optionalSessionMcp(value.mcp, `${path}.mcp`);
 }
 
 function assertKnownKeys(value: Record<string, unknown>, allowed: ReadonlySet<string>, path: string): void {
@@ -362,13 +375,27 @@ function optionalWorkflowDispatchStatus(value: unknown, path: string): void {
 }
 
 function optionalSessionSkills(value: unknown, path: string): void {
+  optionalSessionNameSnapshot(value, path, SESSION_SKILLS_KEYS, undefined);
+}
+
+function optionalSessionMcp(value: unknown, path: string): void {
+  optionalSessionNameSnapshot(value, path, SESSION_MCP_KEYS, assertMcpServerId);
+}
+
+function optionalSessionNameSnapshot(
+  value: unknown,
+  path: string,
+  allowed: ReadonlySet<string>,
+  validateName: ((name: string) => string) | undefined,
+): void {
   if (value === undefined) return;
   if (!isRecord(value)) throw new Error(`${path} must be an object`);
-  assertKnownKeys(value, SESSION_SKILLS_KEYS, path);
+  assertKnownKeys(value, allowed, path);
   requiredString(value.statePath, path, "statePath");
   if (!Array.isArray(value.names) || value.names.some((name) => typeof name !== "string" || name.trim() === "")) {
     throw new Error(`${path}.names must be an array of non-empty strings`);
   }
+  for (const name of value.names) validateName?.(name);
   optionalNumber(value.updatedAt, path, "updatedAt");
 }
 

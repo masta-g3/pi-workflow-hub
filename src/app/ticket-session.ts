@@ -10,6 +10,9 @@ import {
   PROJECT_ROOT_ENV,
   TICKET_SESSION_PREFIX,
   WORKFLOW_SESSION_ID_ENV,
+  WORKFLOW_MCP_COUNT_ENV,
+  WORKFLOW_MCP_ENV,
+  WORKFLOW_MCP_STATE_PATH_ENV,
   WORKFLOW_SKILLS_COUNT_ENV,
   WORKFLOW_SKILLS_ENV,
   WORKFLOW_SKILLS_STATE_PATH_ENV,
@@ -22,10 +25,12 @@ import {
   createWorkflowSessionRecord,
   loadTicketSessionRegistry,
   updateTicketSessionRegistry,
+  type WorkflowSessionMcpSnapshot,
   type WorkflowSessionRecord,
   type WorkflowSessionSkillsSnapshot,
 } from "../core/registry.js";
 import { loadProjectSkillsState, skillsSummary } from "../skills/attach.js";
+import { loadProjectMcpState, mcpSummary } from "../mcp/config.js";
 import {
   attachSessionArgs,
   configureTicketSessionStatusBar,
@@ -108,6 +113,7 @@ export async function restartTicketSession(
   const current = await requireExistingRegistryRecord(projectRoot, ticket.id);
   const sessionFile = options.mode === "resume" ? await savedPiSessionFile(current) : undefined;
   const skills = await currentSkillsSnapshot(projectRoot);
+  const mcp = await currentMcpSnapshot(projectRoot);
 
   if (await sessionExists(current.tmuxSession, exec)) await killSession(current.tmuxSession, exec);
   await rm(ticketHeartbeatPath(projectRoot, ticket.id), { force: true });
@@ -116,6 +122,7 @@ export async function restartTicketSession(
     now,
     clearPiMetadata: options.mode === "new-conversation",
     skills,
+    mcp,
   });
 
   try {
@@ -146,7 +153,7 @@ async function ensureRegistryRecord(
   const next = await updateTicketSessionRegistry(projectRoot, ticketId, async (registry) => {
     if (!registry.session) {
       created = true;
-      return { version: 1, session: createWorkflowSessionRecord({ ticketId, projectCwd: projectRoot, planFile, now: now(), skills: await currentSkillsSnapshot(projectRoot) }) };
+      return { version: 1, session: createWorkflowSessionRecord({ ticketId, projectCwd: projectRoot, planFile, now: now(), skills: await currentSkillsSnapshot(projectRoot), mcp: await currentMcpSnapshot(projectRoot) }) };
     }
     const session = {
       ...registry.session,
@@ -168,7 +175,7 @@ async function markSessionStarting(
   projectRoot: string,
   ticketId: string,
   sessionId: string,
-  options: { now: () => number; clearPiMetadata?: boolean; skills?: WorkflowSessionSkillsSnapshot },
+  options: { now: () => number; clearPiMetadata?: boolean; skills?: WorkflowSessionSkillsSnapshot; mcp?: WorkflowSessionMcpSnapshot },
 ): Promise<WorkflowSessionRecord> {
   const next = await updateTicketSessionRegistry(projectRoot, ticketId, (registry) => {
     if (!registry.session || registry.session.id !== sessionId) throw new Error(`Unknown session: ${sessionId}`);
@@ -177,6 +184,7 @@ async function markSessionStarting(
       status: "starting",
       updatedAt: options.now(),
       ...(options.skills !== undefined ? { skills: options.skills } : {}),
+      ...(options.mcp !== undefined ? { mcp: options.mcp } : {}),
     };
     delete session.error;
     if (options.clearPiMetadata) {
@@ -291,6 +299,11 @@ async function currentSkillsSnapshot(projectRoot: string): Promise<WorkflowSessi
   return { statePath: summary.statePath, names: summary.names };
 }
 
+async function currentMcpSnapshot(projectRoot: string): Promise<WorkflowSessionMcpSnapshot> {
+  const summary = mcpSummary(projectRoot, await loadProjectMcpState(projectRoot));
+  return { statePath: summary.statePath, names: summary.names };
+}
+
 function ticketSessionEnv(
   projectRoot: string,
   record: WorkflowSessionRecord,
@@ -304,6 +317,9 @@ function ticketSessionEnv(
     [WORKFLOW_SKILLS_STATE_PATH_ENV]: record.skills?.statePath,
     [WORKFLOW_SKILLS_COUNT_ENV]: record.skills ? String(record.skills.names.length) : undefined,
     [WORKFLOW_SKILLS_ENV]: record.skills && record.skills.names.length > 0 ? record.skills.names.join(",") : undefined,
+    [WORKFLOW_MCP_STATE_PATH_ENV]: record.mcp?.statePath,
+    [WORKFLOW_MCP_COUNT_ENV]: record.mcp ? String(record.mcp.names.length) : undefined,
+    [WORKFLOW_MCP_ENV]: record.mcp && record.mcp.names.length > 0 ? record.mcp.names.join(",") : undefined,
   });
 }
 

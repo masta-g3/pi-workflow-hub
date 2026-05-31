@@ -1,12 +1,15 @@
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { readJson } from "./atomic-json.js";
-import { defaultSkillPoolDir, workflowConfigPath } from "./paths.js";
+import { defaultMcpCatalogPath, defaultSkillPoolDir, workflowConfigPath } from "./paths.js";
 
 export interface WorkflowConfig {
   version: 1;
   skills?: {
     poolDirs?: string[];
+  };
+  mcp?: {
+    catalogPath?: string;
   };
 }
 
@@ -29,9 +32,14 @@ export async function effectiveSkillPoolDirs(env: Record<string, string | undefi
   return dirs.map(expandPath);
 }
 
+export async function effectiveMcpCatalogPath(env: Record<string, string | undefined> = process.env): Promise<string> {
+  const config = await loadWorkflowConfig(env);
+  return expandPath(config.mcp?.catalogPath?.trim() || defaultMcpCatalogPath(env));
+}
+
 function parseWorkflowConfig(value: unknown, path: string): WorkflowConfig {
   if (!isRecord(value)) throw new Error(`${path} must be an object`);
-  assertKnownKeys(value, new Set(["version", "skills"]), path);
+  assertKnownKeys(value, new Set(["version", "skills", "mcp"]), path);
   if (value.version !== 1) throw new Error(`${path}.version must be 1`);
   if (value.skills !== undefined) {
     if (!isRecord(value.skills)) throw new Error(`${path}.skills must be an object`);
@@ -40,6 +48,13 @@ function parseWorkflowConfig(value: unknown, path: string): WorkflowConfig {
       if (!Array.isArray(value.skills.poolDirs) || value.skills.poolDirs.some((dir) => typeof dir !== "string")) {
         throw new Error(`${path}.skills.poolDirs must be an array of strings`);
       }
+    }
+  }
+  if (value.mcp !== undefined) {
+    if (!isRecord(value.mcp)) throw new Error(`${path}.mcp must be an object`);
+    assertKnownKeys(value.mcp, new Set(["catalogPath"]), `${path}.mcp`);
+    if (value.mcp.catalogPath !== undefined && typeof value.mcp.catalogPath !== "string") {
+      throw new Error(`${path}.mcp.catalogPath must be a string`);
     }
   }
   return value as unknown as WorkflowConfig;

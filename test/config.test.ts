@@ -4,7 +4,7 @@ import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { mkdtemp } from "node:fs/promises";
 import { test } from "node:test";
-import { effectiveSkillPoolDirs, loadWorkflowConfig } from "../src/core/config.js";
+import { effectiveMcpCatalogPath, effectiveSkillPoolDirs, loadWorkflowConfig } from "../src/core/config.js";
 import { workflowConfigPath } from "../src/core/paths.js";
 
 async function envWithConfig(config: string) {
@@ -20,12 +20,14 @@ test("missing workflow config uses empty v1 defaults", async () => {
 
   assert.deepEqual(await loadWorkflowConfig(env), { version: 1 });
   assert.deepEqual(await effectiveSkillPoolDirs(env), [join(dir, "wf-pi", "skills", "pool")]);
+  assert.equal(await effectiveMcpCatalogPath(env), join(dir, "wf-pi", "mcp.json"));
 });
 
-test("workflow config resolves configured skill pool dirs", async () => {
-  const env = await envWithConfig(JSON.stringify({ version: 1, skills: { poolDirs: ["./relative-skills", "~/wf-skills", "  "] } }));
+test("workflow config resolves configured skill pool dirs and MCP catalog path", async () => {
+  const env = await envWithConfig(JSON.stringify({ version: 1, skills: { poolDirs: ["./relative-skills", "~/wf-skills", "  "] }, mcp: { catalogPath: "~/wf-mcp.json" } }));
 
   assert.deepEqual(await effectiveSkillPoolDirs(env), [resolve("relative-skills"), join(homedir(), "wf-skills")]);
+  assert.equal(await effectiveMcpCatalogPath(env), join(homedir(), "wf-mcp.json"));
 });
 
 test("workflow config rejects invalid shapes with path context", async () => {
@@ -34,4 +36,10 @@ test("workflow config rejects invalid shapes with path context", async () => {
 
   const invalid = await envWithConfig(JSON.stringify({ version: 1, skills: { poolDirs: [5] } }));
   await assert.rejects(() => loadWorkflowConfig(invalid), /skills\.poolDirs.*array of strings/);
+
+  const invalidMcp = await envWithConfig(JSON.stringify({ version: 1, mcp: { catalogPath: 5 } }));
+  await assert.rejects(() => loadWorkflowConfig(invalidMcp), /mcp\.catalogPath.*string/);
+
+  const unknownMcp = await envWithConfig(JSON.stringify({ version: 1, mcp: { pool: true } }));
+  await assert.rejects(() => loadWorkflowConfig(unknownMcp), /mcp\.pool.*not supported/);
 });

@@ -68,11 +68,14 @@ test("session registry save/load round trips a session record", async () => {
 
 
 
-test("session registry save/load round trips skills snapshot", async () => {
+test("session registry save/load round trips skills and MCP snapshots", async () => {
   const projectRoot = await tempProject();
   const registry = {
     version: 1 as const,
-    session: session({ skills: { statePath: join(projectRoot, ".pi", "sessions", "skills.json"), names: ["docs", "tests"], updatedAt: 50 } }),
+    session: session({
+      skills: { statePath: join(projectRoot, ".pi", "sessions", "skills.json"), names: ["docs", "tests"], updatedAt: 50 },
+      mcp: { statePath: join(projectRoot, ".pi", "sessions", "mcp.json"), names: ["filesystem"], updatedAt: 51 },
+    }),
   };
 
   await saveTicketSessionRegistry(projectRoot, "infra-003", registry);
@@ -175,7 +178,7 @@ test("session registry rejects unsupported versions, corrupt JSON, and ticket mi
 
 
 
-test("session registry rejects invalid skills snapshots", async () => {
+test("session registry rejects invalid skills and MCP snapshots", async () => {
   const projectRoot = await tempProject();
   const path = ticketSessionPath(projectRoot, "infra-003");
 
@@ -184,6 +187,12 @@ test("session registry rejects invalid skills snapshots", async () => {
 
   await writeJsonAtomic(path, { version: 1, session: session({ skills: { statePath: "/tmp/skills.json", names: [""] } }) });
   await assert.rejects(() => loadTicketSessionRegistry(projectRoot, "infra-003"), /session\.json.*skills\.names/);
+
+  await writeJsonAtomic(path, { version: 1, session: session({ mcp: { statePath: "/tmp/mcp.json", names: ["bad,id"] } }) });
+  await assert.rejects(() => loadTicketSessionRegistry(projectRoot, "infra-003"), /safe MCP server id/);
+
+  await writeJsonAtomic(path, { version: 1, session: session({ mcp: { statePath: "/tmp/mcp.json", names: ["filesystem"], extra: true } as never }) });
+  await assert.rejects(() => loadTicketSessionRegistry(projectRoot, "infra-003"), /mcp\.extra.*not supported/);
 });
 
 test("session registry rejects invalid workflow dispatch state", async () => {

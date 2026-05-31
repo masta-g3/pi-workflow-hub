@@ -6,6 +6,7 @@ import { sendPromptToTicketSession, isSendableSessionStatus, type SendPromptToTi
 import { renderWorkflowDashboard, type DashboardFooterMode } from "../tui/workflow-view.js";
 import { listSkillPool, type SkillCatalogEntry } from "../skills/catalog.js";
 import { loadProjectSkillsState, setProjectSkills, type ProjectSkillSelection, type ProjectSkillsState } from "../skills/attach.js";
+import { loadMcpCatalog, loadProjectMcpState, setProjectMcpServers, type McpCatalog, type ProjectMcpState } from "../mcp/config.js";
 import {
   movePickerSelection,
   switchPickerColumn,
@@ -50,6 +51,12 @@ export interface DashboardSkillsDeps {
   setProjectSkills(projectRoot: string, selections: ProjectSkillSelection[]): Promise<ProjectSkillsState>;
 }
 
+export interface DashboardMcpDeps {
+  loadMcpCatalog(): Promise<McpCatalog>;
+  loadProjectMcpState(projectRoot: string): Promise<ProjectMcpState>;
+  setProjectMcpServers(projectRoot: string, enabledServers: string[]): Promise<ProjectMcpState>;
+}
+
 export interface StartDashboardTuiOptions {
   cwd: string;
   columns?: number;
@@ -61,6 +68,7 @@ export interface StartDashboardTuiOptions {
   input?: DashboardTuiInputStream;
   sendPromptToTicketSession?: typeof sendPromptToTicketSession;
   skills?: DashboardSkillsDeps;
+  mcp?: DashboardMcpDeps;
 }
 
 export interface DashboardTuiController {
@@ -75,6 +83,7 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
   const readData = options.readData ?? readDashboardRefreshData;
   const sendPrompt = options.sendPromptToTicketSession ?? sendPromptToTicketSession;
   const skillsDeps = options.skills ?? defaultSkillsDeps;
+  const mcpDeps = options.mcp ?? defaultMcpDeps;
   let dashboardState: DashboardState = defaultDashboardState;
   let refreshState: RefreshState = initialRefreshState;
   let lastData: DashboardRefreshData | undefined;
@@ -84,9 +93,10 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
   let footer: DashboardFooterMode = { type: "normal" };
   let sending = false;
   let sendTargetId: string | undefined;
-  let skillsTargetId: string | undefined;
+  let pickerTargetId: string | undefined;
+  let pickerMode: "skills" | "mcp" | undefined;
   let picker: PickerState | undefined;
-  let applyingSkills = false;
+  let applyingPicker = false;
   let resolveDone!: () => void;
   const done = new Promise<void>((resolve) => {
     resolveDone = resolve;
@@ -141,9 +151,10 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
           actionsByTicketId: lastData.actionsByTicketId,
           sessionsByTicketId: lastData.sessionsByTicketId,
           skillsByTicketId: lastData.skillsByTicketId,
+          mcpByTicketId: lastData.mcpByTicketId,
           modelByTicketId: lastData.modelByTicketId,
           footer,
-          picker: picker ? { state: picker, message: applyingSkills ? "applying skills..." : undefined } : undefined,
+          picker: picker ? { state: picker, message: applyingPicker ? `applying ${pickerMode ?? "selection"}...` : undefined } : undefined,
         })
       : renderDashboardError({ columns, rows, syncLabel, message: refreshState.error ?? "Dashboard has not loaded" });
     output.write(`\x1b[2J\x1b[H${body}`);
@@ -192,7 +203,7 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
         stop();
         return;
       }
-      if (picker) handleSkillsInput(token);
+      if (picker) handlePickerInput(token);
       else if (footer.type === "send") handleSendInput(token);
       else handleNormalInput(token);
     }
@@ -201,6 +212,10 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
   function handleNormalInput(char: string): void {
     if (char === "s") {
       openSkillsPicker();
+      return;
+    }
+    if (char === "m") {
+      openMcpPicker();
       return;
     }
     if (char !== "p") return;
@@ -259,7 +274,8 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
     showMessage("loading skills...");
     void Promise.all([skillsDeps.listSkillPool(), skillsDeps.loadProjectSkillsState(options.cwd)])
       .then(([pool, state]) => {
-        skillsTargetId = ticket.id;
+        pickerTargetId = ticket.id;
+        pickerMode = "skills";
         picker = { title: "Skills for project", selected: 0, filter: "", items: buildSkillItems(pool, state) };
         footer = { type: "message", message: "enter apply  •  esc cancel" };
         render();
@@ -267,17 +283,37 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
       .catch((error: unknown) => showMessage(errorMessage(error)));
   }
 
-  function handleSkillsInput(token: string): void {
-    if (!picker || applyingSkills) return;
+  function openMcpPicker(): void {
+    const ticket = selectedTicket();
+    if (!ticket) {
+      showMessage("mcp unavailable: no selected ticket");
+      return;
+    }
+
+    showMessage("loading mcp...");
+    void Promise.all([mcpDeps.loadMcpCatalog(), mcpDeps.loadProjectMcpState(options.cwd)])
+      .then(([catalog, state]) => {
+        pickerTargetId = ticket.id;
+        pickerMode = "mcp";
+        picker = { title: "MCP servers for project", selected: 0, filter: "", items: buildMcpItems(catalog, state) };
+        footer = { type: "message", message: "enter apply  •  esc cancel" };
+        render();
+      })
+      .catch((error: unknown) => showMessage(errorMessage(error)));
+  }
+
+  function handlePickerInput(token: string): void {
+    if (!picker || applyingPicker) return;
     if (token === "\u001b") {
       picker = undefined;
-      skillsTargetId = undefined;
+      pickerTargetId = undefined;
+      pickerMode = undefined;
       footer = { type: "normal" };
       render();
       return;
     }
     if (token === "\r" || token === "\n") {
-      submitSkills();
+      submitPicker();
       return;
     }
     if (token === " " || token === "Space") picker = togglePickerItem(picker);
@@ -289,28 +325,63 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
     render();
   }
 
+  function submitPicker(): void {
+    if (!picker || !pickerMode || applyingPicker) return;
+    if (pickerMode === "skills") submitSkills();
+    else submitMcp();
+  }
+
   function submitSkills(): void {
-    if (!picker || applyingSkills) return;
-    const ticketId = skillsTargetId;
+    if (!picker || applyingPicker) return;
+    const ticketId = pickerTargetId;
     if (!ticketId) {
       showMessage("skills unavailable: no selected ticket");
       return;
     }
 
     const selections = picker.items.map((item) => ({ name: item.name, sourcePath: item.sourcePath, enabled: item.enabled }));
-    applyingSkills = true;
+    applyingPicker = true;
     render();
     void skillsDeps.setProjectSkills(options.cwd, selections)
       .then(() => requestLoad())
       .then(() => {
-        applyingSkills = false;
+        applyingPicker = false;
         picker = undefined;
-        skillsTargetId = undefined;
+        pickerTargetId = undefined;
+        pickerMode = undefined;
         const hasLiveSession = (lastData?.sessionsByTicketId.get(ticketId) ?? []).some((session) => isSendableSessionStatus(session.status) || session.status === "starting");
         showMessage(hasLiveSession ? "skills saved; restart wf-pi ticket session to load changes" : "skills saved");
       })
       .catch((error: unknown) => {
-        applyingSkills = false;
+        applyingPicker = false;
+        footer = { type: "message", message: errorMessage(error) };
+        render();
+      });
+  }
+
+  function submitMcp(): void {
+    if (!picker || applyingPicker) return;
+    const ticketId = pickerTargetId;
+    if (!ticketId) {
+      showMessage("mcp unavailable: no selected ticket");
+      return;
+    }
+
+    const enabledServers = picker.items.filter((item) => item.enabled).map((item) => item.name);
+    applyingPicker = true;
+    render();
+    void mcpDeps.setProjectMcpServers(options.cwd, enabledServers)
+      .then(() => requestLoad())
+      .then(() => {
+        applyingPicker = false;
+        picker = undefined;
+        pickerTargetId = undefined;
+        pickerMode = undefined;
+        const hasStaleSession = (lastData?.sessionsByTicketId.get(ticketId) ?? []).some((session) => session.restartToApplyMcp);
+        showMessage(hasStaleSession ? "mcp saved; restart wf-pi ticket session to load changes" : "mcp saved");
+      })
+      .catch((error: unknown) => {
+        applyingPicker = false;
         footer = { type: "message", message: errorMessage(error) };
         render();
       });
@@ -434,11 +505,28 @@ const defaultSkillsDeps: DashboardSkillsDeps = {
   setProjectSkills,
 };
 
+const defaultMcpDeps: DashboardMcpDeps = {
+  loadMcpCatalog: () => loadMcpCatalog(),
+  loadProjectMcpState,
+  setProjectMcpServers,
+};
+
 function buildSkillItems(pool: SkillCatalogEntry[], state: ProjectSkillsState): PickerItem[] {
   const items = new Map<string, PickerItem>();
   for (const skill of pool) items.set(skill.name, { name: skill.name, sourcePath: skill.path, enabled: false });
   for (const attachment of state.attached) {
     items.set(attachment.name, { name: attachment.name, sourcePath: attachment.sourcePath, enabled: true });
+  }
+  return [...items.values()].sort((left, right) => left.name.localeCompare(right.name));
+}
+
+function buildMcpItems(catalog: McpCatalog, state: ProjectMcpState): PickerItem[] {
+  const items = new Map<string, PickerItem>();
+  for (const name of Object.keys(catalog.servers).sort((left, right) => left.localeCompare(right))) {
+    items.set(name, { name, sourcePath: name, enabled: false });
+  }
+  for (const name of state.enabledServers) {
+    items.set(name, { name, sourcePath: name, enabled: true });
   }
   return [...items.values()].sort((left, right) => left.name.localeCompare(right.name));
 }

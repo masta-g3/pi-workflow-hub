@@ -56,6 +56,7 @@ function data(description = "Refresh dashboard files", sessions: DashboardRefres
     actionsByTicketId: new Map(),
     sessionsByTicketId: sessions,
     skillsByTicketId: new Map(),
+    mcpByTicketId: new Map(),
     modelByTicketId: new Map(),
     liveSessionCount: 0,
   };
@@ -362,6 +363,131 @@ test("dashboard TUI opens skills picker and applies a bulk selection", async () 
     },
   ]);
   assert.match(chunks.at(-1) ?? "", /skills saved/);
+  controller.stop();
+});
+
+test("dashboard TUI opens MCP picker and applies enabled servers", async () => {
+  const chunks: string[] = [];
+  const input = new FakeInput();
+  const applied: unknown[] = [];
+  const controller = startDashboardTui({
+    cwd: "/repo",
+    columns: 120,
+    rows: 30,
+    input,
+    output: { write: (chunk) => chunks.push(chunk) },
+    readData: async () =>
+      data(
+        "MCP target",
+        new Map([["flow-007", [{ id: "session-1", status: "waiting", tmuxSession: "wf-pi-ticket-session-1", restartToApplyMcp: true }]]]),
+      ),
+    createWatcher: () => ({ async start() {}, stop() {} }),
+    mcp: {
+      async loadMcpCatalog() {
+        return { version: 1, servers: { filesystem: { type: "stdio", command: "mcp-filesystem" }, github: { type: "stdio", command: "mcp-github" } } };
+      },
+      async loadProjectMcpState() {
+        return { version: 1, enabledServers: ["filesystem"] };
+      },
+      async setProjectMcpServers(projectRoot, enabledServers) {
+        applied.push({ projectRoot, enabledServers });
+        return { version: 1, enabledServers };
+      },
+    },
+  });
+
+  await controller.ready;
+  input.send("m");
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.match(chunks.at(-1) ?? "", /MCP servers for project/);
+  assert.match(chunks.at(-1) ?? "", /> ✓ filesystem/);
+  input.send("\u001b[C");
+  assert.match(chunks.at(-1) ?? "", />   github/);
+  input.send(" ");
+  input.send("\r");
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.deepEqual(applied, [{ projectRoot: "/repo", enabledServers: ["filesystem", "github"] }]);
+  assert.match(chunks.at(-1) ?? "", /mcp saved; restart wf-pi ticket session to load changes/);
+  controller.stop();
+});
+
+test("dashboard TUI MCP picker handles escape and apply errors", async () => {
+  const chunks: string[] = [];
+  const input = new FakeInput();
+  let writes = 0;
+  const controller = startDashboardTui({
+    cwd: "/repo",
+    columns: 120,
+    rows: 30,
+    input,
+    output: { write: (chunk) => chunks.push(chunk) },
+    readData: async () => data("MCP target"),
+    createWatcher: () => ({ async start() {}, stop() {} }),
+    mcp: {
+      async loadMcpCatalog() {
+        return { version: 1, servers: { a: { type: "stdio", command: "a" }, b: { type: "stdio", command: "b" } } };
+      },
+      async loadProjectMcpState() {
+        return { version: 1, enabledServers: [] };
+      },
+      async setProjectMcpServers() {
+        writes += 1;
+        throw new Error("cannot write mcp");
+      },
+    },
+  });
+
+  await controller.ready;
+  input.send("m");
+  await new Promise((resolve) => setImmediate(resolve));
+  input.send("\u001b[B");
+  assert.match(chunks.at(-1) ?? "", />   b/);
+  input.send("\u001b");
+  assert.doesNotMatch(chunks.at(-1) ?? "", /MCP servers for project/);
+  assert.equal(writes, 0);
+
+  input.send("m");
+  await new Promise((resolve) => setImmediate(resolve));
+  input.send("\r");
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(writes, 1);
+  assert.match(chunks.at(-1) ?? "", /cannot write mcp/);
+  assert.match(chunks.at(-1) ?? "", /MCP servers for project/);
+  controller.stop();
+});
+
+test("dashboard TUI reports MCP picker unavailable without a selected ticket", async () => {
+  const chunks: string[] = [];
+  const input = new FakeInput();
+  const controller = startDashboardTui({
+    cwd: "/repo",
+    columns: 120,
+    rows: 30,
+    input,
+    output: { write: (chunk) => chunks.push(chunk) },
+    readData: async () => ({
+      ...data("No ticket"),
+      snapshot: buildWorkflowSnapshot([], { showCompleted: false }),
+      state: { ...defaultDashboardState },
+    }),
+    createWatcher: () => ({ async start() {}, stop() {} }),
+    mcp: {
+      async loadMcpCatalog() {
+        throw new Error("should not load mcp");
+      },
+      async loadProjectMcpState() {
+        throw new Error("should not load mcp");
+      },
+      async setProjectMcpServers() {
+        throw new Error("should not apply mcp");
+      },
+    },
+  });
+
+  await controller.ready;
+  input.send("m");
+  assert.match(chunks.at(-1) ?? "", /mcp unavailable: no selected ticket/);
   controller.stop();
 });
 

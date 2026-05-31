@@ -7,7 +7,7 @@ import { mkdtemp } from "node:fs/promises";
 import { test } from "node:test";
 import type { OpenDashboardInput } from "../src/cli.js";
 import { createWorkflowDashboardExtension, type WorkflowDashboardExtensionDeps } from "../src/extension/index.js";
-import { PROJECT_ROOT_ENV, WORKFLOW_SESSION_ID_ENV, WORKFLOW_TICKET_ID_ENV, ticketTmuxSessionName } from "../src/core/names.js";
+import { PROJECT_ROOT_ENV, WORKFLOW_MCP_ENV, WORKFLOW_SESSION_ID_ENV, WORKFLOW_TICKET_ID_ENV, ticketTmuxSessionName } from "../src/core/names.js";
 import { ticketHeartbeatPath, ticketSessionPath } from "../src/core/paths.js";
 import {
   loadTicketSessionRegistry,
@@ -230,14 +230,73 @@ test("session lifecycle writes heartbeat state and clears timers on shutdown", a
   assert.ok(deps.timeouts.every((timer) => timer.cleared));
 });
 
-test("missing workflow env skips heartbeat writes and ignores Agent Hub env", async () => {
+test("session lifecycle registers MCP tools from launch env and cleans them up", async () => {
   const project = await tempProject();
   const pi = fakePi();
+  const calls: unknown[] = [];
+  let cleaned = false;
+  const deps = extensionDeps({
+    env: {
+      [WORKFLOW_TICKET_ID_ENV]: "infra-005",
+      [WORKFLOW_SESSION_ID_ENV]: "wf-session-1",
+      [PROJECT_ROOT_ENV]: project,
+      [WORKFLOW_MCP_ENV]: "filesystem,github",
+    },
+    async registerMcpTools(api, projectRoot, options) {
+      calls.push({ api, projectRoot, enabledServerIdsEnv: options?.enabledServerIdsEnv });
+      return async () => {
+        cleaned = true;
+      };
+    },
+  });
+  createWorkflowDashboardExtension(deps)(pi as never);
+
+  await emit(pi, "session_start", piContext(project));
+  await emit(pi, "session_shutdown", piContext(project));
+
+  assert.equal(calls.length, 1);
+  assert.equal((calls[0] as { projectRoot: string }).projectRoot, project);
+  assert.equal((calls[0] as { enabledServerIdsEnv: string }).enabledServerIdsEnv, "filesystem,github");
+  assert.equal(cleaned, true);
+});
+
+test("MCP cleanup failure still writes shutdown heartbeat", async () => {
+  const project = await tempProject();
+  const pi = fakePi();
+  const deps = extensionDeps({
+    env: {
+      [WORKFLOW_TICKET_ID_ENV]: "infra-005",
+      [WORKFLOW_SESSION_ID_ENV]: "wf-session-1",
+      [PROJECT_ROOT_ENV]: project,
+    },
+    async registerMcpTools() {
+      return async () => {
+        throw new Error("cleanup failed");
+      };
+    },
+  });
+  createWorkflowDashboardExtension(deps)(pi as never);
+
+  await emit(pi, "session_start", piContext(project));
+  deps.setTime(2_000);
+  await assert.rejects(() => emit(pi, "session_shutdown", piContext(project)), /cleanup failed/);
+
+  assert.equal((await readWorkflowHeartbeat(project, "infra-005"))?.state, "shutdown");
+});
+
+test("missing workflow env skips heartbeat and MCP registration writes and ignores Agent Hub env", async () => {
+  const project = await tempProject();
+  const pi = fakePi();
+  let registeredMcp = false;
   const deps = extensionDeps({
     env: {
       [PROJECT_ROOT_ENV]: project,
       PI_AGENT_HUB_DIR: "/tmp/pi-agent-hub",
       PI_AGENT_HUB_SESSION_ID: "hub-session",
+    },
+    async registerMcpTools() {
+      registeredMcp = true;
+      return async () => {};
     },
   });
   createWorkflowDashboardExtension(deps)(pi as never);
@@ -246,6 +305,7 @@ test("missing workflow env skips heartbeat writes and ignores Agent Hub env", as
 
   assert.equal(deps.intervals.length, 0);
   assert.equal(deps.timeouts.length, 0);
+  assert.equal(registeredMcp, false);
   await assert.rejects(() => stat(ticketHeartbeatPath(project, "infra-005")), /ENOENT/);
   await emit(pi, "session_shutdown", piContext(project));
 });

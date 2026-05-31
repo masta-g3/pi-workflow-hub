@@ -8,8 +8,9 @@ import type {
   WorkflowSnapshot,
   WorkflowTicket,
 } from "../core/features.js";
-import type { WorkflowSessionSkillsSnapshot, WorkflowSessionStatus } from "../core/registry.js";
+import type { WorkflowSessionMcpSnapshot, WorkflowSessionSkillsSnapshot, WorkflowSessionStatus } from "../core/registry.js";
 import type { ProjectSkillsSummary } from "../skills/attach.js";
+import type { ProjectMcpSummary } from "../mcp/config.js";
 import type { WorkflowStage } from "../core/workflow-stage.js";
 
 export type DashboardStatusFilter = FeatureStatus | WorkflowStage;
@@ -48,6 +49,8 @@ export interface DashboardTicketSessionRow {
   message?: string;
   skills?: WorkflowSessionSkillsSnapshot;
   restartToApplySkills?: boolean;
+  mcp?: WorkflowSessionMcpSnapshot;
+  restartToApplyMcp?: boolean;
 }
 
 export interface ResolveDashboardViewOptions {
@@ -58,6 +61,7 @@ export interface ResolveDashboardViewOptions {
   actionsByTicketId?: ReadonlyMap<string, readonly TicketArtifactAction[]> | Record<string, readonly TicketArtifactAction[]>;
   sessionsByTicketId?: ReadonlyMap<string, readonly DashboardTicketSessionRow[]> | Record<string, readonly DashboardTicketSessionRow[]>;
   skillsByTicketId?: ReadonlyMap<string, ProjectSkillsSummary> | Record<string, ProjectSkillsSummary>;
+  mcpByTicketId?: ReadonlyMap<string, ProjectMcpSummary> | Record<string, ProjectMcpSummary>;
 }
 
 export interface DashboardView {
@@ -116,6 +120,7 @@ export interface DashboardTicketCard {
   actions: TicketArtifactAction[];
   sessions: DashboardTicketSessionRow[];
   skills?: ProjectSkillsSummary;
+  mcp?: ProjectMcpSummary;
   modelLabel: string;
   ticket: WorkflowTicket;
 }
@@ -291,6 +296,7 @@ function toTicketCard(ticket: WorkflowTicket, index: number, selected: boolean, 
     actions: ticketActions(options, ticket.ticket.id),
     sessions: injectedArray(options.sessionsByTicketId, ticket.ticket.id),
     skills: ticketSkills(options, ticket.ticket.id),
+    mcp: ticketMcp(options, ticket.ticket.id),
     modelLabel: modelLabel(options, ticket.ticket.id),
     ticket,
   };
@@ -427,6 +433,12 @@ function ticketSkills(options: ResolveDashboardViewOptions, ticketId: string): P
   const skills = options.skillsByTicketId;
   if (!skills) return undefined;
   return isMap(skills) ? skills.get(ticketId) : skills[ticketId];
+}
+
+function ticketMcp(options: ResolveDashboardViewOptions, ticketId: string): ProjectMcpSummary | undefined {
+  const mcp = options.mcpByTicketId;
+  if (!mcp) return undefined;
+  return isMap(mcp) ? mcp.get(ticketId) : mcp[ticketId];
 }
 
 function ticketOutcome(options: ResolveDashboardViewOptions, ticketId: string): TicketOutcomeSummary | undefined {

@@ -40,6 +40,10 @@ test("dashboard source fingerprint changes for features, plans, history, and tic
   await writeFile(join(projectRoot, ".pi", "sessions", "skills.json"), JSON.stringify({ version: 1, attached: [] }), "utf8");
   const skillsChanged = await readDashboardSourceFingerprint(projectRoot);
   assert.notEqual(skillsChanged, ticketChanged);
+
+  await writeFile(join(projectRoot, ".pi", "sessions", "mcp.json"), JSON.stringify({ version: 1, enabledServers: ["filesystem"] }), "utf8");
+  const mcpChanged = await readDashboardSourceFingerprint(projectRoot);
+  assert.notEqual(mcpChanged, skillsChanged);
 });
 
 test("dashboard source fingerprint tolerates missing optional artifact directories", async () => {

@@ -41,6 +41,7 @@ The dashboard is conceptually related to the existing Agent Hub package in `../p
 | Pi integration | Pi package extension manifest | Allows `pi install` / `pi -e` loading without patching Pi core. |
 | Terminal substrate | tmux | User-requested session model; reuses proven Agent Hub patterns. |
 | YAML parsing | `yaml@2.9.0` | Minimal dependency for `agent-work/features.yaml`. |
+| MCP client | `@modelcontextprotocol/sdk` | Direct stdio/HTTP MCP tool registration inside ticket-scoped Pi sessions. |
 | Tests | Node built-in test runner | Keeps dependencies small. |
 
 Pi core packages (`@earendil-works/pi-coding-agent`, `@earendil-works/pi-tui`, `@earendil-works/pi-ai`, `typebox`) are peer dependencies for package runtime compatibility and exact dev dependencies for local compilation.
@@ -54,8 +55,10 @@ flowchart TD
     Dashboard --> Artifacts[agent-work/plans/history/tickets]
     Dashboard --> Registry[workflow session registry]
     Dashboard --> Skills[project .pi Skills state]
+    Dashboard --> Mcp[project .pi MCP state]
     Dashboard --> Tmux[tmux controller]
     Skills --> TicketPi[Ticket-scoped Pi session]
+    Mcp --> TicketPi
     Tmux --> TicketPi
     TicketPi --> Extension[wf Pi extension]
     Extension --> Heartbeat[session heartbeat/status]
@@ -71,6 +74,7 @@ wf-pi-extension/
 │   ├── core/             # Pure parsing, workflow state persistence, names, and tmux command helpers
 │   ├── extension/        # Pi extension entrypoint and commands
 │   ├── skills/           # Project-scoped Skills catalog, state, and materialization helpers
+│   ├── mcp/              # Project-scoped MCP catalog/state and direct tool registration helpers
 │   ├── tui/              # Pure terminal dashboard layout/rendering helpers
 │   ├── cli.ts            # wf-pi CLI dispatch and stable dashboard launcher entrypoint
 │   └── index.ts          # Public exports
@@ -91,9 +95,9 @@ wf-pi-extension/
 1. Dashboard starts from a project checkout.
 2. It reads `<project>/agent-work/features.yaml` as the ticket source of truth.
 3. It derives a view model: status counts, dependency blockers, selected ticket, workflow stage, and related artifacts.
-4. It reconciles ticket rows with tmux/Pi session state and project Skills state.
-5. Ticket-session actions attach to existing ticket Pi sessions or create them with ticket-scoped context and a snapshot of enabled project Skills.
-6. Workflow-owned Pi sessions report heartbeat/status data back to the dashboard extension layer when launched with the workflow session env contract.
+4. It reconciles ticket rows with tmux/Pi session state plus project Skills and MCP state.
+5. Ticket-session actions attach to existing ticket Pi sessions or create them with ticket-scoped context and snapshots of enabled project Skills/MCP IDs.
+6. Workflow-owned Pi sessions report heartbeat/status data back to the dashboard extension layer when launched with the workflow session env contract, and the extension registers enabled direct MCP tools from the launch snapshot.
 
 ## Data models
 
@@ -252,6 +256,11 @@ interface WorkflowSessionRecord {
     names: string[];
     updatedAt?: number;
   };
+  mcp?: {
+    statePath: string;
+    names: string[];
+    updatedAt?: number;
+  };
 }
 
 interface WorkflowTicketSessionRegistry {
@@ -287,6 +296,8 @@ The v1 registry supports one active session per ticket. `createWorkflowSessionRe
 
 `skills` is a launch snapshot of project-scoped Skills for that session: the project Skills state path and sorted enabled Skill names. It is used for dashboard visibility and restart-to-apply comparisons; Skills remain project state, not canonical ticket data.
 
+`mcp` is the equivalent launch snapshot for project-scoped MCP servers: the project MCP state path and sorted enabled server IDs. The extension uses the launch env snapshot (`WF_PI_MCP`) as the authoritative runtime list, so changing project MCP state affects existing sessions only after an explicit restart.
+
 `heartbeat.json` helpers validate schema, state vocabulary, ticket ID, optional session name, and optional active theme metadata. The Pi extension writes heartbeats only when `WF_PI_TICKET_ID` and `WF_PI_SESSION_ID` are present; it also maps heartbeats onto `session.json` only when an existing registry row has the matching workflow session ID. The extension never creates registry sessions because ticket-session launch owns tmux/session creation.
 
 ### Project Skills attachment
@@ -315,23 +326,67 @@ Enabled project Skills live in the checkout, not in `agent-work/features.yaml` a
 
 Skills are project-scoped in v1. The dashboard labels them as `(project)`, and all ticket sessions launched from the checkout see the same materialized `.pi/skills` directory. Running Pi sessions do not hot-reload Skills; changing the project selection shows `restart to apply` for live sessions whose launch snapshot differs from current project state.
 
+### Project MCP attachment
+
+`src/core/config.ts` and `src/mcp/config.ts` implement project-scoped MCP catalog and enablement state. Workflow MCP config is stored in the same workflow config file as Skills:
+
+```json
+{
+  "version": 1,
+  "mcp": {
+    "catalogPath": "/path/to/mcp.json"
+  }
+}
+```
+
+When `mcp.catalogPath` is missing or blank, discovery reads the default catalog `$PI_CODING_AGENT_DIR/wf-pi/mcp.json` (or `~/.pi/agent/wf-pi/mcp.json`). Missing catalogs load as an empty catalog; malformed config/catalog/state fails with path context. Catalog server IDs and enabled IDs must be safe flat labels (`[A-Za-z0-9][A-Za-z0-9._-]*`) because they are displayed and passed in comma-separated launch env.
+
+The MCP catalog is user-managed and read-only to the dashboard:
+
+```json
+{
+  "version": 1,
+  "servers": {
+    "filesystem": {
+      "type": "stdio",
+      "command": "mcp-filesystem",
+      "args": ["."]
+    },
+    "docs": {
+      "type": "http",
+      "url": "https://example.test/mcp"
+    }
+  }
+}
+```
+
+Enabled project MCP state lives in the checkout, not in `agent-work/features.yaml` and not in individual ticket directories:
+
+```text
+<project>/.pi/sessions/mcp.json   # v1 state: enabledServers[]
+```
+
+`setProjectMcpServers(projectRoot, enabledServers)` writes one sorted, de-duplicated state file and never removes filesystem content. Existing enabled server IDs still appear in the picker even when missing from the current catalog so users can inspect/remove stale selections; extension registration fails clearly if an enabled launch snapshot ID is absent from the catalog.
+
+MCP is project-scoped in v1, parallel to Skills. The dashboard labels it as `(project)`, shows only server IDs/counts (not commands, args, env, headers, URLs, or tool details), and opens the picker with `m`. First ticket launch and explicit restarts snapshot enabled IDs into `session.json` and `WF_PI_MCP_*` env. Running Pi sessions do not hot-reload MCP tools; changing project MCP state shows `restart to apply` for live sessions whose launch snapshot differs from current project state. Direct stdio/HTTP MCP is supported through `@modelcontextprotocol/sdk`; pooled MCP daemon lifecycle is intentionally not part of wf-pi and `pool: true` servers are rejected/unsupported rather than started.
+
 ### Terminal dashboard rendering
 
-`src/tui/layout.ts`, `src/tui/theme.ts`, `src/tui/dashboard-state.ts`, `src/tui/workflow-view.ts`, and `src/tui/two-column-picker.ts` contain the pure terminal dashboard model, renderer, and Skills picker primitive. `dashboard-state.ts` is the home for UI-only dashboard state: completed visibility, text/status/model filters, selected epic/ticket ids, semantic navigation reducers, and resolved epic/ticket card rows. It consumes an existing `WorkflowSnapshot` plus optional injected model labels, artifact inventories, outcome summaries, preview lines, ticket session rows, and project Skills summaries; it does not read files, inspect tmux, discover sessions, handle keyboard input, or run a live TUI loop.
+`src/tui/layout.ts`, `src/tui/theme.ts`, `src/tui/dashboard-state.ts`, `src/tui/workflow-view.ts`, and `src/tui/two-column-picker.ts` contain the pure terminal dashboard model, renderer, and shared Skills/MCP picker primitive. `dashboard-state.ts` is the home for UI-only dashboard state: completed visibility, text/status/model filters, selected epic/ticket ids, semantic navigation reducers, and resolved epic/ticket card rows. It consumes an existing `WorkflowSnapshot` plus optional injected model labels, artifact inventories, outcome summaries, preview lines, ticket session rows, project Skills summaries, and project MCP summaries; it does not read files, inspect tmux, discover sessions, handle keyboard input, or run a live TUI loop.
 
-`ResolveDashboardViewOptions` keeps runtime labels and detail data injectable. `modelByTicketId` supplies model labels used by ticket cards and model/text filters. `artifactsByTicketId`, `outcomeByTicketId`, `previewLinesByTicketId`, `sessionsByTicketId`, and `skillsByTicketId` supply selected-ticket detail data; `actionsByTicketId` can override artifact-derived actions for callers that already resolved them. Dashboard view totals include workflow-scope active/ready/blocked counts and state-scope hidden-completed/filter counts; epic rows keep workflow-scope ready/blocked counts alongside visible/hidden/filtered row counts. Selected ticket cards expose direct blocker reasons, parsed outcome data, Skills summaries, and pure artifact action descriptors for detail panes. Session rows use `WorkflowSessionStatus` values and render their injected `modelLabel`, falling back to the ticket model label and then `—`. Preview, outcome, action, session, and Skills text is shown in the selected-ticket detail pane but does not affect dashboard filtering.
+`ResolveDashboardViewOptions` keeps runtime labels and detail data injectable. `modelByTicketId` supplies model labels used by ticket cards and model/text filters. `artifactsByTicketId`, `outcomeByTicketId`, `previewLinesByTicketId`, `sessionsByTicketId`, `skillsByTicketId`, and `mcpByTicketId` supply selected-ticket detail data; `actionsByTicketId` can override artifact-derived actions for callers that already resolved them. Dashboard view totals include workflow-scope active/ready/blocked counts and state-scope hidden-completed/filter counts; epic rows keep workflow-scope ready/blocked counts alongside visible/hidden/filtered row counts. Selected ticket cards expose direct blocker reasons, parsed outcome data, Skills/MCP summaries, and pure artifact action descriptors for detail panes. Session rows use `WorkflowSessionStatus` values and render their injected `modelLabel`, falling back to the ticket model label and then `—`. Preview, outcome, action, session, Skills, and MCP text is shown in the selected-ticket detail pane but does not affect dashboard filtering.
 
-The renderer consumes the resolved dashboard view plus injected chrome values such as source path, sync label, live count, optional footer mode, and optional picker overlay. It targets large terminals with a top status strip, responsive `xl`/`lg` three-pane body, compact epic rows, dense ticket cards, filter/completed affordances, CLI-oriented footer hints, and resize banners for unsupported or too-short sizes. The selected-ticket detail pane is a compact stack: ticket summary, current artifact/outcome, compact artifact actions, workflow explanation, injected preview lines, artifact inventory summary, injected agent session rows, project Skills summary, and metadata. Footer hints advertise implemented dashboard send (`p send`) plus CLI seams such as `open-ticket`, `restart-ticket`, and `dispatch`; artifact actions are rendered as CLI labels (`CLI open-plan`, `CLI open-archive`) instead of shortcut keys. Width-sensitive code is centralized through Pi TUI helpers (`visibleWidth`, `truncateToWidth`, `wrapTextWithAnsi`) and is tested with structural invariants instead of a live terminal.
+The renderer consumes the resolved dashboard view plus injected chrome values such as source path, sync label, live count, optional footer mode, and optional picker overlay. It targets large terminals with a top status strip, responsive `xl`/`lg` three-pane body, compact epic rows, dense ticket cards, filter/completed affordances, CLI-oriented footer hints, and resize banners for unsupported or too-short sizes. The selected-ticket detail pane is a compact stack: ticket summary, current artifact/outcome, compact artifact actions, workflow explanation, injected preview lines, artifact inventory summary, injected agent session rows, project Skills/MCP summaries, and metadata. Footer hints advertise implemented dashboard send (`p send`) plus CLI seams such as `open-ticket`, `restart-ticket`, and `dispatch`; artifact actions are rendered as CLI labels (`CLI open-plan`, `CLI open-archive`) instead of shortcut keys. Width-sensitive code is centralized through Pi TUI helpers (`visibleWidth`, `truncateToWidth`, `wrapTextWithAnsi`) and is tested with structural invariants instead of a live terminal.
 
 ### Dashboard refresh loop
 
-`src/core/refresh.ts`, `src/app/dashboard-refresh.ts`, `src/app/refresh-watch.ts`, and `src/app/dashboard-tui.ts` connect project files to the renderer and currently implement direct-send and Skills-picker keyboard flows. The pure refresh reducer tracks `init`, `synced`, `stale`, and `error` states and formats monochrome-safe sync labels such as `synced now`, `stale 1s`, and `error: <message>`. It has no filesystem or timer dependencies.
+`src/core/refresh.ts`, `src/app/dashboard-refresh.ts`, `src/app/refresh-watch.ts`, and `src/app/dashboard-tui.ts` connect project files to the renderer and currently implement direct-send plus project Skills/MCP picker keyboard flows. The pure refresh reducer tracks `init`, `synced`, `stale`, and `error` states and formats monochrome-safe sync labels such as `synced now`, `stale 1s`, and `error: <message>`. It has no filesystem or timer dependencies.
 
-`readDashboardRefreshData(projectRoot, state)` reads one render-ready dashboard snapshot from the project: `agent-work/features.yaml`, workflow-stage artifact hints, ticket artifact inventories, outcome summaries, session registries, heartbeats, and project Skills state. It returns injected maps for the pure TUI state resolver and normalizes selection through `resolveDashboardView(...)`, so selected ticket IDs and filters survive refreshes when still visible and move only through existing nearest-visible rules. It compares each live session's Skills launch snapshot with current project Skills names to derive the `restart to apply` hint.
+`readDashboardRefreshData(projectRoot, state)` reads one render-ready dashboard snapshot from the project: `agent-work/features.yaml`, workflow-stage artifact hints, ticket artifact inventories, outcome summaries, session registries, heartbeats, project Skills state, and project MCP state. It returns injected maps for the pure TUI state resolver and normalizes selection through `resolveDashboardView(...)`, so selected ticket IDs and filters survive refreshes when still visible and move only through existing nearest-visible rules. It compares each live session's Skills/MCP launch snapshots with current project state to derive `restart to apply` hints; pre-MCP live sessions without an MCP snapshot are stale when project MCP state is non-empty.
 
-`refresh-watch.ts` uses deterministic polling instead of recursive `fs.watch`. It fingerprints `agent-work/features.yaml`, `.pi/sessions/skills.json`, direct files in `agent-work/plans/` and `agent-work/history/`, direct ticket directories under `agent-work/tickets/`, and direct children of each discovered ticket directory. Fingerprint changes mark the dashboard stale immediately and debounce reloads by default (`1000ms` poll interval, `250ms` debounce). Missing optional artifact directories and missing Skills state are allowed; scanner errors surface as sync errors.
+`refresh-watch.ts` uses deterministic polling instead of recursive `fs.watch`. It fingerprints `agent-work/features.yaml`, `.pi/sessions/skills.json`, `.pi/sessions/mcp.json`, direct files in `agent-work/plans/` and `agent-work/history/`, direct ticket directories under `agent-work/tickets/`, and direct children of each discovered ticket directory. Fingerprint changes mark the dashboard stale immediately and debounce reloads by default (`1000ms` poll interval, `250ms` debounce). Missing optional artifact directories and missing Skills/MCP state are allowed; scanner errors surface as sync errors.
 
-`dashboard-tui.ts` is a minimal redraw runner for `wf-pi tui`. It starts the watcher before the first data load so the fingerprint baseline covers startup edits, serializes refresh loads so older reloads cannot overwrite newer state, keeps the current `DashboardState`, retains the last successful dashboard data during reload failures, renders an initial error screen when no snapshot has loaded yet, and clears/redraws stdout on successful, stale, or error state changes. Implemented keyboard interactions are direct send and project Skills editing: `p` opens a footer prompt for the currently selected ticket when that ticket has a sendable live session row; `s` loads the Skills catalog/state for the selected ticket's project and opens a full-body two-column picker. Enter sends or applies, Esc cancels, and Ctrl-C exits. Raw terminal mode is restored when stopped, when startup fails, and when Ctrl-C/SIGINT/SIGTERM closes the runner. Escape sequences are tokenized so arrow keys move/switch picker selections and do not leak into prompts.
+`dashboard-tui.ts` is a minimal redraw runner for `wf-pi tui`. It starts the watcher before the first data load so the fingerprint baseline covers startup edits, serializes refresh loads so older reloads cannot overwrite newer state, keeps the current `DashboardState`, retains the last successful dashboard data during reload failures, renders an initial error screen when no snapshot has loaded yet, and clears/redraws stdout on successful, stale, or error state changes. Implemented keyboard interactions are direct send and project Skills/MCP editing: `p` opens a footer prompt for the currently selected ticket when that ticket has a sendable live session row; `s` loads the Skills catalog/state and opens a full-body two-column picker; `m` loads the MCP catalog/project state and opens the same picker titled `MCP servers for project`. Enter sends or applies, Esc cancels, and Ctrl-C exits. Raw terminal mode is restored when stopped, when startup fails, and when Ctrl-C/SIGINT/SIGTERM closes the runner. Escape sequences are tokenized so arrow keys move/switch picker selections and do not leak into prompts.
 
 ### Tmux command substrate and dashboard launcher
 
@@ -343,7 +398,7 @@ The renderer consumes the resolved dashboard view plus injected chrome values su
 - `attachSessionArgs(name)` centralizes outside-tmux attach arguments; `src/app/dashboard.ts` and `src/app/ticket-session.ts` own interactive spawn boundaries so tests can fake them.
 - `sendTextToSession(name, text)` sends prompt text through a tmux buffer (`set-buffer`, `paste-buffer`, `send-keys Enter`) so prompts are not shell-quoted. Workflow dispatch may send multiline generated prompts; direct user sends are validated as one-line prompts before reaching tmux.
 - Dashboard and ticket chrome use tmux-safe labels and escape `#` format markers before placing project/ticket names in the status bar.
-- `buildPiArgs({ extensionPath, sessionFile })` launches ticket sessions with `pi --extension <path>` and adds `--session <file>` only for explicit saved-conversation resume restarts; Skills are attached through project `.pi/skills` materialization plus launch env/registry snapshots, not extra Pi args.
+- `buildPiArgs({ extensionPath, sessionFile })` launches ticket sessions with `pi --extension <path>` and adds `--session <file>` only for explicit saved-conversation resume restarts; Skills and MCP are attached through project state plus launch env/registry snapshots, not extra Pi args.
 - `extensionPath(importMetaUrl)` resolves the built/linked workflow extension path used by ticket Pi launches.
 
 `src/app/dashboard.ts` opens the stable dashboard session. If the session is missing, it creates a detached tmux session in the project checkout running the current CLI file in `tui` mode. From inside tmux it switches clients to `wf-pi`; outside tmux it runs `tmux attach-session -t wf-pi`. `dashboardEnv()` preserves `PI_CODING_AGENT_DIR` and sets `WF_PI_PROJECT_ROOT` for the dashboard process.
@@ -357,13 +412,16 @@ WF_PI_SESSION_ID=<workflow session id>
 WF_PI_SKILLS_STATE_PATH=<project>/.pi/sessions/skills.json
 WF_PI_SKILLS_COUNT=<enabled skill count>
 WF_PI_SKILLS=<comma-separated enabled names, when non-empty>
+WF_PI_MCP_STATE_PATH=<project>/.pi/sessions/mcp.json
+WF_PI_MCP_COUNT=<enabled MCP server count>
+WF_PI_MCP=<comma-separated enabled MCP server IDs, when non-empty>
 PI_CODING_AGENT_DIR=<preserved when present>
 pi --extension <resolved extension path>
 ```
 
-First launch and explicit restarts read current project Skills state and store a sorted name snapshot in the registry row. Attaching to an already-live recorded tmux session uses the stored row and does not reread current Skills state or hot-reload Skills.
+First launch and explicit restarts read current project Skills/MCP state and store sorted name snapshots in the registry row. Attaching to an already-live recorded tmux session uses the stored row and does not reread current Skills/MCP state or hot-reload tools.
 
-If a registry row exists but its tmux session is missing, `openTicketSession()` does not silently relaunch it; users must choose an explicit restart mode. `restartTicketSession()` keeps the existing registry row id/tmux name, stops any live tmux session, clears stale heartbeat data, refreshes the Skills snapshot, marks the row `starting`, and relaunches. Resume mode requires a readable saved Pi session file and runs `pi --extension <resolved extension path> --session <saved file>` while keeping Pi metadata. New-conversation mode clears `piSessionFile`, `piSessionId`, `acknowledgedAt`, model/provider, error, and pending dispatch metadata, then runs without `--session`. Launch failures mark the retained row `error` and keep the row available for the next explicit restart.
+If a registry row exists but its tmux session is missing, `openTicketSession()` does not silently relaunch it; users must choose an explicit restart mode. `restartTicketSession()` keeps the existing registry row id/tmux name, stops any live tmux session, clears stale heartbeat data, refreshes the Skills/MCP snapshots, marks the row `starting`, and relaunches. Resume mode requires a readable saved Pi session file and runs `pi --extension <resolved extension path> --session <saved file>` while keeping Pi metadata. New-conversation mode clears `piSessionFile`, `piSessionId`, `acknowledgedAt`, model/provider, error, and pending dispatch metadata, then runs without `--session`. Launch failures mark the retained row `error` and keep the row available for the next explicit restart.
 
 Outside tmux ticket-session open/restart attaches with `tmux attach-session -t <ticket session>`. Inside tmux it installs a guarded root `C-q` binding only for `wf-pi-ticket-*` sessions, switches the current client to the ticket session, and returns explicitly to the stable `wf-pi` dashboard session, recreating it with the current CLI `tui` command if needed. The binding stores and restores any previous `C-q` binding and refuses to replace a live foreign owner.
 
@@ -385,6 +443,8 @@ wf-pi open-plan <ticket-id>      print the resolved active plan path
 wf-pi open-archive <ticket-id>   print the resolved history/archive path
 wf-pi help         print usage
 ```
+
+The workflow extension also registers MCP tools during workflow-owned ticket session startup. Registration is skipped outside workflow env (`WF_PI_TICKET_ID` and `WF_PI_SESSION_ID`). For workflow sessions, it reads enabled server IDs from `WF_PI_MCP`, loads the configured/default MCP catalog, opens direct stdio/HTTP clients for those IDs, registers namespaced Pi tools, closes opened clients on partial failure, and closes all clients on `session_shutdown`. MCP cleanup errors do not prevent the shutdown heartbeat from being written; they still surface after heartbeat cleanup.
 
 The built package binary at `dist/cli.js` is a tiny ESM wrapper generated by `scripts/link-cli.mjs`; it imports `dist/src/cli.js` and calls `main()`. Running `wf-pi dashboard`, `wf-pi open-ticket`, `wf-pi restart-ticket`, `wf-pi dispatch`, and `wf-pi send` requires tmux and reports a clear `wf-pi tui` alternative when tmux is unavailable. `wf-pi tui` runs without tmux for rendering and reads `agent-work/features.yaml` from the project checkout; its direct-send key still targets only already-live ticket tmux sessions.
 
@@ -410,12 +470,13 @@ Implemented in `wf-pi tui`:
 | --- | --- |
 | `p` | Open a one-line direct-send footer prompt for the selected ticket when it has a sendable live session. |
 | `s` | Open the project Skills picker for the selected ticket's checkout. |
-| `↑/↓`, `j/k` | Move within the Skills picker. |
-| `←/→`, `Tab` | Switch Skills picker columns. |
-| `Space` | Toggle the selected Skill. |
-| printable text / Backspace | Filter or edit the Skills picker search. |
-| `Enter` | Send the footer prompt or apply the Skills picker selection. |
-| `Esc` | Cancel the footer prompt or Skills picker. |
+| `m` | Open the project MCP server picker for the selected ticket's checkout. |
+| `↑/↓`, `j/k` | Move within the Skills/MCP picker. |
+| `←/→`, `Tab` | Switch Skills/MCP picker columns. |
+| `Space` | Toggle the selected Skill or MCP server. |
+| printable text / Backspace | Filter or edit the active picker search. |
+| `Enter` | Send the footer prompt or apply the active picker selection. |
+| `Esc` | Cancel the footer prompt or active picker. |
 | `Ctrl-C` | Exit the dashboard runner and restore raw terminal mode. |
 
 Future dashboard direction, subject to refinement during UI implementation:

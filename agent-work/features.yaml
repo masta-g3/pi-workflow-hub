@@ -613,14 +613,14 @@
     state.
   plan_file: agent-work/history/20260531_sess-005_skills_picker.md
 - id: sess-006
-  status: pending
+  status: done
   description: Reuse/adapt Agent Hub MCP picker and project MCP state handling.
   priority: 2
   depends_on:
   - sess-001
   - infra-006
   created_at: '2026-05-30'
-  completed_at: null
+  completed_at: '2026-05-31'
   epic: sess
   references:
   - agent-work/plans/sess-000.md
@@ -635,6 +635,7 @@
   it_works_when: It works when the dashboard can show and edit project MCP server
     enablement for the selected ticket session and pass MCP state to restarted Pi
     sessions.
+  plan_file: agent-work/history/20260531_sess-006_mcp_picker.md
 - id: sess-007
   status: pending
   description: Show multi-agent and subagent rows nested under tickets with live status.

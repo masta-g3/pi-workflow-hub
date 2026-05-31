@@ -32,6 +32,7 @@ export interface DashboardRenderInput {
   actionsByTicketId?: ResolveDashboardViewOptions["actionsByTicketId"];
   sessionsByTicketId?: ResolveDashboardViewOptions["sessionsByTicketId"];
   skillsByTicketId?: ResolveDashboardViewOptions["skillsByTicketId"];
+  mcpByTicketId?: ResolveDashboardViewOptions["mcpByTicketId"];
   footer?: DashboardFooterMode;
   picker?: DashboardPickerMode;
   styles?: DashboardStyles;
@@ -62,6 +63,7 @@ export function renderWorkflowDashboardLines(input: DashboardRenderInput): strin
     actionsByTicketId: input.actionsByTicketId,
     sessionsByTicketId: input.sessionsByTicketId,
     skillsByTicketId: input.skillsByTicketId,
+    mcpByTicketId: input.mcpByTicketId,
   });
   const top = renderTopStrip({ ...input, columns: layout.columns }, view, styles);
   const footer = renderFooter(layout.columns, styles, input.footer ?? { type: "normal" });
@@ -225,6 +227,7 @@ function renderDetailPane(view: DashboardView, styles: DashboardStyles, compact 
     ...renderArtifacts(card),
     ...renderSessions(card),
     ...renderSkills(card),
+    ...renderMcp(card),
     ...renderMetadata(card),
   ];
 }
@@ -328,7 +331,19 @@ function renderSkills(card: DashboardTicketCard): string[] {
   return [` SKILLS ${summary.count} enabled (project)   s edit${names ? `: ${names}` : ""}${restart}`];
 }
 
+function renderMcp(card: DashboardTicketCard): string[] {
+  const summary = card.mcp;
+  if (!summary) return [];
+  const names = compactNames(summary.names);
+  const restart = card.sessions.some((session) => session.restartToApplyMcp) ? "  restart to apply" : "";
+  return [` MCP ${summary.count} enabled (project)   m edit${names ? `: ${names}` : ""}${restart}`];
+}
+
 function skillNames(names: readonly string[]): string {
+  return compactNames(names);
+}
+
+function compactNames(names: readonly string[]): string {
   const visible = names.slice(0, 3).join(", ");
   const extra = names.length > 3 ? ` +${names.length - 3}` : "";
   return `${visible}${extra}`;

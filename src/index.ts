@@ -5,6 +5,7 @@ export type {
   WorkflowHeartbeatState,
   WorkflowDispatchStatus,
   WorkflowSessionRecord,
+  WorkflowSessionMcpSnapshot,
   WorkflowSessionSkillsSnapshot,
   WorkflowSessionStatus,
   WorkflowTicketSessionRegistry,
@@ -63,7 +64,7 @@ export type {
   WorkflowStageState,
 } from "./core/workflow-stage.js";
 export type { DashboardRunner, OpenDashboardOptions } from "./app/dashboard.js";
-export type { DashboardSkillsDeps, DashboardTuiController, DashboardTuiInputStream, DashboardTuiOutput, DashboardTuiWatcher, RunDashboardTuiInput, StartDashboardTuiOptions } from "./app/dashboard-tui.js";
+export type { DashboardMcpDeps, DashboardSkillsDeps, DashboardTuiController, DashboardTuiInputStream, DashboardTuiOutput, DashboardTuiWatcher, RunDashboardTuiInput, StartDashboardTuiOptions } from "./app/dashboard-tui.js";
 export type { DashboardRefreshData, ReadDashboardRefreshDataInput } from "./app/dashboard-refresh.js";
 export type { CreateDashboardRefreshWatcherOptions, DashboardRefreshWatcher, DebouncedCallback, RefreshTimerApi } from "./app/refresh-watch.js";
 export type { OpenTicketSessionOptions, TicketSessionRunner } from "./app/ticket-session.js";
@@ -80,6 +81,7 @@ export type { PickerItem, PickerState } from "./tui/two-column-picker.js";
 export type { SkillCatalogEntry } from "./skills/catalog.js";
 export type { AttachSkillOptions, ProjectSkillSelection, ProjectSkillsState, ProjectSkillsSummary, SkillAttachment } from "./skills/attach.js";
 export type { WorkflowConfig } from "./core/config.js";
+export type { McpCatalog, McpServerConfig, ProjectMcpState, ProjectMcpSummary } from "./mcp/config.js";
 export type { TicketSessionPaths } from "./core/paths.js";
 export { DASHBOARD_SESSION, dashboardEnv, openDashboard } from "./app/dashboard.js";
 export { runDashboardTui, startDashboardTui } from "./app/dashboard-tui.js";
@@ -107,6 +109,9 @@ export {
   DASHBOARD_SESSION_NAME,
   PROJECT_ROOT_ENV,
   TICKET_SESSION_PREFIX,
+  WORKFLOW_MCP_COUNT_ENV,
+  WORKFLOW_MCP_ENV,
+  WORKFLOW_MCP_STATE_PATH_ENV,
   WORKFLOW_SESSION_ID_ENV,
   WORKFLOW_SKILLS_COUNT_ENV,
   WORKFLOW_SKILLS_ENV,
@@ -134,7 +139,9 @@ export {
 export {
   agentWorkDir,
   assertSafeTicketId,
+  defaultMcpCatalogPath,
   defaultSkillPoolDir,
+  projectMcpStatePath,
   projectSessionsDir,
   projectSkillsDir,
   projectSkillsStatePath,
@@ -163,8 +170,10 @@ export {
   writeWorkflowHeartbeat,
 } from "./core/registry.js";
 export { STARTUP_HEARTBEAT_DELAYS_MS, WORKFLOW_HEARTBEAT_INTERVAL_MS, createWorkflowDashboardExtension } from "./extension/index.js";
-export { effectiveSkillPoolDirs, loadWorkflowConfig } from "./core/config.js";
+export { effectiveMcpCatalogPath, effectiveSkillPoolDirs, loadWorkflowConfig } from "./core/config.js";
 export { listSkillPool } from "./skills/catalog.js";
+export { assertMcpServerId, emptyProjectMcpSummary, loadMcpCatalog, loadProjectMcpState, mcpSummary, parseMcpServerIdsEnv, readProjectMcpSummary, setProjectMcpServers, sortedMcpNames } from "./mcp/config.js";
+export { registerMcpTools } from "./mcp/register-tools.js";
 export { attachSkill, detachSkill, emptyProjectSkillsSummary, loadProjectSkillsState, readProjectSkillsSummary, setProjectSkills, skillsSummary, sortedSkillNames } from "./skills/attach.js";
 export { movePickerSelection, renderTwoColumnPicker, switchPickerColumn, togglePickerItem, updatePickerFilter } from "./tui/two-column-picker.js";
 export { mutateFeatureFile, readFeatureFileSnapshot } from "./core/feature-mutations.js";

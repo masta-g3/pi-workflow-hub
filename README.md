@@ -22,7 +22,7 @@ wf-pi send <ticket-id> <prompt...>
 
 `dispatch` sends a generated workflow-step prompt (`prime`, `plan-md`, `execute`, `review`, `reflect`, or `commit`) and records pending dispatch state. `send` sends a one-line ad hoc prompt exactly to an existing live ticket session; it does not create, restart, attach, or mutate workflow files.
 
-`wf-pi tui` currently implements two keyboard paths: `p` opens a footer prompt for the selected ticket's live session, and `s` opens the project Skills picker. In prompts/pickers, Enter applies, Esc cancels, and Ctrl-C exits while restoring raw terminal mode. Other dashboard keys shown in future plans are not implemented yet; use the CLI commands above for navigation/session/workflow operations.
+`wf-pi tui` currently implements three keyboard paths: `p` opens a footer prompt for the selected ticket's live session, `s` opens the project Skills picker, and `m` opens the project MCP server picker. In prompts/pickers, Enter applies, Esc cancels, and Ctrl-C exits while restoring raw terminal mode. Other dashboard keys shown in future plans are not implemented yet; use the CLI commands above for navigation/session/workflow operations.
 
 `restart-ticket ... resume` requires saved Pi session history and relaunches with that conversation. `restart-ticket ... new` keeps the ticket registry row but clears Pi conversation metadata and starts fresh. When a workflow-owned Pi session is launched with `WF_PI_TICKET_ID` and `WF_PI_SESSION_ID`, the extension writes project-local heartbeat data under `agent-work/tickets/<ticket-id>/`.
 
@@ -31,3 +31,9 @@ wf-pi send <ticket-id> <prompt...>
 The `s` picker edits project-scoped Pi Skills for the current checkout, not per-ticket Skills. State is stored at `<project>/.pi/sessions/skills.json`; enabled Skills are materialized under `<project>/.pi/skills/<name>` using symlinks where possible. Skill pool directories come from `$PI_CODING_AGENT_DIR/wf-pi/config.json` (or `~/.pi/agent/wf-pi/config.json`) as `{"version":1,"skills":{"poolDirs":["/path/to/skills"]}}`; when unset, the default pool is `$PI_CODING_AGENT_DIR/wf-pi/skills/pool` if `PI_CODING_AGENT_DIR` is set, otherwise `~/.pi/agent/wf-pi/skills/pool`.
 
 New or restarted ticket sessions launch from the project root and snapshot the enabled Skill names into their session registry/env. Running sessions do not hot-reload Skills; after changing Skills, restart the ticket session with `wf-pi restart-ticket <ticket-id> <resume|new>` when the dashboard shows `restart to apply`.
+
+## Project MCP servers
+
+The `m` picker edits project-scoped MCP server enablement for the current checkout, not per-ticket MCP state. State is stored at `<project>/.pi/sessions/mcp.json` as enabled server IDs. Available servers come from `$PI_CODING_AGENT_DIR/wf-pi/config.json` (or `~/.pi/agent/wf-pi/config.json`) as `{"version":1,"mcp":{"catalogPath":"/path/to/mcp.json"}}`; when unset, the default catalog is `$PI_CODING_AGENT_DIR/wf-pi/mcp.json` if `PI_CODING_AGENT_DIR` is set, otherwise `~/.pi/agent/wf-pi/mcp.json`.
+
+Catalog entries support direct stdio and HTTP MCP servers. Pooled MCP is intentionally not managed by wf-pi: `pool: true` servers are visible as config errors/unsupported at runtime rather than starting a daemon. New or restarted ticket sessions snapshot enabled MCP IDs into `WF_PI_MCP_*` env and the ticket session registry; running sessions do not hot-reload MCP tools, so restart when the dashboard shows `restart to apply`. The dashboard shows only server IDs/counts and never displays command args, headers, env values, or tool details.

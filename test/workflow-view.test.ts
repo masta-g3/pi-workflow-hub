@@ -320,15 +320,18 @@ test("workflow dashboard render shows injected selected-ticket detail boxes", ()
 
   const output = renderWorkflowDashboard({
     snapshot,
-    columns: 150,
+    columns: 220,
     rows: 45,
     selectedEpicId: "dash",
     selectedTicketId: "dash-002",
     modelByTicketId: { "dash-002": "sonnet" },
     artifactsByTicketId: detailArtifactsByTicketId,
     previewLinesByTicketId: detailPreviewLinesByTicketId,
-    sessionsByTicketId: detailSessionsByTicketId,
+    sessionsByTicketId: {
+      "dash-002": detailSessionsByTicketId["dash-002"].map((session) => ({ ...session, restartToApplyMcp: true })),
+    },
     skillsByTicketId: { "dash-002": { statePath: "/repo/.pi/sessions/skills.json", names: ["docs", "repo-rules", "tests", "ux"], count: 4, loaded: true } },
+    mcpByTicketId: { "dash-002": { statePath: "/repo/.pi/sessions/mcp.json", names: ["fs"], count: 1, loaded: true } },
   });
 
   assert.match(output, /TICKET dash-002/);
@@ -354,6 +357,8 @@ test("workflow dashboard render shows injected selected-ticket detail boxes", ()
   assert.match(output, /stopped\s+gpt-5\.5\s+restart: resume\/new/);
   assert.match(output, /SKILLS/);
   assert.match(output, /SKILLS 4 enabled \(project\)\s+s edit: docs/);
+  assert.match(output, /MCP 1 enabled \(project\)\s+m edit: fs\s+restart to apply/);
+  assert.doesNotMatch(output, /mcp-filesystem|Authorization|TOKEN|https:\/\//);
   assert.match(output, /METADATA/);
   assert.match(output, /Dependencies dash-001/);
   assert.match(output, /References 2\s+Plan file agent-work\/plans\/dash-002\.md/);

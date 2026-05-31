@@ -9,6 +9,7 @@ import { DEFAULT_FEATURES_PATH, buildWorkflowSnapshot, readFeaturesFile, type Fe
 import { readTicketOutcomeSummary, type TicketOutcomeSummary } from "../core/outcomes.js";
 import { loadTicketSessionRegistry, readWorkflowHeartbeat, type WorkflowHeartbeat, type WorkflowSessionRecord, type WorkflowSessionStatus } from "../core/registry.js";
 import { readProjectSkillsSummary, type ProjectSkillsSummary } from "../skills/attach.js";
+import { readProjectMcpSummary, type ProjectMcpSummary } from "../mcp/config.js";
 import { readWorkflowStageArtifactState, type WorkflowStageArtifactState } from "../core/workflow-stage.js";
 import {
   resolveDashboardView,
@@ -26,6 +27,7 @@ export interface DashboardRefreshData {
   actionsByTicketId: Map<string, readonly TicketArtifactAction[]>;
   sessionsByTicketId: Map<string, DashboardTicketSessionRow[]>;
   skillsByTicketId: Map<string, ProjectSkillsSummary>;
+  mcpByTicketId: Map<string, ProjectMcpSummary>;
   modelByTicketId: Map<string, string>;
   liveSessionCount: number;
 }
@@ -45,8 +47,9 @@ export async function readDashboardRefreshData(input: ReadDashboardRefreshDataIn
   const actionsByTicketId = new Map<string, readonly TicketArtifactAction[]>();
   const sessionsByTicketId = new Map<string, DashboardTicketSessionRow[]>();
   const skillsByTicketId = new Map<string, ProjectSkillsSummary>();
+  const mcpByTicketId = new Map<string, ProjectMcpSummary>();
   const modelByTicketId = new Map<string, string>();
-  const skillsSummary = await readProjectSkillsSummary(input.projectRoot);
+  const [skillsSummary, mcpSummary] = await Promise.all([readProjectSkillsSummary(input.projectRoot), readProjectMcpSummary(input.projectRoot)]);
 
   await Promise.all(
     tickets.map(async (ticket) => {
@@ -56,7 +59,8 @@ export async function readDashboardRefreshData(input: ReadDashboardRefreshDataIn
       actionsByTicketId.set(ticket.id, resolveTicketArtifactActions(inventory));
 
       skillsByTicketId.set(ticket.id, skillsSummary);
-      const sessions = await readSessionRows(input.projectRoot, ticket, skillsSummary);
+      mcpByTicketId.set(ticket.id, mcpSummary);
+      const sessions = await readSessionRows(input.projectRoot, ticket, skillsSummary, mcpSummary);
       if (sessions.length > 0) {
         sessionsByTicketId.set(ticket.id, sessions);
         const model = sessions.map((session) => session.modelLabel?.trim()).find(Boolean);
@@ -65,7 +69,7 @@ export async function readDashboardRefreshData(input: ReadDashboardRefreshDataIn
     }),
   );
 
-  const options: ResolveDashboardViewOptions = { artifactsByTicketId, outcomeByTicketId, actionsByTicketId, sessionsByTicketId, skillsByTicketId, modelByTicketId };
+  const options: ResolveDashboardViewOptions = { artifactsByTicketId, outcomeByTicketId, actionsByTicketId, sessionsByTicketId, skillsByTicketId, mcpByTicketId, modelByTicketId };
   const state = resolveDashboardView(snapshot, input.state, options).state;
   const liveSessionCount = [...sessionsByTicketId.values()].flat().filter((session) => isLiveSessionStatus(session.status)).length;
 
@@ -78,6 +82,7 @@ export async function readDashboardRefreshData(input: ReadDashboardRefreshDataIn
     actionsByTicketId,
     sessionsByTicketId,
     skillsByTicketId,
+    mcpByTicketId,
     modelByTicketId,
     liveSessionCount,
   };
@@ -88,14 +93,14 @@ async function readStageArtifacts(projectRoot: string, tickets: FeatureTicket[])
   return new Map(entries);
 }
 
-async function readSessionRows(projectRoot: string, ticket: FeatureTicket, skills: ProjectSkillsSummary): Promise<DashboardTicketSessionRow[]> {
+async function readSessionRows(projectRoot: string, ticket: FeatureTicket, skills: ProjectSkillsSummary, mcp: ProjectMcpSummary): Promise<DashboardTicketSessionRow[]> {
   const [registry, heartbeat] = await Promise.all([loadTicketSessionRegistry(projectRoot, ticket.id), readWorkflowHeartbeat(projectRoot, ticket.id)]);
   if (!registry.session) return [];
 
-  return [sessionRow(registry.session, heartbeat?.workflowSessionId === registry.session.id ? heartbeat : undefined, skills)];
+  return [sessionRow(registry.session, heartbeat?.workflowSessionId === registry.session.id ? heartbeat : undefined, skills, mcp)];
 }
 
-function sessionRow(session: WorkflowSessionRecord, heartbeat: WorkflowHeartbeat | undefined, skills: ProjectSkillsSummary): DashboardTicketSessionRow {
+function sessionRow(session: WorkflowSessionRecord, heartbeat: WorkflowHeartbeat | undefined, skills: ProjectSkillsSummary, mcp: ProjectMcpSummary): DashboardTicketSessionRow {
   const status = heartbeat ? heartbeatStatus(heartbeat.state) : session.status;
   return {
     id: session.id,
@@ -107,7 +112,14 @@ function sessionRow(session: WorkflowSessionRecord, heartbeat: WorkflowHeartbeat
     ...(heartbeat?.message || session.error ? { message: heartbeat?.message ?? session.error } : {}),
     ...(session.skills ? { skills: session.skills } : {}),
     ...(session.skills && isLiveSessionStatus(status) && !sameNames(session.skills.names, skills.names) ? { restartToApplySkills: true } : {}),
+    ...(session.mcp ? { mcp: session.mcp } : {}),
+    ...(isLiveSessionStatus(status) && sessionMcpIsStale(session.mcp?.names, mcp.names) ? { restartToApplyMcp: true } : {}),
   };
+}
+
+function sessionMcpIsStale(snapshotNames: readonly string[] | undefined, currentNames: readonly string[]): boolean {
+  if (snapshotNames === undefined) return currentNames.length > 0;
+  return !sameNames(snapshotNames, currentNames);
 }
 
 function sameNames(left: readonly string[], right: readonly string[]): boolean {
