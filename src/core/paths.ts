@@ -1,3 +1,4 @@
+import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
 const SAFE_TICKET_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -46,6 +47,11 @@ export function ticketSessionPaths(projectRoot: string, ticketId: string): Ticke
     lockPath: ticketSessionLockPath(projectRoot, ticketId),
     logsDir: ticketLogsDir(projectRoot, ticketId),
   };
+}
+
+export function workflowReturnKeyStateDir(env: Record<string, string | undefined> = process.env): string {
+  const base = env.PI_CODING_AGENT_DIR ? resolve(env.PI_CODING_AGENT_DIR) : join(homedir(), ".pi", "agent");
+  return join(base, "wf-pi", "return-key");
 }
 
 export function assertSafeTicketId(ticketId: string): string {

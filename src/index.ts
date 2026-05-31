@@ -61,16 +61,20 @@ export type {
   WorkflowStageState,
 } from "./core/workflow-stage.js";
 export type { DashboardRunner, OpenDashboardOptions } from "./app/dashboard.js";
+export type { OpenTicketSessionOptions, TicketSessionRunner } from "./app/ticket-session.js";
 export type { WorkflowDashboardExtensionDeps } from "./extension/index.js";
 export type { ChromeThemeTokens, TmuxChrome } from "./core/chrome.js";
-export type { CommandResult, TmuxExec } from "./core/tmux.js";
+export type { CommandResult, SwitchClientOptions, SwitchReturnBindingStatus, TmuxExec } from "./core/tmux.js";
 export type { TicketSessionDisplayTitleInput } from "./core/names.js";
 export type { TicketSessionPaths } from "./core/paths.js";
 export { DASHBOARD_SESSION, dashboardEnv, openDashboard } from "./app/dashboard.js";
+export { openTicketSession, realTicketSessionRunner } from "./app/ticket-session.js";
 export { readJson, readJsonOr, writeJsonAtomic } from "./core/atomic-json.js";
 export { readTicketArtifactInventory, resolveTicketArtifactActions } from "./core/artifacts.js";
+export { extensionPath } from "./core/extension-path.js";
 export { parseTicketOutcomeMarkdown, readTicketOutcomeSummary } from "./core/outcomes.js";
 export { cliTuiCommand, extensionDashboardCommand } from "./core/cli-command.js";
+export { buildPiArgs, buildPiCommand } from "./core/pi-process.js";
 export { darkTmuxChrome, tmuxChromeFromTheme } from "./core/chrome.js";
 export {
   APP_NAME,
@@ -86,11 +90,17 @@ export {
 export {
   attachSessionArgs,
   configureDashboardStatusBar,
+  configureTicketSessionStatusBar,
+  currentTmuxClient,
+  currentTmuxSession,
   hasTmux,
+  inspectSwitchReturnBinding,
   newSession,
   realTmuxExec,
+  restoreSwitchReturnBinding,
   sessionExists,
   switchClient,
+  switchClientWithReturn,
 } from "./core/tmux.js";
 export {
   agentWorkDir,
@@ -102,6 +112,7 @@ export {
   ticketSessionPaths,
   ticketStateDir,
   ticketsStateDir,
+  workflowReturnKeyStateDir,
 } from "./core/paths.js";
 export {
   WORKFLOW_HEARTBEAT_STATES,

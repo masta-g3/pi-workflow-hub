@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mkdtemp } from "node:fs/promises";
 import { test } from "node:test";
-import { runCli, type CliDeps, type OpenDashboardInput } from "../src/cli.js";
+import { runCli, type CliDeps, type OpenDashboardInput, type OpenTicketSessionInput } from "../src/cli.js";
 import { readTicketArtifactInventory } from "../src/core/artifacts.js";
 import { readFeaturesFile } from "../src/core/features.js";
 import { PROJECT_ROOT_ENV } from "../src/core/names.js";
@@ -21,17 +21,22 @@ async function tempProject(features = `- id: infra-004
   return dir;
 }
 
-function deps(overrides: Partial<CliDeps> = {}): CliDeps & { dashboards: OpenDashboardInput[]; output: string[] } {
+function deps(overrides: Partial<CliDeps> = {}): CliDeps & { dashboards: OpenDashboardInput[]; ticketSessions: OpenTicketSessionInput[]; output: string[] } {
   const dashboards: OpenDashboardInput[] = [];
+  const ticketSessions: OpenTicketSessionInput[] = [];
   const output: string[] = [];
   return {
     dashboards,
+    ticketSessions,
     output,
     async hasTmux() {
       return true;
     },
     async openDashboard(input) {
       dashboards.push(input);
+    },
+    async openTicketSession(input) {
+      ticketSessions.push(input);
     },
     readFeaturesFile,
     readTicketArtifactInventory,
@@ -95,6 +100,7 @@ test("help prints usage without tmux", async () => {
   assert.match(fake.output.join("\n"), /wf-pi tui/);
   assert.match(fake.output.join("\n"), /wf-pi open-plan <ticket-id>/);
   assert.match(fake.output.join("\n"), /wf-pi open-archive <ticket-id>/);
+  assert.match(fake.output.join("\n"), /wf-pi open-ticket <ticket-id>/);
 });
 
 test("open-plan and open-archive print resolved artifact paths without opening anything", async () => {
@@ -157,4 +163,51 @@ test("dashboard command reports missing tmux with tui guidance", async () => {
     /tmux is required.*wf-pi tui/,
   );
   assert.deepEqual(fake.dashboards, []);
+});
+
+test("open-ticket command opens ticket session outside tmux", async () => {
+  const project = await tempProject();
+  const fake = deps();
+
+  await runCli(
+    { argv: ["open-ticket", "infra-004"], cwd: project, env: { PI_CODING_AGENT_DIR: "/tmp/pi" }, nodePath: "/node", cliFile: "/cli.js" },
+    fake,
+  );
+
+  assert.deepEqual(fake.ticketSessions, [
+    {
+      cwd: project,
+      ticketId: "infra-004",
+      insideTmux: false,
+      dashboardCommand: "'/node' '/cli.js' tui",
+      env: { PI_CODING_AGENT_DIR: "/tmp/pi" },
+    },
+  ]);
+});
+
+test("open-ticket command detects inside tmux", async () => {
+  const project = await tempProject();
+  const fake = deps();
+
+  await runCli({ argv: ["open-ticket", "infra-004"], cwd: project, env: { TMUX: "/tmp/tmux" }, nodePath: "/node", cliFile: "/cli.js" }, fake);
+
+  assert.equal(fake.ticketSessions[0]?.insideTmux, true);
+});
+
+test("open-ticket command validates args and tmux availability", async () => {
+  const fake = deps({
+    async hasTmux() {
+      return false;
+    },
+  });
+
+  await assert.rejects(
+    () => runCli({ argv: ["open-ticket"], cwd: "/repo", env: {}, nodePath: "/node", cliFile: "/cli.js" }, fake),
+    /open-ticket requires a ticket id/,
+  );
+  await assert.rejects(
+    () => runCli({ argv: ["open-ticket", "sess-002"], cwd: "/repo", env: {}, nodePath: "/node", cliFile: "/cli.js" }, fake),
+    /tmux is required.*wf-pi tui/,
+  );
+  assert.deepEqual(fake.ticketSessions, []);
 });

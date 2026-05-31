@@ -1,6 +1,6 @@
 # wf-pi-extension Structure
 
-`wf-pi-extension` is a Pi package for managing feature-driven agent work from a terminal dashboard. It reads the project-local `agent-work/features.yaml`, renders ticket/workflow state, opens a stable dashboard tmux session, and persists heartbeat data for workflow-owned Pi sessions. Ticket session spawning is planned but not implemented yet.
+`wf-pi-extension` is a Pi package for managing feature-driven agent work from a terminal dashboard. It reads the project-local `agent-work/features.yaml`, renders ticket/workflow state, opens a stable dashboard tmux session, spawns ticket-scoped Pi/tmux sessions, and persists heartbeat data for workflow-owned Pi sessions.
 
 ## Vision
 
@@ -89,7 +89,7 @@ wf-pi-extension/
 2. It reads `<project>/agent-work/features.yaml` as the ticket source of truth.
 3. It derives a view model: status counts, dependency blockers, selected ticket, workflow stage, and related artifacts.
 4. It reconciles ticket rows with tmux/Pi session state.
-5. Future ticket-session work will attach to existing ticket Pi sessions or create them with ticket-scoped context.
+5. Ticket-session actions attach to existing ticket Pi sessions or create them with ticket-scoped context.
 6. Workflow-owned Pi sessions report heartbeat/status data back to the dashboard extension layer when launched with the workflow session env contract.
 
 ## Data models
@@ -197,7 +197,7 @@ Ticket scratch inventory excludes reserved operational entries (`session.json`, 
 
 ### Project-local session persistence
 
-`src/core/atomic-json.ts`, `src/core/paths.ts`, and `src/core/registry.ts` define the minimal persistence substrate for future ticket-scoped Pi/tmux sessions. The state is operational only; `agent-work/features.yaml` remains the source of truth for ticket description, status, priority, epic, dependencies, plan/history metadata, and completion.
+`src/core/atomic-json.ts`, `src/core/paths.ts`, and `src/core/registry.ts` define the minimal persistence substrate for ticket-scoped Pi/tmux sessions. The state is operational only; `agent-work/features.yaml` remains the source of truth for ticket description, status, priority, epic, dependencies, plan/history metadata, and completion.
 
 The chosen v1 layout is project-local:
 
@@ -209,7 +209,7 @@ agent-work/tickets/<ticket-id>/
 └── logs/              # reserved operational log directory
 ```
 
-Ticket IDs used in this path must be safe flat labels: `[A-Za-z0-9][A-Za-z0-9._-]*`. Path helpers reject blank IDs, `.`/`..`, and slash/backslash traversal. `ticketSessionPaths(projectRoot, ticketId)` bundles the ticket-local state, registry, heartbeat, lock, and log paths for session helpers.
+Ticket IDs used in this path must be safe flat labels: `[A-Za-z0-9][A-Za-z0-9._-]*`. Path helpers reject blank IDs, `.`/`..`, and slash/backslash traversal. `ticketSessionPaths(projectRoot, ticketId)` bundles the ticket-local state, registry, heartbeat, lock, and log paths for session helpers. The guarded tmux return-key binding is the exception to project-local paths because `bind-key -n C-q` is global to the tmux server; its owner/restore state lives under `$PI_CODING_AGENT_DIR/wf-pi/return-key` or `~/.pi/agent/wf-pi/return-key`.
 
 Atomic JSON helpers create parent directories, write pretty JSON with a trailing newline to a unique temp file, then rename it into place. Registry updates use a ticket-local lock directory around read-modify-write operations. Missing `session.json` loads as an empty v1 registry; corrupt JSON, unsupported versions, malformed records, unknown schema keys, ticket ID mismatches, and tmux names not derived from the workflow session ID fail loudly with path context.
 
@@ -281,15 +281,29 @@ The renderer consumes the resolved dashboard view plus injected chrome values su
 
 ### Tmux command substrate and dashboard launcher
 
-`src/core/names.ts`, `src/core/cli-command.ts`, `src/core/chrome.ts`, and `src/core/tmux.ts` define the workflow-specific terminal substrate. The stable dashboard tmux session is named `wf-pi`; ticket session names use the reserved `wf-pi-ticket-` prefix followed by the full stable workflow session ID, not the ticket ID and not a truncated ID. Ticket description changes only affect derived display titles; ticket ID migration is treated as a different ticket path in v1. The v1 registry enforces one active session per ticket and validates the recorded tmux name for that row; it does not scan other ticket registries or live tmux sessions. Tmux command generation is centralized and tested with fake executors, not live tmux:
+`src/core/names.ts`, `src/core/cli-command.ts`, `src/core/chrome.ts`, `src/core/tmux.ts`, `src/core/pi-process.ts`, and `src/core/extension-path.ts` define the workflow-specific terminal substrate. The stable dashboard tmux session is named `wf-pi`; ticket session names use the reserved `wf-pi-ticket-` prefix followed by the full stable workflow session ID, not the ticket ID and not a truncated ID. Ticket description changes only affect derived display titles; ticket ID migration is treated as a different ticket path in v1. The v1 registry enforces one active session per ticket and validates the recorded tmux name for that row; it does not scan other ticket registries or live tmux sessions. Tmux command generation is centralized and tested with fake executors, not live tmux:
 
 - `cliTuiCommand({ nodePath, cliPath })` builds a quoted `node <current-cli> tui` command so dashboard creation does not recurse through a stale global `wf-pi` binary.
 - `extensionDashboardCommand({ nodePath, extensionUrl })` derives `dist/cli.js` from the packaged extension path for the `/wf` command.
-- `TmuxExec` is the injectable boundary for non-interactive tmux calls such as `hasTmux`, `sessionExists`, `newSession`, `switchClient`, and dashboard chrome configuration.
-- `attachSessionArgs(name)` centralizes outside-tmux attach arguments; `src/app/dashboard.ts` owns the interactive spawn boundary so tests can fake it.
-- Dashboard chrome uses tmux-safe labels and escapes `#` format markers before placing project names in the status bar.
+- `TmuxExec` is the injectable boundary for non-interactive tmux calls such as `hasTmux`, `sessionExists`, `newSession`, `switchClient`, return-key binding, and chrome configuration.
+- `attachSessionArgs(name)` centralizes outside-tmux attach arguments; `src/app/dashboard.ts` and `src/app/ticket-session.ts` own interactive spawn boundaries so tests can fake them.
+- Dashboard and ticket chrome use tmux-safe labels and escape `#` format markers before placing project/ticket names in the status bar.
+- `buildPiArgs({ extensionPath })` intentionally launches ticket sessions with only `pi --extension <path>` in v1; workflow prompts, saved-session resume, fork, Skills, and MCP setup are separate flows.
+- `extensionPath(importMetaUrl)` resolves the built/linked workflow extension path used by ticket Pi launches.
 
 `src/app/dashboard.ts` opens the stable dashboard session. If the session is missing, it creates a detached tmux session in the project checkout running the current CLI file in `tui` mode. From inside tmux it switches clients to `wf-pi`; outside tmux it runs `tmux attach-session -t wf-pi`. `dashboardEnv()` preserves `PI_CODING_AGENT_DIR` and sets `WF_PI_PROJECT_ROOT` for the dashboard process.
+
+`src/app/ticket-session.ts` opens ticket-scoped Pi sessions. It reads the selected ticket from `agent-work/features.yaml`, creates or reuses the one active `session.json` record for that ticket, ensures the recorded `wf-pi-ticket-<workflow-session-id>` tmux session exists, and launches Pi in the project root with:
+
+```text
+WF_PI_PROJECT_ROOT=<project root>
+WF_PI_TICKET_ID=<ticket id>
+WF_PI_SESSION_ID=<workflow session id>
+PI_CODING_AGENT_DIR=<preserved when present>
+pi --extension <resolved extension path>
+```
+
+Outside tmux it attaches with `tmux attach-session -t <ticket session>`. Inside tmux it installs a guarded root `C-q` binding only for `wf-pi-ticket-*` sessions, switches the current client to the ticket session, and returns explicitly to the stable `wf-pi` dashboard session, recreating it with the current CLI `tui` command if needed. The binding stores and restores any previous `C-q` binding and refuses to replace a live foreign owner.
 
 `src/cli.ts` dispatches:
 
@@ -297,12 +311,13 @@ The renderer consumes the resolved dashboard view plus injected chrome values su
 wf-pi              open/switch/attach the stable dashboard tmux session
 wf-pi dashboard    same as default
 wf-pi tui          run the current direct dashboard placeholder in this terminal
+wf-pi open-ticket <ticket-id>    open or attach the ticket Pi tmux session
 wf-pi open-plan <ticket-id>      print the resolved active plan path
 wf-pi open-archive <ticket-id>   print the resolved history/archive path
 wf-pi help         print usage
 ```
 
-The built package binary at `dist/cli.js` is a tiny ESM wrapper generated by `scripts/link-cli.mjs`; it imports `dist/src/cli.js` and calls `main()`. Running `wf-pi dashboard` requires tmux and reports a clear `wf-pi tui` alternative when tmux is unavailable. `wf-pi tui` runs without tmux and reads `agent-work/features.yaml` from the project checkout.
+The built package binary at `dist/cli.js` is a tiny ESM wrapper generated by `scripts/link-cli.mjs`; it imports `dist/src/cli.js` and calls `main()`. Running `wf-pi dashboard` and `wf-pi open-ticket` requires tmux and reports a clear `wf-pi tui` alternative when tmux is unavailable. `wf-pi tui` runs without tmux and reads `agent-work/features.yaml` from the project checkout.
 
 ## Navigation and flows
 

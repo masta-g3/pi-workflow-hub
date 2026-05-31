@@ -520,7 +520,7 @@
     covered by tests.
   plan_file: agent-work/history/20260531_sess-001_session_identity.md
 - id: sess-002
-  status: pending
+  status: done
   description: Implement spawn, attach, and return flow for ticket Pi sessions.
   priority: 2
   depends_on:
@@ -528,7 +528,7 @@
   - infra-004
   - infra-005
   created_at: '2026-05-30'
-  completed_at: null
+  completed_at: '2026-05-31'
   epic: sess
   references:
   - agent-work/plans/sess-000.md
@@ -541,6 +541,7 @@
   - Start Pi in the project root with ticket context available to the extension.
   it_works_when: It works when pressing open/spawn creates or switches to a ticket-scoped
     Pi tmux session and Ctrl+Q returns to the workflow dashboard.
+  plan_file: agent-work/history/20260531_sess-002_ticket_sessions.md
 - id: sess-003
   status: pending
   description: Implement restart, resume, and new-conversation choices.

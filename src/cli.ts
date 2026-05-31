@@ -2,6 +2,7 @@
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openDashboard, dashboardEnv, type OpenDashboardOptions } from "./app/dashboard.js";
+import { openTicketSession, type OpenTicketSessionOptions } from "./app/ticket-session.js";
 import { cliTuiCommand } from "./core/cli-command.js";
 import { readTicketArtifactInventory, resolveTicketArtifactActions, type TicketArtifactInventory } from "./core/artifacts.js";
 import { DEFAULT_FEATURES_PATH, readFeaturesFile, type FeatureTicket } from "./core/features.js";
@@ -9,6 +10,7 @@ import { CLI_COMMAND } from "./core/names.js";
 import { hasTmux } from "./core/tmux.js";
 
 export type OpenDashboardInput = OpenDashboardOptions;
+export type OpenTicketSessionInput = OpenTicketSessionOptions;
 
 export interface CliInput {
   argv: string[];
@@ -21,6 +23,7 @@ export interface CliInput {
 export interface CliDeps {
   hasTmux(): Promise<boolean>;
   openDashboard(input: OpenDashboardInput): Promise<void>;
+  openTicketSession(input: OpenTicketSessionInput): Promise<unknown>;
   readFeaturesFile(path: string): Promise<FeatureTicket[]>;
   readTicketArtifactInventory(cwd: string, ticket: Pick<FeatureTicket, "id" | "plan_file">): Promise<TicketArtifactInventory>;
   print(line: string): void;
@@ -29,6 +32,7 @@ export interface CliDeps {
 const realCliDeps: CliDeps = {
   hasTmux,
   openDashboard,
+  openTicketSession,
   readFeaturesFile,
   readTicketArtifactInventory,
   print(line) {
@@ -51,6 +55,9 @@ export async function runCli(input: CliInput, deps: CliDeps = realCliDeps): Prom
       return;
     case "open-archive":
       await runOpenArtifactPath(input.cwd, input.argv[1], "open-archive", deps);
+      return;
+    case "open-ticket":
+      await runOpenTicket(input, deps);
       return;
     case "help":
     case "--help":
@@ -91,6 +98,20 @@ async function runTuiPlaceholder(cwd: string, deps: CliDeps): Promise<void> {
   deps.print("Dashboard TUI will be implemented in the first feature epic.");
 }
 
+async function runOpenTicket(input: CliInput, deps: CliDeps): Promise<void> {
+  const ticketId = input.argv[1];
+  if (!ticketId) throw new Error("open-ticket requires a ticket id");
+  if (!(await deps.hasTmux())) throw new Error(`tmux is required for ticket sessions; use \`${CLI_COMMAND} tui\` to run the dashboard directly`);
+
+  await deps.openTicketSession({
+    cwd: input.cwd,
+    ticketId,
+    insideTmux: Boolean(input.env.TMUX),
+    dashboardCommand: cliTuiCommand({ nodePath: input.nodePath, cliPath: input.cliFile }),
+    env: input.env,
+  });
+}
+
 async function runOpenArtifactPath(
   cwd: string,
   ticketId: string | undefined,
@@ -117,6 +138,7 @@ Usage:
   ${CLI_COMMAND}              open dashboard tmux session
   ${CLI_COMMAND} dashboard    open dashboard tmux session
   ${CLI_COMMAND} tui          run dashboard directly in this terminal
+  ${CLI_COMMAND} open-ticket <ticket-id>    open or attach the ticket Pi tmux session
   ${CLI_COMMAND} open-plan <ticket-id>      print resolved active plan path
   ${CLI_COMMAND} open-archive <ticket-id>   print resolved archive path
   ${CLI_COMMAND} help         show this help

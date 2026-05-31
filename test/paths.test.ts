@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import {
@@ -12,6 +12,7 @@ import {
   ticketSessionPaths,
   ticketStateDir,
   ticketsStateDir,
+  workflowReturnKeyStateDir,
 } from "../src/core/paths.js";
 
 test("derives project-local ticket state paths", () => {
@@ -57,6 +58,11 @@ test("accepts safe flat ticket ids", () => {
   assert.equal(assertSafeTicketId("infra-003"), "infra-003");
   assert.equal(assertSafeTicketId("dash.001"), "dash.001");
   assert.equal(assertSafeTicketId("flow_alpha"), "flow_alpha");
+});
+
+test("derives tmux-server-global return key state path", () => {
+  assert.equal(workflowReturnKeyStateDir({ PI_CODING_AGENT_DIR: "/tmp/pi-agent" }), join("/tmp/pi-agent", "wf-pi", "return-key"));
+  assert.equal(workflowReturnKeyStateDir({}), join(homedir(), ".pi", "agent", "wf-pi", "return-key"));
 });
 
 test("rejects unsafe ticket ids", () => {
