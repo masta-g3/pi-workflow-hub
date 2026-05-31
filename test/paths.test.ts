@@ -1,0 +1,42 @@
+import assert from "node:assert/strict";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { test } from "node:test";
+import {
+  agentWorkDir,
+  assertSafeTicketId,
+  ticketHeartbeatPath,
+  ticketLogsDir,
+  ticketSessionLockPath,
+  ticketSessionPath,
+  ticketStateDir,
+  ticketsStateDir,
+} from "../src/core/paths.js";
+
+test("derives project-local ticket state paths", () => {
+  const root = join(tmpdir(), "wf-pi-project");
+
+  assert.equal(agentWorkDir(root), join(root, "agent-work"));
+  assert.equal(ticketsStateDir(root), join(root, "agent-work", "tickets"));
+  assert.equal(ticketStateDir(root, "infra-003"), join(root, "agent-work", "tickets", "infra-003"));
+  assert.equal(ticketSessionPath(root, "infra-003"), join(root, "agent-work", "tickets", "infra-003", "session.json"));
+  assert.equal(ticketHeartbeatPath(root, "infra-003"), join(root, "agent-work", "tickets", "infra-003", "heartbeat.json"));
+  assert.equal(ticketSessionLockPath(root, "infra-003"), join(root, "agent-work", "tickets", "infra-003", "session.lock"));
+  assert.equal(ticketLogsDir(root, "infra-003"), join(root, "agent-work", "tickets", "infra-003", "logs"));
+});
+
+test("resolves relative project roots", () => {
+  assert.equal(agentWorkDir("relative-project"), join(resolve("relative-project"), "agent-work"));
+});
+
+test("accepts safe flat ticket ids", () => {
+  assert.equal(assertSafeTicketId("infra-003"), "infra-003");
+  assert.equal(assertSafeTicketId("dash.001"), "dash.001");
+  assert.equal(assertSafeTicketId("flow_alpha"), "flow_alpha");
+});
+
+test("rejects unsafe ticket ids", () => {
+  for (const ticketId of ["", ".", "..", "../x", "x/y", "x\\y"]) {
+    assert.throws(() => assertSafeTicketId(ticketId), /safe ticket id/);
+  }
+});

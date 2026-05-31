@@ -65,7 +65,7 @@ flowchart TD
 ```text
 wf-pi-extension/
 ├── src/
-│   ├── core/             # Pure data parsing and future session/tmux logic
+│   ├── core/             # Pure data parsing, workflow state persistence, and future tmux logic
 │   ├── extension/        # Pi extension entrypoint and commands
 │   ├── cli.ts            # Future dashboard launcher entrypoint
 │   └── index.ts          # Public exports
@@ -157,7 +157,7 @@ Stage precedence is deterministic:
 1. terminal feature statuses (`done`, `abandoned`, `superseded`) → `done`
 2. incomplete or missing dependencies → `blocked`
 3. explicit ticket artifact hints under `agent-work/tickets/<ticket-id>/` → highest hinted phase (`commit` > `reflect` > `review` > `execute` > `plan` > `prime` > `init`)
-4. `plan_file` under `agent-work/history/` → `commit`
+4. normalized `plan_file` paths under `agent-work/history/` with no `.`/`..` segments → `commit`
 5. existing non-history `plan_file` → `execute`
 6. missing or unchecked `plan_file` → `plan`
 7. no durable workflow evidence → `init`
@@ -166,21 +166,72 @@ Stage precedence is deterministic:
 
 The tiny artifact reader `readWorkflowStageArtifactState(projectRoot, ticket)` checks only the ticket's `plan_file` and direct children of `agent-work/tickets/<ticket-id>/`. Recognized hint filenames/directories are exact phase names (`init`, `prime`, `plan`, `execute`, `review`, `reflect`, `commit`) with `.md`, `.json`, or `.log` file extensions; `plan-md` maps to `plan`. Paths are resolved as project-relative and must stay inside the project root. Rich artifact inventories, previews, and repair/discovery of alternate paths belong to later flow work.
 
-### Future session row
+### Project-local session persistence
+
+`src/core/atomic-json.ts`, `src/core/paths.ts`, and `src/core/registry.ts` define the minimal persistence substrate for future ticket-scoped Pi/tmux sessions. The state is operational only; `agent-work/features.yaml` remains the source of truth for ticket description, status, priority, epic, dependencies, plan/history metadata, and completion.
+
+The chosen v1 layout is project-local:
+
+```text
+agent-work/tickets/<ticket-id>/
+├── session.json       # versioned active session registry for this ticket
+├── session.lock/      # transient lock directory during registry updates
+├── heartbeat.json     # latest persisted heartbeat for the active session
+└── logs/              # reserved operational log directory
+```
+
+Ticket IDs used in this path must be safe flat labels: `[A-Za-z0-9][A-Za-z0-9._-]*`. Path helpers reject blank IDs, `.`/`..`, and slash/backslash traversal.
+
+Atomic JSON helpers create parent directories, write pretty JSON with a trailing newline to a unique temp file, then rename it into place. Registry updates use a ticket-local lock directory around read-modify-write operations. Missing `session.json` loads as an empty v1 registry; corrupt JSON, unsupported versions, malformed records, unknown schema keys, and ticket ID mismatches fail loudly with path context.
 
 ```ts
-interface WorkflowSession {
+type WorkflowSessionStatus =
+  | "starting"
+  | "running"
+  | "waiting"
+  | "idle"
+  | "error"
+  | "stopped";
+
+interface WorkflowSessionRecord {
+  id: string;
   ticketId: string;
+  projectCwd: string;
   tmuxSession: string;
-  cwd: string;
+  status: WorkflowSessionStatus;
+  planFile?: string;
   piSessionFile?: string;
-  status: "stopped" | "starting" | "idle" | "running" | "waiting" | "error";
-  workflowStage?: "prime" | "plan-md" | "execute" | "review" | "reflect" | "commit";
-  updatedAt: string;
+  piSessionId?: string;
+  acknowledgedAt?: number;
+  model?: string;
+  provider?: string;
+  createdAt: number;
+  updatedAt: number;
+  error?: string;
+}
+
+interface WorkflowTicketSessionRegistry {
+  version: 1;
+  session: WorkflowSessionRecord | null;
+}
+
+interface WorkflowHeartbeat {
+  version: 1;
+  workflowSessionId: string;
+  ticketId: string;
+  projectCwd: string;
+  piSessionFile?: string;
+  piSessionId?: string;
+  state: "starting" | "running" | "waiting" | "error" | "shutdown";
+  stateSince: number;
+  updatedAt: number;
+  message?: string;
+  model?: string;
+  provider?: string;
 }
 ```
 
-The exact registry path is intentionally undecided until the first implementation epic. Prefer project-local state under `agent-work/tickets/` unless cross-project dashboard behavior requires global state.
+The v1 registry supports one active session per ticket. `heartbeat.json` helpers validate schema, state vocabulary, and ticket ID, but they do not read `session.json` to verify `workflowSessionId`; stale heartbeat reconciliation belongs with the future status reducer/extension work. `heartbeat.json` is persistence-only here; matching heartbeats to live tmux state and extension timers belongs to later session/extension work.
 
 ## Navigation and flows
 

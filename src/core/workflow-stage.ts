@@ -1,6 +1,7 @@
 import { readdir, stat } from "node:fs/promises";
 import { basename, extname, isAbsolute, relative, resolve } from "node:path";
 import type { FeatureTicket } from "./features.js";
+import { ticketStateDir } from "./paths.js";
 
 export const WORKFLOW_STAGES = ["init", "prime", "plan", "execute", "review", "reflect", "commit", "done", "blocked"] as const;
 export type WorkflowStage = (typeof WORKFLOW_STAGES)[number];
@@ -183,11 +184,12 @@ function highestHint(hints: WorkflowStageHint[]): WorkflowStageHint | undefined 
 }
 
 async function readTicketHints(projectRoot: string, ticketId: string): Promise<WorkflowStageHint[]> {
-  const ticketDir = ticketArtifactDir(ticketId);
+  const ticketDirPath = ticketStateDir(projectRoot, ticketId);
+  const ticketDir = relative(resolve(projectRoot), ticketDirPath).replaceAll("\\", "/");
   let entries;
 
   try {
-    entries = await readdir(resolveProjectPath(projectRoot, ticketDir), { withFileTypes: true });
+    entries = await readdir(ticketDirPath, { withFileTypes: true });
   } catch (error) {
     if (isNotFoundError(error)) return [];
     throw new Error(`Unable to inspect ${ticketDir}: ${errorMessage(error)}`);
@@ -224,13 +226,6 @@ function isTerminalStatus(status: FeatureTicket["status"]): boolean {
   return status === "done" || status === "abandoned" || status === "superseded";
 }
 
-function ticketArtifactDir(ticketId: string): string {
-  if (ticketId === "." || ticketId === ".." || ticketId.includes("/") || ticketId.includes("\\")) {
-    throw new Error(`Ticket id "${ticketId}" cannot be used as an agent-work/tickets path segment`);
-  }
-  return `agent-work/tickets/${ticketId}`;
-}
-
 function resolveProjectPath(projectRoot: string, path: string): string {
   if (isAbsolute(path)) {
     throw new Error(`${path} must be relative to the project root`);
@@ -249,7 +244,12 @@ function resolveProjectPath(projectRoot: string, path: string): string {
 
 function isHistoryPath(path: string): boolean {
   const normalized = path.replaceAll("\\", "/");
-  return !isAbsolute(normalized) && !normalized.startsWith("../") && !normalized.includes("/../") && normalized.startsWith("agent-work/history/");
+  if (isAbsolute(normalized)) return false;
+
+  const parts = normalized.split("/");
+  if (parts.some((part) => part === "" || part === "." || part === "..")) return false;
+
+  return parts[0] === "agent-work" && parts[1] === "history" && parts.length > 2;
 }
 
 function isNotFoundError(error: unknown): boolean {

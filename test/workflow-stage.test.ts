@@ -81,6 +81,14 @@ test("derives pure workflow stages from feature rows, blockers, and artifact evi
   assert.equal(stages["execute-001"], "execute");
   assert.equal(stages["commit-001"], "commit");
   assert.equal(stages["inconsistent-001"], "init");
+  assert.equal(
+    deriveWorkflowStage({
+      ticket: { id: "tricky-history", status: "pending", plan_file: "agent-work/history/../plans/tricky.md" },
+      blockedBy: [],
+      blockedByMissing: [],
+    }).stage,
+    "plan",
+  );
 
   const blocked = snapshot.tickets.find((ticket) => ticket.ticket.id === "blocked-001");
   assert.deepEqual(blocked?.stage.blockedBy, ["blocker-001"]);
@@ -157,7 +165,7 @@ test("reads narrow workflow-stage artifact state from plan files and ticket hint
       readWorkflowStageArtifactState(projectRoot, { id: "flow-004", plan_file: "../outside.md" }),
       /outside the project root/,
     );
-    await assert.rejects(readWorkflowStageArtifactState(projectRoot, { id: "../flow-005" }), /path segment/);
+    await assert.rejects(readWorkflowStageArtifactState(projectRoot, { id: "../flow-005" }), /safe ticket id/);
   } finally {
     await rm(projectRoot, { recursive: true, force: true });
   }

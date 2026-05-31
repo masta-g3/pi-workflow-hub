@@ -1,0 +1,38 @@
+import { join, resolve } from "node:path";
+
+const SAFE_TICKET_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
+export function agentWorkDir(projectRoot: string): string {
+  return join(resolve(projectRoot), "agent-work");
+}
+
+export function ticketsStateDir(projectRoot: string): string {
+  return join(agentWorkDir(projectRoot), "tickets");
+}
+
+export function ticketStateDir(projectRoot: string, ticketId: string): string {
+  return join(ticketsStateDir(projectRoot), assertSafeTicketId(ticketId));
+}
+
+export function ticketSessionPath(projectRoot: string, ticketId: string): string {
+  return join(ticketStateDir(projectRoot, ticketId), "session.json");
+}
+
+export function ticketHeartbeatPath(projectRoot: string, ticketId: string): string {
+  return join(ticketStateDir(projectRoot, ticketId), "heartbeat.json");
+}
+
+export function ticketSessionLockPath(projectRoot: string, ticketId: string): string {
+  return join(ticketStateDir(projectRoot, ticketId), "session.lock");
+}
+
+export function ticketLogsDir(projectRoot: string, ticketId: string): string {
+  return join(ticketStateDir(projectRoot, ticketId), "logs");
+}
+
+export function assertSafeTicketId(ticketId: string): string {
+  if (!SAFE_TICKET_ID.test(ticketId)) {
+    throw new Error(`Expected a safe ticket id for agent-work/tickets path: ${JSON.stringify(ticketId)}`);
+  }
+  return ticketId;
+}

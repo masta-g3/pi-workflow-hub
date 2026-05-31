@@ -1,0 +1,188 @@
+import assert from "node:assert/strict";
+import { mkdir, rm, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { mkdtemp } from "node:fs/promises";
+import { writeJsonAtomic } from "../src/core/atomic-json.js";
+import { ticketHeartbeatPath, ticketSessionLockPath, ticketSessionPath } from "../src/core/paths.js";
+import {
+  emptyTicketSessionRegistry,
+  loadTicketSessionRegistry,
+  readWorkflowHeartbeat,
+  removeWorkflowSession,
+  saveTicketSessionRegistry,
+  updateTicketSessionRegistry,
+  upsertWorkflowSession,
+  withTicketSessionLock,
+  writeWorkflowHeartbeat,
+  type WorkflowHeartbeat,
+  type WorkflowSessionRecord,
+} from "../src/core/registry.js";
+
+async function tempProject(): Promise<string> {
+  return mkdtemp(join(tmpdir(), "wf-pi-registry-"));
+}
+
+function session(overrides: Partial<WorkflowSessionRecord> = {}): WorkflowSessionRecord {
+  return {
+    id: "session-1",
+    ticketId: "infra-003",
+    projectCwd: "/tmp/project",
+    tmuxSession: "wf-pi-ticket-session-1",
+    status: "starting",
+    createdAt: 10,
+    updatedAt: 10,
+    ...overrides,
+  };
+}
+
+function heartbeat(overrides: Partial<WorkflowHeartbeat> = {}): WorkflowHeartbeat {
+  return {
+    version: 1,
+    workflowSessionId: "session-1",
+    ticketId: "infra-003",
+    projectCwd: "/tmp/project",
+    state: "waiting",
+    stateSince: 20,
+    updatedAt: 30,
+    ...overrides,
+  };
+}
+
+test("missing session registry loads as empty v1 registry", async () => {
+  assert.deepEqual(await loadTicketSessionRegistry(await tempProject(), "infra-003"), emptyTicketSessionRegistry());
+});
+
+test("session registry save/load round trips a session record", async () => {
+  const projectRoot = await tempProject();
+  const registry = { version: 1 as const, session: session({ planFile: "agent-work/plans/infra-003.md" }) };
+
+  await saveTicketSessionRegistry(projectRoot, "infra-003", registry);
+
+  assert.deepEqual(await loadTicketSessionRegistry(projectRoot, "infra-003"), registry);
+});
+
+test("session registry rejects unsupported versions, corrupt JSON, and ticket mismatches with path context", async () => {
+  const projectRoot = await tempProject();
+  const path = ticketSessionPath(projectRoot, "infra-003");
+
+  await writeJsonAtomic(path, { version: 2, session: null });
+  await assert.rejects(() => loadTicketSessionRegistry(projectRoot, "infra-003"), /session\.json.*unsupported/);
+
+  await writeJsonAtomic(path, { version: 1, session: session({ ticketId: "other-001" }) });
+  await assert.rejects(() => loadTicketSessionRegistry(projectRoot, "infra-003"), /session\.json.*ticketId/);
+
+  await writeJsonAtomic(path, { version: 1, session: { ...session(), description: "canonical feature data does not belong here" } });
+  await assert.rejects(() => loadTicketSessionRegistry(projectRoot, "infra-003"), /session\.json.*description/);
+
+  await rm(path, { force: true });
+  await writeJsonAtomic(path, { version: 1, session: {} });
+  await assert.rejects(() => loadTicketSessionRegistry(projectRoot, "infra-003"), /session\.json.*id/);
+
+  await rm(path, { force: true });
+  await mkdir(join(projectRoot, "agent-work", "tickets", "infra-003"), { recursive: true });
+  await writeFile(path, "{", "utf8");
+  await assert.rejects(() => loadTicketSessionRegistry(projectRoot, "infra-003"), /session\.json.*JSON/);
+});
+
+test("updateTicketSessionRegistry serializes concurrent-like updates without losing mutations", async () => {
+  const projectRoot = await tempProject();
+  await saveTicketSessionRegistry(projectRoot, "infra-003", { version: 1, session: session({ error: "" }) });
+
+  const tokens = Array.from({ length: 10 }, (_, index) => `token-${index}`);
+  await Promise.all(
+    tokens.map((token, index) =>
+      updateTicketSessionRegistry(projectRoot, "infra-003", (registry) => {
+        assert.ok(registry.session);
+        return {
+          ...registry,
+          session: {
+            ...registry.session,
+            error: registry.session.error ? `${registry.session.error},${token}` : token,
+            updatedAt: 100 + index,
+          },
+        };
+      }),
+    ),
+  );
+
+  const final = await loadTicketSessionRegistry(projectRoot, "infra-003");
+  assert.deepEqual(new Set(final.session?.error?.split(",")), new Set(tokens));
+});
+
+test("ticket session locks time out and successful operations clean up", async () => {
+  const projectRoot = await tempProject();
+  const lockPath = ticketSessionLockPath(projectRoot, "infra-003");
+
+  await mkdir(lockPath, { recursive: true });
+  await assert.rejects(
+    () => withTicketSessionLock(projectRoot, "infra-003", async () => undefined, { timeoutMs: 20 }),
+    /session\.lock/,
+  );
+  await rm(lockPath, { recursive: true, force: true });
+
+  await updateTicketSessionRegistry(projectRoot, "infra-003", (registry) => registry);
+  await assert.rejects(() => stat(lockPath), /ENOENT/);
+});
+
+test("upsertWorkflowSession enforces one matching ticket session", () => {
+  const first = session();
+  const second = session({ tmuxSession: "wf-pi-ticket-updated", updatedAt: 20 });
+
+  assert.deepEqual(upsertWorkflowSession(emptyTicketSessionRegistry(), "infra-003", first), { version: 1, session: first });
+  assert.deepEqual(upsertWorkflowSession({ version: 1, session: first }, "infra-003", second), { version: 1, session: second });
+  assert.throws(() => upsertWorkflowSession({ version: 1, session: first }, "infra-003", session({ id: "session-2" })), /one active session/);
+  assert.throws(() => upsertWorkflowSession(emptyTicketSessionRegistry(), "infra-003", session({ ticketId: "other-001" })), /ticketId/);
+});
+
+test("saveTicketSessionRegistry rejects session ticket mismatches", async () => {
+  const projectRoot = await tempProject();
+  await assert.rejects(
+    () => saveTicketSessionRegistry(projectRoot, "infra-003", { version: 1, session: session({ ticketId: "other-001" }) }),
+    /ticketId/,
+  );
+});
+
+test("removeWorkflowSession clears the matching session and rejects unknown ids", () => {
+  const record = session();
+  assert.deepEqual(removeWorkflowSession({ version: 1, session: record }, record.id), {
+    registry: emptyTicketSessionRegistry(),
+    removed: record,
+  });
+  assert.throws(() => removeWorkflowSession(emptyTicketSessionRegistry(), "missing"), /Unknown session: missing/);
+});
+
+test("missing heartbeat returns undefined and heartbeat round trips", async () => {
+  const projectRoot = await tempProject();
+  assert.equal(await readWorkflowHeartbeat(projectRoot, "infra-003"), undefined);
+
+  const beat = heartbeat({ model: "gpt-5.5", provider: "openai" });
+  await writeWorkflowHeartbeat(projectRoot, "infra-003", beat);
+
+  assert.deepEqual(await readWorkflowHeartbeat(projectRoot, "infra-003"), beat);
+});
+
+test("heartbeat persistence rejects unsupported, corrupt, incomplete, invalid, and mismatched state", async () => {
+  const projectRoot = await tempProject();
+  const path = ticketHeartbeatPath(projectRoot, "infra-003");
+
+  await writeJsonAtomic(path, { ...heartbeat(), version: 2 });
+  await assert.rejects(() => readWorkflowHeartbeat(projectRoot, "infra-003"), /heartbeat\.json.*unsupported/);
+
+  await writeJsonAtomic(path, { ...heartbeat(), workflowSessionId: undefined });
+  await assert.rejects(() => readWorkflowHeartbeat(projectRoot, "infra-003"), /heartbeat\.json.*workflowSessionId/);
+
+  await writeJsonAtomic(path, { ...heartbeat(), state: "idle" });
+  await assert.rejects(() => readWorkflowHeartbeat(projectRoot, "infra-003"), /heartbeat\.json.*state/);
+
+  await writeJsonAtomic(path, { ...heartbeat(), ticketId: "other-001" });
+  await assert.rejects(() => readWorkflowHeartbeat(projectRoot, "infra-003"), /heartbeat\.json.*ticketId/);
+
+  await assert.rejects(() => writeWorkflowHeartbeat(projectRoot, "infra-003", heartbeat({ ticketId: "other-001" })), /ticketId/);
+
+  await rm(path, { force: true });
+  await mkdir(join(projectRoot, "agent-work", "tickets", "infra-003"), { recursive: true });
+  await writeFile(path, "{", "utf8");
+  await assert.rejects(() => readWorkflowHeartbeat(projectRoot, "infra-003"), /heartbeat\.json.*JSON/);
+});
