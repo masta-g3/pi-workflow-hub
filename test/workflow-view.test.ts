@@ -171,8 +171,8 @@ test("workflow dashboard render creates xl and lg three-pane dashboard cards", (
   assert.match(xl, /METADATA/);
   assert.match(xl, /2 tickets • 1 blocked • 1 hidden/);
   assert.match(xl, /▶ dash\s+2v\s+1a\s+1h/);
-  assert.match(xl, /> dash-002\s+P2\s+PLAN\s+in_progress\s+model: —/);
-  assert.match(xl, /dash-003\s+P2\s+BLOCKED\s+model: —/);
+  assert.match(xl, /> dash-002\s+P2\s+I→\[P\]→e→r→f→c\s+ACTIVE\s+model: —/);
+  assert.match(xl, /dash-003\s+P2\s+!I→p→e→r→f→c\s+BLOCKED\s+model: —/);
   assert.doesNotMatch(xl, /BLOCKED\s+BLOCKED/);
   assert.match(xl, /blocked: dash-002/);
   assert.doesNotMatch(xl, /\u001B\[/);
@@ -180,8 +180,115 @@ test("workflow dashboard render creates xl and lg three-pane dashboard cards", (
   const lg = renderWorkflowDashboard({ snapshot, columns: 100, rows: 30, selectedEpicId: "dash", selectedTicketId: "dash-002" });
   assert.match(lg, /EPICS\s+│\s+EPIC: dash/);
   assert.match(lg, /TICKET dash-002/);
-  assert.match(lg, /> dash-002 P2 PLAN in_progress model: —/);
+  assert.match(lg, /> dash-002 P2 I→\[P\]→e→r→f→c ACTIVE/);
   assert.match(lg, /AGENT SESSIONS/);
+});
+
+test("workflow dashboard render shows workflow timeline and status grammar", () => {
+  const tickets: FeatureTicket[] = [
+    {
+      id: "grammar-blocker",
+      status: "pending",
+      description: "Dependency not done",
+      priority: 9,
+      depends_on: [],
+      epic: "grammar",
+    },
+    {
+      id: "grammar-pending",
+      status: "pending",
+      description: "Ready for planning",
+      priority: 1,
+      depends_on: [],
+      epic: "grammar",
+    },
+    {
+      id: "grammar-active",
+      status: "in_progress",
+      description: "Executing workflow grammar",
+      priority: 1,
+      depends_on: [],
+      epic: "grammar",
+      plan_file: "agent-work/plans/grammar-active.md",
+    },
+    {
+      id: "grammar-blocked",
+      status: "pending",
+      description: "Blocked by dependency",
+      priority: 1,
+      depends_on: ["grammar-blocker"],
+      epic: "grammar",
+    },
+    {
+      id: "grammar-done",
+      status: "done",
+      description: "Committed grammar",
+      priority: 1,
+      depends_on: [],
+      epic: "grammar",
+      plan_file: "agent-work/history/grammar-done.md",
+    },
+    {
+      id: "grammar-abandoned",
+      status: "abandoned",
+      description: "Dropped grammar path",
+      priority: 1,
+      depends_on: [],
+      epic: "grammar",
+    },
+  ];
+  const snapshot = buildWorkflowSnapshot(tickets, {
+    showCompleted: true,
+    stageArtifactsByTicketId: {
+      "grammar-active": { planFile: { path: "agent-work/plans/grammar-active.md", exists: true, kind: "plan" } },
+    },
+  });
+
+  const output = renderWorkflowDashboard({
+    snapshot,
+    columns: 150,
+    rows: 45,
+    state: { ...defaultDashboardState, showCompleted: true, selectedEpicId: "grammar", selectedTicketId: "grammar-active" },
+  });
+
+  assert.match(output, /grammar-pending\s+P1\s+\[I\]→p→e→r→f→c\s+PENDING\s+model: —/);
+  assert.match(output, /> grammar-active\s+P1\s+I→P→\[E\]→r→f→c\s+ACTIVE\s+model: —/);
+  assert.match(output, /grammar-done\s+P1\s+I→P→E→R→F→C✓\s+COMMITTED\s+model: —/);
+  assert.match(output, /grammar-blocked\s+P1\s+!I→p→e→r→f→c\s+BLOCKED\s+model: —/);
+  assert.match(output, /grammar-abandoned\s+P1\s+I→P→E→R→F→C×\s+ABANDONED\s+model: —/);
+  assert.match(output, /WORKFLOW/);
+  assert.match(output, /timeline I→P→\[E\]→r→f→c/);
+  assert.match(output, /status ACTIVE\s+stage execute/);
+  assert.match(output, /evidence active plan file exists/);
+  assert.doesNotMatch(output, /in_progress/);
+  assert.doesNotMatch(output, /\u001B\[/);
+
+  const statusFiltered = renderWorkflowDashboard({
+    snapshot,
+    columns: 150,
+    rows: 45,
+    state: { ...defaultDashboardState, showCompleted: true, filter: { text: "", statuses: ["in_progress"], model: "" } },
+  });
+  assert.match(statusFiltered, /filter: status:ACTIVE/);
+  assert.doesNotMatch(statusFiltered, /in_progress/);
+
+  const blocked = renderWorkflowDashboard({
+    snapshot,
+    columns: 150,
+    rows: 45,
+    state: { ...defaultDashboardState, showCompleted: true, selectedEpicId: "grammar", selectedTicketId: "grammar-blocked" },
+  });
+  assert.match(blocked, /timeline !I→p→e→r→f→c/);
+  assert.match(blocked, /status BLOCKED\s+stage blocked/);
+  assert.match(blocked, /blocked by grammar-blocker/);
+  assert.match(blocked, /evidence blocked by incomplete dependencies: grammar/);
+
+  const lines = renderWorkflowDashboardLines({ snapshot, columns: 100, rows: 30, selectedEpicId: "grammar", selectedTicketId: "grammar-active", state: { ...defaultDashboardState, showCompleted: true } });
+  assert.equal(lines.every((line) => visibleWidth(line) === 100), true);
+  const arrowLine = lines.find((line) => line.includes("I→P→[E]→r→f→c"));
+  assert.ok(arrowLine);
+  assert.equal(visibleWidth(arrowLine), 100);
+  assert.match(lines.join("\n"), /> grammar-active\s+P1\s+I→P→\[E\]→r→f→c\s+ACTIVE/);
 });
 
 test("workflow dashboard render shows completed, filter, model, and no-match affordances", () => {
@@ -196,7 +303,7 @@ test("workflow dashboard render shows completed, filter, model, and no-match aff
   });
   assert.match(completed, /completed: shown/);
   assert.match(completed, /▶ dash\s+3v\s+1a\s+1\/3d/);
-  assert.match(completed, /> dash-001\s+P1\s+DONE\s+model: —/);
+  assert.match(completed, /> dash-001\s+P1\s+I→P→E→R→F→C✓\s+COMMITTED\s+model: —/);
 
   const filtered = renderWorkflowDashboard({
     snapshot,

@@ -5,6 +5,7 @@ import {
   resolveDashboardView,
   type DashboardFilterState,
   type DashboardState,
+  type DashboardStatusFilter,
   type DashboardTicketCard,
   type DashboardView,
   type ResolveDashboardViewOptions,
@@ -36,7 +37,7 @@ export function renderWorkflowDashboardLines(input: DashboardRenderInput): strin
   const view = resolveDashboardView(input.snapshot, renderState(input), { modelByTicketId: input.modelByTicketId });
   const top = renderTopStrip({ ...input, columns: layout.columns }, view, styles);
   const footer = renderFooter(layout.columns, styles);
-  const lines = "epicWidth" in layout ? [top, ...renderThreePaneBody(view, layout), footer] : [top, ...renderResizeBody(layout.columns, layout.rows - 2, layout.reason), footer];
+  const lines = "epicWidth" in layout ? [top, ...renderThreePaneBody(view, layout, styles), footer] : [top, ...renderResizeBody(layout.columns, layout.rows - 2, layout.reason), footer];
 
   return normalizeLines(lines, layout.columns, layout.rows);
 }
@@ -82,10 +83,10 @@ function renderResizeBody(columns: number, rows: number, reason: "too-narrow" | 
   });
 }
 
-function renderThreePaneBody(view: DashboardView, layout: ThreePaneLayout): string[] {
+function renderThreePaneBody(view: DashboardView, layout: ThreePaneLayout, styles: DashboardStyles): string[] {
   const epicLines = padPane(renderEpicPane(view), layout.epicWidth, layout.bodyRows);
-  const ticketLines = padPane(renderTicketPane(view, layout), layout.ticketWidth, layout.bodyRows);
-  const detailLines = padPane(renderDetailPane(view), layout.detailWidth, layout.bodyRows);
+  const ticketLines = padPane(renderTicketPane(view, layout, styles), layout.ticketWidth, layout.bodyRows);
+  const detailLines = padPane(renderDetailPane(view, styles), layout.detailWidth, layout.bodyRows);
 
   return Array.from({ length: layout.bodyRows }, (_, index) => `${epicLines[index] ?? blank(layout.epicWidth)}│${ticketLines[index] ?? blank(layout.ticketWidth)}│${detailLines[index] ?? blank(layout.detailWidth)}`);
 }
@@ -108,7 +109,7 @@ function renderEpicPane(view: DashboardView): string[] {
   return lines;
 }
 
-function renderTicketPane(view: DashboardView, layout: ThreePaneLayout): string[] {
+function renderTicketPane(view: DashboardView, layout: ThreePaneLayout, styles: DashboardStyles): string[] {
   if (!view.selectedEpic) {
     const lines = ["", " EPIC: —", ` ${view.totals.visibleTickets} tickets`, ""];
     const filter = filterSummary(view.state.filter);
@@ -137,28 +138,28 @@ function renderTicketPane(view: DashboardView, layout: ThreePaneLayout): string[
   }
 
   for (const ticket of view.selectedEpic.tickets) {
-    lines.push(...renderTicketCard(ticket, layout.tier));
+    lines.push(...renderTicketCard(ticket, layout.tier, styles));
   }
 
   return lines;
 }
 
-function renderTicketCard(ticket: DashboardTicketCard, tier: ThreePaneLayout["tier"]): string[] {
+function renderTicketCard(ticket: DashboardTicketCard, tier: ThreePaneLayout["tier"], styles: DashboardStyles): string[] {
   const marker = ticket.selected ? ">" : " ";
-  const stage = ticket.stage.toUpperCase();
-  const status = ticket.statusLabel.toUpperCase() === stage ? "" : ` ${ticket.statusLabel}`;
+  const timeline = workflowTimelineField(ticket.ticket, styles);
+  const status = workflowStatusLabel(ticket.ticket, styles);
   const model = `model: ${ticket.modelLabel}`;
 
   if (tier === "lg") {
     const blockers = ticket.blockedBy.length > 0 ? ` blocked:${ticket.blockedBy.join(",")}` : "";
-    return [` ${marker} ${ticket.id} P${ticket.priority} ${stage}${status} ${model}${blockers} ${ticket.description}`];
+    return [` ${marker} ${ticket.id} P${ticket.priority} ${timeline} ${status} ${model}${blockers} ${ticket.description}`];
   }
 
   const blockers = ticket.blockedBy.length > 0 ? `blocked: ${ticket.blockedBy.join(", ")}` : "ready";
-  return [` ${marker} ${ticket.id}  P${ticket.priority}  ${stage}${status}   ${model}`, `   ${blockers}  ${ticket.artifactLabel}  ${ticket.description}`];
+  return [` ${marker} ${ticket.id}  P${ticket.priority}  ${timeline}  ${status}   ${model}`, `   ${blockers}  ${ticket.artifactLabel}  ${ticket.description}`];
 }
 
-function renderDetailPane(view: DashboardView): string[] {
+function renderDetailPane(view: DashboardView, styles: DashboardStyles): string[] {
   const ticket = view.selectedTicket?.ticket;
   if (!ticket) {
     return [
@@ -177,9 +178,10 @@ function renderDetailPane(view: DashboardView): string[] {
     ];
   }
 
-  const lines = ["", ` TICKET ${ticket.ticket.id} ${statusLabel(ticket)}`];
+  const lines = ["", ` TICKET ${ticket.ticket.id} ${workflowStatusLabel(ticket, styles)}`];
   lines.push(...wrapTextWithAnsi(` ${ticket.ticket.description}`, 80).slice(0, 2));
-  lines.push("", " SUMMARY", ` ${ticket.artifact.kind}: ${ticket.artifact.path}`, ` stage: ${ticket.stage.stage}`);
+  lines.push("", " SUMMARY", ` ${ticket.artifact.kind}: ${ticket.artifact.path}`);
+  lines.push("", ...workflowExplanationLines(ticket, styles));
   lines.push("", " AGENT SESSIONS (tmux)", " No live session data in render model");
   lines.push("", " METADATA", ` Priority P${ticket.ticket.priority}  Created ${ticket.ticket.created_at ?? "—"}  Completed ${ticket.ticket.completed_at ?? "—"}`);
   lines.push(` Dependencies ${ticket.ticket.depends_on.length > 0 ? ticket.ticket.depends_on.join(", ") : "—"}`);
@@ -197,17 +199,76 @@ function emptyMessage(view: DashboardView): string {
 function filterSummary(filter: DashboardFilterState): string {
   const parts = [];
   if (filter.text.trim()) parts.push(filter.text.trim());
-  if (filter.statuses.length > 0) parts.push(`status:${filter.statuses.join(",")}`);
+  if (filter.statuses.length > 0) parts.push(`status:${filter.statuses.map(filterStatusLabel).join(",")}`);
   if (filter.model.trim()) parts.push(`model:${filter.model.trim()}`);
   return parts.join(" ");
 }
 
-function statusLabel(ticket: WorkflowTicket): string {
-  if (ticket.blocked) return "BLOCKED";
-  if (ticket.ticket.status === "in_progress") return "ACTIVE";
-  if (ticket.ticket.status === "done") return "COMMITTED";
-  return ticket.ticket.status.toUpperCase();
+function filterStatusLabel(status: DashboardStatusFilter): string {
+  if (status === "pending") return "PENDING";
+  if (status === "in_progress") return "ACTIVE";
+  if (status === "done") return "COMMITTED";
+  if (status === "abandoned") return "ABANDONED";
+  if (status === "superseded") return "SUPERSEDED";
+  if (status === "blocked") return "BLOCKED";
+  return status;
 }
+
+function workflowExplanationLines(ticket: WorkflowTicket, styles: DashboardStyles): string[] {
+  const lines = [" WORKFLOW", ` timeline ${workflowTimeline(ticket, styles)}`, ` status ${workflowStatusLabel(ticket, styles)}  stage ${ticket.stage.stage}`];
+  const blockers = [...ticket.blockedBy, ...ticket.blockedByMissing];
+  if (blockers.length > 0) lines.push(` blocked by ${blockers.join(", ")}`);
+  lines.push(...ticket.stage.evidence.slice(0, 2).map((item) => ` evidence ${item.detail}`));
+  return lines;
+}
+
+function workflowTimeline(ticket: WorkflowTicket, styles: DashboardStyles): string {
+  if (ticket.ticket.status === "done") return styles.success("I→P→E→R→F→C✓");
+  if (ticket.ticket.status === "abandoned" || ticket.ticket.status === "superseded") return styles.dim("I→P→E→R→F→C×");
+  if (ticket.blocked) return styles.warning("!I→p→e→r→f→c");
+
+  const activeIndex = workflowSlotIndex(ticket.stage.stage);
+  const timeline = TIMELINE_SLOTS.map((slot, index) => {
+    if (index < activeIndex) return slot.done;
+    if (index === activeIndex) return `[${slot.done}]`;
+    return slot.future;
+  }).join("→");
+
+  return ticket.ticket.status === "in_progress" ? styles.accent(timeline) : styles.muted(timeline);
+}
+
+function workflowTimelineField(ticket: WorkflowTicket, styles: DashboardStyles): string {
+  return fit(workflowTimeline(ticket, styles), WORKFLOW_TIMELINE_WIDTH);
+}
+
+function workflowStatusLabel(ticket: WorkflowTicket, styles: DashboardStyles): string {
+  if (ticket.ticket.status === "done") return styles.success("COMMITTED");
+  if (ticket.ticket.status === "abandoned") return styles.dim("ABANDONED");
+  if (ticket.ticket.status === "superseded") return styles.dim("SUPERSEDED");
+  if (ticket.blocked) return styles.warning("BLOCKED");
+  if (ticket.ticket.status === "in_progress") return styles.accent("ACTIVE");
+  return styles.muted("PENDING");
+}
+
+function workflowSlotIndex(stage: WorkflowTicket["stage"]["stage"]): number {
+  if (stage === "plan") return 1;
+  if (stage === "execute") return 2;
+  if (stage === "review") return 3;
+  if (stage === "reflect") return 4;
+  if (stage === "commit") return 5;
+  return 0;
+}
+
+const WORKFLOW_TIMELINE_WIDTH = 13;
+
+const TIMELINE_SLOTS = [
+  { done: "I", future: "i" },
+  { done: "P", future: "p" },
+  { done: "E", future: "e" },
+  { done: "R", future: "r" },
+  { done: "F", future: "f" },
+  { done: "C", future: "c" },
+] as const;
 
 function padPane(lines: string[], width: number, rows: number): string[] {
   const fitted = lines.map((line) => fit(line, width));

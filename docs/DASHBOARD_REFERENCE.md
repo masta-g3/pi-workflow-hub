@@ -124,22 +124,54 @@ If no live Pi session exists for the ticket, leave the model field empty or show
 
 ### Status semantics
 
-Recommended status rendering:
+Status rendering uses user-facing grammar labels rather than raw `features.yaml` values:
 
-| Status | Meaning | Default visual tone |
-| --- | --- | --- |
-| `pending` | Ready or waiting to be started | neutral/muted |
-| `in_progress` | Active workflow ticket | accent/blue |
-| `done` | Completed and committed | success/green |
-| `abandoned` | Intentionally dropped | dim |
-| `superseded` | Replaced by another ticket | dim |
-| blocked derived state | Dependencies incomplete | warning/yellow |
+| Status input | Display label | Meaning | Default visual tone |
+| --- | --- | --- | --- |
+| `pending` | `PENDING` | Ready or waiting to be started | neutral/muted |
+| `in_progress` | `ACTIVE` | Active workflow ticket | accent/blue |
+| `done` | `COMMITTED` | Completed and committed | success/green |
+| `abandoned` | `ABANDONED` | Intentionally dropped | dim |
+| `superseded` | `SUPERSEDED` | Replaced by another ticket | dim |
+| blocked derived state | `BLOCKED` | Dependencies incomplete | warning/yellow |
 
-`blocked` is not a canonical `features.yaml` status. It should be derived from `depends_on` references whose tickets are not terminal-successful.
+`blocked` is not a canonical `features.yaml` status. It should be derived from `depends_on` references whose tickets are not terminal-successful. Terminal statuses take display precedence over derived blockers, so a terminal ticket never renders as `BLOCKED`.
+
+Status filters and summary text should use the same display labels (`ACTIVE`, `COMMITTED`, etc.) to avoid leaking raw values such as `in_progress` into the UI.
 
 ### Workflow stage semantics
 
 The displayed workflow stage should come from durable project evidence, not live tmux/Pi session activity. Use the core stage model to classify tickets as `init`, `prime`, `plan`, `execute`, `review`, `reflect`, `commit`, `done`, or `blocked` from feature status, dependency blockers, `plan_file`, history paths, and explicit ticket-local phase hints. Show live session state separately in the active agent session summary.
+
+### Workflow progress timeline
+
+Ticket rows and the selected-ticket detail panel render the workflow stage as a deterministic six-slot timeline:
+
+```text
+I→P→E→R→F→C
+```
+
+Slot meanings:
+
+| Slot | Meaning | Core stage mapping |
+| --- | --- | --- |
+| `I` | Init / prime | `init`, `prime` |
+| `P` | Plan | `plan` |
+| `E` | Execute | `execute` |
+| `R` | Review | `review` |
+| `F` | Reflect | `reflect` |
+| `C` | Commit | `commit`, successful terminal `done` |
+
+Rendering grammar:
+
+- Active work brackets the current slot, e.g. `I→P→[E]→r→f→c`.
+- Completed prior slots are uppercase; future slots are lowercase.
+- Pending work with no durable artifact starts at `[I]→p→e→r→f→c`.
+- Committed work renders `I→P→E→R→F→C✓`.
+- Abandoned or superseded work renders `I→P→E→R→F→C×` with dim tone.
+- Blocked work renders `!I→p→e→r→f→c` with warning tone because blocked interrupts progress before the next durable phase.
+
+Blocked timeline rendering does not show a separate last-durable-stage position.
 
 ### Sorting
 
@@ -187,6 +219,8 @@ Artifact path rules:
 | Done / commit archive | archived history path, usually under `agent-work/history/` |
 
 If the feature points at a missing file, show the expected path with a warning state instead of silently hiding it.
+
+The selected-ticket detail should also include a compact workflow explanation near the summary: timeline, status label, derived stage, blocker ids when present, and one or two evidence lines from stage derivation. This explains why a ticket is active, completed, or blocked without mixing in live session state.
 
 ### Box 3.2: Feature / plan / history preview
 

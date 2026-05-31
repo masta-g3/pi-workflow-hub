@@ -222,7 +222,7 @@ function toTicketCard(ticket: WorkflowTicket, index: number, selected: boolean, 
     selected,
     index,
     status: ticket.ticket.status,
-    statusLabel: ticket.blocked ? "BLOCKED" : ticket.ticket.status,
+    statusLabel: dashboardStatusLabel(ticket),
     stage: ticket.stage.stage,
     priority: ticket.ticket.priority,
     epic: ticket.epic,
@@ -234,6 +234,15 @@ function toTicketCard(ticket: WorkflowTicket, index: number, selected: boolean, 
     modelLabel: modelLabel(options, ticket.ticket.id),
     ticket,
   };
+}
+
+function dashboardStatusLabel(ticket: WorkflowTicket): string {
+  if (ticket.ticket.status === "done") return "COMMITTED";
+  if (ticket.ticket.status === "abandoned") return "ABANDONED";
+  if (ticket.ticket.status === "superseded") return "SUPERSEDED";
+  if (ticket.blocked) return "BLOCKED";
+  if (ticket.ticket.status === "in_progress") return "ACTIVE";
+  return "PENDING";
 }
 
 function selectVisibleCandidate(
