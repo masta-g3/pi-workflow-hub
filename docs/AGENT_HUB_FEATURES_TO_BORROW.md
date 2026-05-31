@@ -1,352 +1,8 @@
-# Agent Hub Features to Borrow
+# Agent Hub Reuse Map
 
-This document records which `pi-agent-hub` capabilities should be ported, adapted, shared, deferred, or skipped for `wf-pi-extension`.
+This document is the checked-in reuse map for adapting infrastructure from the read-only Agent Hub reference repo at `../pi-command-center` (`package.json` name: `pi-agent-hub`) into `wf-pi-extension`.
 
-Source project inspected: `../pi-command-center` (`package.json` name: `pi-agent-hub`).
-
-Relevant Agent Hub docs/code:
-
-- `../pi-command-center/docs/FEATURES.md`
-- `../pi-command-center/docs/CONFIG.md`
-- `../pi-command-center/docs/STRUCTURE.md`
-- `../pi-command-center/src/core/tmux.ts`
-- `../pi-command-center/src/app/session-commands.ts`
-- `../pi-command-center/src/extension/index.ts`
-- `../pi-command-center/src/core/registry.ts`
-- `../pi-command-center/src/core/status.ts`
-- `../pi-command-center/src/skills/attach.ts`
-- `../pi-command-center/src/mcp/config.ts`
-- `../pi-command-center/src/tui/*`
-
-## Summary recommendation
-
-`wf-pi-extension` should reuse Agent Hub's **tmux/Pi process substrate**, **heartbeat model**, **restart/attach behavior**, **Skills/MCP project attachment**, and **small TUI primitives**. It should not copy the generic session-dashboard product model wholesale. In this project, epics and tickets from `agent-work/features.yaml` are the source of truth; sessions are secondary operational state attached to tickets.
-
-## Borrowing matrix
-
-| Agent Hub capability | Recommendation | Why |
-| --- | --- | --- |
-| Stable dashboard tmux session | Port/adapt early | `wf-pi` needs one persistent control-center tmux session, just like `pi-hub`. |
-| Managed ticket Pi tmux sessions | Port/adapt early | Core behavior: selected ticket opens/creates a dedicated Pi session. |
-| Inside-tmux attach/switch behavior | Port/adapt early | `Enter` should switch to ticket session when already inside tmux and attach when outside. |
-| `Ctrl+Q` return binding | Port/adapt early | Essential dashboard loop: work in ticket session, return to workflow dashboard. |
-| Session heartbeat extension | Port/adapt early | Needed for live state: running/waiting/idle/error, session file, Pi session id, model/theme later. |
-| Status reducer | Port/adapt early | Agent Hub already solves stale heartbeat vs tmux activity vs acknowledged waiting state. |
-| Restart selected session | Port/adapt early | Ticket sessions need restart/resume behavior. |
-| Fresh/new conversation restart | Port/adapt early | Useful when a ticket session should be reset while keeping the ticket row. |
-| Restart all | Defer | Useful eventually, but less important than selected-ticket flow. |
-| Direct send/prompt into session | Port/adapt | Useful for sending workflow prompts without opening a ticket session. |
-| Delete/forget session | Port/adapt | Needed to clean stale ticket sessions while preserving ticket/history files. |
-| Rename session | Adapt lightly | Ticket title should mostly derive from ticket id/description; manual aliases can be optional. |
-| Sync title from Pi `/name` | Defer/skip | Ticket identity should come from `features.yaml`, not Pi session names. |
-| Groups and group rename | Skip as-is | Epics replace Agent Hub groups. Do not maintain a second grouping model. |
-| Manual row reorder | Adapt cautiously | Ticket ordering should come from epic/status/priority/file order, not generic session order. |
-| Fork session | Defer | Useful for experiment branches but not necessary for first workflow dashboard. |
-| Hub-owned worktrees | Defer | Valuable for isolated implementation tickets, but high complexity and Git-risky for MVP. |
-| Multi-repo workspaces | Defer | Some tickets span repos, but workflow model should work for one project first. |
-| Project Skills picker | Port/share | User explicitly wants skill attachment; existing project-level state works well. |
-| MCP picker and config | Port/share | User explicitly wants MCP attachment; existing catalog/project state is reusable. |
-| MCP pooled daemon | Defer | Advanced optimization; direct MCP enablement is enough initially. |
-| Subagent rows | Adapt later | Could show child agents in the ticket activity box, but ticket sessions come first. |
-| Theme snapshot and dashboard theming | Port/adapt | Keeps dashboard visually Pi-native and consistent with active sessions. |
-| tmux chrome/status bars | Port/adapt | Useful for clear `Ctrl+Q return` hints and active ticket context. |
-| Two-column picker UI | Share/port | Good fit for Skills/MCP enabled-vs-available selectors. |
-| Text input/form primitives | Share/port | Reusable for filters, prompts, and small dialogs. |
-| Repo picker/history | Defer | Less relevant to project-local workflow dashboard. |
-| Session prelude | Port/adapt | Useful machine-local setup before launching ticket Pi sessions. |
-| Install diagnostics/doctor | Defer | Nice for packaged release, not critical for first feature epics. |
-
-## Components to port or share first
-
-### 1. tmux lifecycle and attachment
-
-Agent Hub files:
-
-- `src/core/tmux.ts`
-- `src/app/actions.ts`
-- `src/app/dashboard.ts`
-- `src/core/names.ts`
-
-Needed behaviors:
-
-- Create/attach/switch to one stable dashboard tmux session.
-- Create ticket-scoped Pi sessions with stable tmux names.
-- If already inside tmux, switch the current client instead of nesting attaches.
-- Configure dashboard and ticket-session tmux status bars.
-- Install a temporary return binding so `Ctrl+Q` returns from a ticket Pi session to the dashboard.
-
-Workflow adaptation:
-
-- Dashboard tmux name should be workflow-specific, for example `wf-pi` or `wf-pi-<project-slug>`.
-- Ticket tmux names should include a stable ticket/session id, not the feature id raw if it can contain unsafe characters.
-- Ticket status bar should show ticket id, short title, model, and `Ctrl+Q return`.
-
-### 2. Pi process launch and restart
-
-Agent Hub files:
-
-- `src/core/pi-process.ts`
-- `src/app/session-commands.ts`
-- `src/core/extension-path.ts`
-- `src/core/config.ts`
-
-Needed behaviors:
-
-- Build `pi --extension <wf-extension>` args consistently.
-- Resume existing Pi session files when restarting normally.
-- Support a fresh/new-conversation restart by clearing Pi session metadata while keeping the ticket session record.
-- Optionally run a configured shell prelude before Pi starts.
-
-Workflow adaptation:
-
-- Initial prompt should be ticket-aware, for example: `Prime ticket <id> from agent-work/features.yaml` or the next workflow-step prompt.
-- A ticket session record should bind to `ticketId`, `projectCwd`, current `plan_file`, and Pi session metadata.
-
-### 3. Heartbeat and live status
-
-Agent Hub files:
-
-- `src/extension/index.ts`
-- `src/core/status.ts`
-- `src/core/types.ts`
-
-Needed behaviors:
-
-- Ticket Pi sessions publish heartbeat files.
-- Dashboard computes `starting`, `running`, `waiting`, `idle`, `error`, `stopped`.
-- Heartbeat includes Pi session file/id and updated timestamp.
-- Dashboard can mark waiting sessions acknowledged when opened.
-
-Workflow adaptation:
-
-- Heartbeat should include `ticketId` and eventually active model/provider.
-- Activity summary in the right column should use heartbeat/session registry data.
-- The status reducer should remain pure and tested.
-
-Open design question:
-
-- Agent Hub does not currently expose the selected model directly in its heartbeat. `wf-pi-extension` needs a model label in the ticket list. We should extend the workflow heartbeat to include provider/model when Pi exposes it through extension context or model-select events.
-
-### 4. Registry and atomic state
-
-Agent Hub files:
-
-- `src/core/registry.ts`
-- `src/core/atomic-json.ts`
-- `src/core/paths.ts`
-
-Needed behaviors:
-
-- Persist dashboard-managed session rows.
-- Use atomic writes and a small registry lock for concurrent updates.
-- Keep heartbeat files separate from registry rows.
-
-Workflow adaptation:
-
-- `agent-work/features.yaml` remains the ticket source of truth.
-- Registry stores only operational session state tied to ticket ids.
-- Prefer project-local workflow state unless cross-project operation forces global state.
-
-Possible project-local paths:
-
-```text
-agent-work/tickets/<ticket-id>/session.json
-agent-work/tickets/<ticket-id>/heartbeat.json
-agent-work/tickets/<ticket-id>/logs/
-```
-
-Possible global paths if needed:
-
-```text
-~/.pi/agent/wf-pi/projects/<project-hash>/registry.json
-~/.pi/agent/wf-pi/projects/<project-hash>/heartbeats/<session-id>.json
-```
-
-Recommendation: start project-local for transparency, then add global cache only if tmux/session lifecycle needs it.
-
-### 5. Skills picker
-
-Agent Hub files:
-
-- `src/skills/attach.ts`
-- `src/skills/catalog.ts`
-- `src/tui/two-column-picker.ts`
-
-Needed behaviors:
-
-- Show enabled and available skills in a two-column picker.
-- Attach selected skills into the project so Pi can load them.
-- Support editing the skill pool path later.
-
-Workflow adaptation:
-
-- Skills are project-scoped, not ticket-scoped, unless Pi later supports clean ticket-scoped resource overlays.
-- The dashboard should clearly say that ticket sessions may need restart after changing skills.
-
-### 6. MCP picker and registration
-
-Agent Hub files:
-
-- `src/mcp/config.ts`
-- `src/mcp/register-tools.ts`
-- `src/mcp/direct-client.ts`
-- `src/mcp/adapter.ts`
-- `src/tui/two-column-picker.ts`
-
-Needed behaviors:
-
-- Read MCP catalog.
-- Write enabled MCP servers for the selected project.
-- Register enabled MCP tools from the Pi extension.
-
-Workflow adaptation:
-
-- MCP state should remain project-scoped initially.
-- Ticket sessions should show enabled MCP count in their activity/metadata area.
-- Pooled MCP can wait until direct MCP support is working.
-
-### 7. TUI primitives
-
-Agent Hub files:
-
-- `src/tui/text-input.ts`
-- `src/tui/form.ts`
-- `src/tui/two-column-picker.ts`
-- `src/tui/layout.ts`
-- `src/tui/theme.ts`
-
-Useful pieces:
-
-- Cursor-aware text input.
-- Small forms and dialogs.
-- Two-column enabled/available picker.
-- Width-safe truncation and ANSI-safe padding.
-- Theme token helpers.
-
-Workflow adaptation:
-
-- Do not port `sessions-view.ts` wholesale. Its modes and assumptions are session-first.
-- Build a new workflow-specific view with three core regions: epic sidebar, ticket list, right detail column.
-- Reuse only primitives that are independent of generic session management.
-
-## Features to adapt, not copy directly
-
-### Epics replace groups
-
-Agent Hub groups are arbitrary labels for sessions. `wf-pi-extension` should not copy this directly because epics already group tickets in `features.yaml`.
-
-Adapted behavior:
-
-- Left sidebar = epic groups.
-- No separate group rename/move flow in MVP.
-- Moving a ticket to another epic should be a feature-file edit action later, not a session grouping action.
-
-### Ticket ordering replaces session ordering
-
-Agent Hub supports manual session order. Workflow ticket order should derive from:
-
-1. Completed visibility setting.
-2. Epic selection.
-3. Status and blocker state.
-4. Priority.
-5. Original YAML file order.
-
-Manual reordering can be deferred because it implies editing `features.yaml` order or priority.
-
-### Rename is less important
-
-Agent Hub titles are manually managed session labels. Workflow session labels should derive from ticket id and description. Manual rename can exist as a session alias, but it should not obscure ticket identity.
-
-### Forking is not an MVP workflow action
-
-Forking an existing Pi conversation may be valuable for exploratory alternatives, but the dashboard first needs reliable ticket sessions and workflow artifacts.
-
-## Features to defer
-
-### Worktrees
-
-Hub-owned worktree sessions are powerful but risky/complex:
-
-- Git cleanliness checks.
-- Branch creation and merge/discard flows.
-- Worktree cleanup.
-- Failure modes with dirty repos.
-
-Recommendation: defer until after basic ticket sessions and workflow actions are stable.
-
-Potential future value:
-
-- One ticket = one isolated branch/worktree.
-- Commit workflow can merge or archive worktree state.
-
-### Multi-repo workspaces
-
-Useful for cross-repo tickets, but the project-local `features.yaml` model should be proven first.
-
-Future behavior:
-
-- Ticket metadata references extra repos.
-- Ticket session launches in a symlink workspace.
-- Skills/MCP remain attached to primary project.
-
-### Pooled MCP
-
-Direct MCP registration is enough initially. Pooled MCP adds daemon lifecycle and socket state that is not necessary for dashboard MVP.
-
-### Repo history and repo picker
-
-Agent Hub supports generic new sessions across repos. `wf-pi-extension` starts from the current project; repo picking is not central.
-
-## Features to skip or avoid
-
-### Generic session groups
-
-Skip because epics are the grouping model.
-
-### Generic session dashboard rows as primary UI
-
-Skip because tickets are primary. Sessions should appear as status/activity attached to tickets.
-
-### Broad repo filesystem scanning
-
-Agent Hub intentionally avoids it and this project should too. The dashboard should read the current project's `agent-work/features.yaml`, not discover arbitrary projects by scanning the filesystem.
-
-### Separate empty group lifecycle
-
-Not relevant. Empty epics should exist only if represented in source data or future config.
-
-## Proposed first implementation sequence
-
-1. Pure workflow view model:
-   - parse features
-   - group by epic
-   - completed filtering
-   - ticket sorting
-   - selected artifact source
-2. Dashboard TUI shell:
-   - epic sidebar
-   - ticket list
-   - right detail boxes
-   - keyboard navigation and completed toggle
-3. Project-local ticket session registry:
-   - ticket id -> tmux session/Pi session metadata
-   - atomic writes
-4. tmux lifecycle:
-   - dashboard session
-   - ticket session launch/attach
-   - `Ctrl+Q` return
-5. Heartbeat/status:
-   - extension writes heartbeat
-   - dashboard renders activity box and model label
-6. Restart/delete/direct-send actions.
-7. Skills/MCP pickers.
-8. Deferred advanced features: fork, worktrees, multi-repo, pooled MCP.
-
-## Design rule
-
-Borrow Agent Hub infrastructure, not Agent Hub product semantics.
-
-In `wf-pi-extension`:
+The goal is to borrow proven infrastructure mechanics without turning `wf-pi-extension` into a generic session hub.
 
 ```text
 features.yaml ticket = source of truth
@@ -354,3 +10,555 @@ Pi/tmux session     = operational attachment to a ticket
 epic                = primary grouping model
 workflow artifact   = feature metadata, active plan, or archived history
 ```
+
+## Summary recommendation
+
+Reuse Agent Hub's tmux/Pi process substrate, heartbeat/status model, restart/attach behavior, project Skills/MCP attachment, theme/chrome helpers, and small TUI primitives. Adapt every copied behavior so the workflow ticket remains primary and the Pi/tmux session remains secondary operational state.
+
+Do not extract a shared package yet. Copy/adapt narrowly into `wf-pi-extension` when a follow-on ticket needs the code and add compatibility tests around the borrowed behavior.
+
+## Reuse principles
+
+1. **Ticket first, session second.** `agent-work/features.yaml` owns ticket identity, status, epic grouping, dependencies, and plan/history references.
+2. **Project-local by default.** Prefer transparent state under `agent-work/tickets/` unless tmux lifecycle or cross-project behavior proves global cache is necessary.
+3. **Pure core before TUI.** Keep parsing, sorting, status reduction, artifact selection, registry updates, and command generation testable without live tmux or Pi.
+4. **Centralize shelling.** All future tmux command strings belong in one core module; UI/controller code should call typed helpers.
+5. **Borrow behavior, not product semantics.** Agent Hub groups, generic session rows, repo history, fork/worktree flows, and title sync are not workflow primitives.
+6. **Keep extension loading idempotent.** Pi may load an installed package extension and an explicit `--extension` path in the same process.
+7. **Let invalid state surface.** Malformed YAML, corrupt registry files, missing MCP servers, and unmanaged skill paths should produce clear errors rather than silent fallbacks.
+
+## Agent Hub module inventory
+
+| Area | Agent Hub source | Classification | Workflow reason |
+| --- | --- | --- | --- |
+| Names/env | `src/core/names.ts` | copy-adapt early | Central constants prevent accidental `pi-agent-hub` names leaking into `wf-pi` tmux sessions, state dirs, and extension env keys. |
+| tmux executor and lifecycle | `src/core/tmux.ts` | copy-adapt early | Provides tested command execution, session create/exists/kill, capture, paste/send, inside-tmux switch, and guarded return binding. |
+| tmux chrome | `src/core/chrome.ts` | copy-adapt early | Theme-derived status bars are useful for dashboard/ticket context and `Ctrl+Q return` hints. |
+| CLI dashboard command | `src/core/cli-command.ts`, `src/app/dashboard.ts` | copy-adapt early | Avoids recursive/stale global CLI calls when launching the stable dashboard tmux session. |
+| Pi args/extension path | `src/core/pi-process.ts`, `src/core/extension-path.ts` | copy-adapt early | Needed to launch ticket-scoped Pi sessions with the workflow extension and optional saved session file. |
+| Config/prelude | `src/core/config.ts` | adapt later | Session prelude is useful, but keep config minimal until ticket sessions exist. |
+| Atomic JSON | `src/core/atomic-json.ts` | copy-adapt early | Small, proven helper for registry/config/heartbeat writes. |
+| Paths | `src/core/paths.ts` | copy-adapt early | Adapt to project-local workflow paths and only add global paths if justified by lifecycle. |
+| Registry | `src/core/registry.ts` | copy-adapt early | Lock/update/upsert patterns map well to ticket session operational records. |
+| Status reducer | `src/core/status.ts`, `src/core/types.ts` | copy-adapt early | Fresh/stale heartbeat + tmux existence + acknowledged waiting semantics are reusable as pure logic. |
+| App actions | `src/app/actions.ts` | copy-adapt early | Inside/outside tmux attach planning maps directly to opening ticket sessions. |
+| Session commands | `src/app/session-commands.ts` | copy-adapt early, trimmed | Start/restart/fresh restart patterns are needed; fork, worktree, multi-repo, group order are not MVP. |
+| Delete cleanup | `src/app/delete-session.ts` | adapt later | Useful once registry and tmux session rows exist; must preserve feature/plan/history artifacts. |
+| Controller/refresh loop | `src/app/controller.ts`, `src/app/refresh-loop.ts` | reference only | Status refresh patterns are useful, but session-first selection/grouping should not be copied wholesale. |
+| TUI app loop | `src/app/run-tui.ts` | reference only | Good lifecycle reference; workflow dashboard needs its own controller/view model. |
+| Extension heartbeat | `src/extension/index.ts` | copy-adapt early | Event bridge, heartbeat timers, active theme snapshot, and idempotency are directly relevant. |
+| Skills attach/catalog | `src/skills/attach.ts`, `src/skills/catalog.ts` | adapt later | Project-scoped skill state and pool discovery are reusable after ticket session basics. |
+| MCP config/register | `src/mcp/config.ts`, `src/mcp/register-tools.ts`, `src/mcp/adapter.ts`, `src/mcp/tool-names.ts` | adapt later | Direct project-scoped MCP enablement is reusable; pooled daemon waits. |
+| MCP pool | `src/mcp/pool-*` | defer | Socket daemon lifecycle is unnecessary for dashboard MVP. |
+| Text/form primitives | `src/tui/text-input.ts`, `src/tui/form.ts` | copy-adapt when UI starts | Cursor-aware input and forms are independent of generic session semantics. |
+| Two-column picker | `src/tui/two-column-picker.ts` | copy-adapt when Skills/MCP starts | Fits enabled/available Skills and MCP pickers. |
+| Theme helpers | `src/tui/theme.ts` | copy-adapt early or with UI | Theme tokens can drive TUI styling and tmux chrome. |
+| Generic session view | `src/tui/sessions-view.ts`, `src/tui/render-model.ts` | reject as-is | It encodes session-first grouping, rename, reorder, fork, repo, and worktree flows. |
+| Reference tests | `test/*.test.ts` | copy-adapt target behavior | Use fake tmux/Pi/filesystem tests as compatibility templates without importing product semantics. |
+
+## Workflow module placement
+
+Use these destination modules when future tickets port code:
+
+```text
+src/
+  core/
+    features.ts          # existing feature reader; expanded by infra-002
+    workflow-model.ts    # ticket/epic/view-model derivation, if split from features.ts
+    names.ts             # wf-specific CLI, tmux, env, state constants
+    paths.ts             # project-local agent-work/tickets paths and optional global cache paths
+    atomic-json.ts       # JSON read/write helpers
+    registry.ts          # ticket session operational registry
+    status.ts            # heartbeat/tmux status reducer
+    tmux.ts              # all tmux command execution and return bindings
+    pi-process.ts        # pi args/command builder
+    extension-path.ts    # built/linked extension path lookup
+    chrome.ts            # tmux chrome from theme tokens
+  app/
+    dashboard.ts         # stable dashboard open/attach/switch
+    session-commands.ts  # create/start/restart/delete ticket sessions
+    controller.ts        # workflow snapshot refresh and selection state
+    refresh-loop.ts      # periodic status/artifact refresh
+  extension/
+    index.ts             # /wf command, heartbeat bridge, MCP registration when enabled
+  skills/
+    attach.ts
+    catalog.ts
+  mcp/
+    config.ts
+    register-tools.ts
+    direct-client.ts
+    adapter.ts
+    tool-names.ts
+  tui/
+    text-input.ts
+    form.ts
+    two-column-picker.ts
+    theme.ts
+    layout.ts            # shared layout helpers only
+    workflow-view.ts     # workflow-specific view, not Agent Hub sessions-view
+```
+
+Do not create these files during the audit ticket. This placement map is the handoff for follow-on implementation tickets.
+
+## Area reuse maps
+
+### tmux lifecycle and dashboard launcher
+
+Agent Hub sources:
+
+- `src/core/tmux.ts`
+- `src/core/chrome.ts`
+- `src/core/cli-command.ts`
+- `src/core/names.ts`
+- `src/app/dashboard.ts`
+- `src/app/actions.ts`
+- `test/tmux.test.ts`
+- `test/dashboard.test.ts`
+- `test/actions.test.ts`
+
+Behavior to copy/adapt:
+
+- `TmuxExec` interface plus fake-executor tests.
+- `sessionExists`, `newSession`, `killSession`, `capturePane`, and `sendTextToSession` helpers.
+- Inside-tmux switch via `switch-client`; outside-tmux attach via `tmux attach-session`.
+- Temporary guarded root binding for `Ctrl+Q` return.
+- Return binding state stored separately from registry state.
+- Dashboard tmux creation that runs the current CLI file instead of a potentially stale binary on `PATH`.
+- Theme-derived dashboard and managed-session status bars.
+
+Workflow adaptations:
+
+- Rename constants from Agent Hub to workflow-specific values. Candidate names:
+  - CLI: `wf-pi`
+  - dashboard tmux session: `wf-pi` or project-scoped `wf-pi-<project-slug>`; final choice belongs to `infra-004`.
+  - ticket tmux prefix: `wf-pi-ticket-` plus stable registry/session ID prefix.
+- Ticket tmux session names should not be raw feature IDs only; feature IDs can be visible labels, while stable generated IDs prevent rename/collision problems.
+- Return binding should recreate/switch to the workflow dashboard and preserve relevant environment such as Pi agent dir and any future workflow state dir.
+- Ticket status bar should show ticket ID, concise title, project, model if known, and `ctrl+q return`.
+- Do not include Agent Hub's `Alt+R rename` binding until a workflow rename/alias feature is approved.
+
+Risks and mitigations:
+
+| Risk | Mitigation |
+| --- | --- |
+| tmux key binding collision | Preserve/restore previous binding and refuse to replace a live foreign owner, as Agent Hub does. |
+| Nested tmux attach | Use `switch-client` inside tmux and `attach-session` only outside tmux. |
+| Stale return binding state | Store active binding owner PID and add inspect/restore tests. |
+| Shell quoting and tmux `#` format expansion | Keep quote helpers and tmux-format escaping covered by tests. |
+| Dashboard command recursing into stale global CLI | Generate command from current CLI path as Agent Hub does. |
+
+Test targets:
+
+- `test/tmux.test.ts`: command args for status bars, return binding scripts, send/paste, capture, restore.
+- `test/dashboard.test.ts`: create-if-missing, attach outside tmux, switch inside tmux, env preservation.
+- `test/actions.test.ts`: attach plan for inside/outside tmux.
+
+### Pi process launch, restart, and session prelude
+
+Agent Hub sources:
+
+- `src/core/pi-process.ts`
+- `src/core/extension-path.ts`
+- `src/core/config.ts`
+- `src/app/session-commands.ts`
+- `test/pi-process.test.ts`
+- `test/session-commands.test.ts`
+- `test/config.test.ts`
+
+Behavior to copy/adapt:
+
+- `buildPiArgs({ extensionPath, sessionFile, initialPrompt })` and conflict checks.
+- Built/linked extension path discovery.
+- Optional shell prelude wrapper that stops before launching Pi if setup fails.
+- Start existing tmux session idempotently: configure chrome if tmux already exists, otherwise create it.
+- Restart selected session by stopping tmux then relaunching with saved Pi session metadata.
+- Fresh restart by clearing Pi session metadata and heartbeat while keeping the registry row.
+
+Workflow adaptations:
+
+- Initial prompt should be generated from ticket/workflow state, for example:
+  - `Run ONLY the prime workflow step for tracked ticket <id>.`
+  - `Run ONLY the execute workflow step for tracked ticket <id> using plan <path>.`
+- Ticket session records should bind `ticketId`, `projectCwd`, `planFile` when known, tmux session, Pi session file/id, and timestamps.
+- Session prelude is optional machine-local setup. Keep it in config only when a future ticket introduces workflow session launch.
+- Do not port fork, hub-owned worktree, or multi-repo workspace logic during the first ticket-session implementation.
+
+Risks and mitigations:
+
+| Risk | Mitigation |
+| --- | --- |
+| Extension path differs in built vs linked usage | Keep candidate path lookup and add tests for likely dist layouts. |
+| Prelude hides setup failures | Preserve Agent Hub behavior: prelude exit status blocks Pi launch. |
+| Fresh restart accidentally deletes feature artifacts | Only clear operational session metadata and heartbeat files. |
+| Prompt generation drifts from workflow skill rules | Centralize workflow prompt templates and test ticket IDs/plan paths. |
+
+Test targets:
+
+- `test/pi-process.test.ts`: args, session file, initial prompt, conflict errors.
+- `test/session-commands.test.ts`: prelude wrapping, restart metadata mutation, fresh restart cleanup.
+- `test/extension-path.test.ts`: linked and built path candidates if needed.
+
+### Registry, paths, locks, and atomic persistence
+
+Agent Hub sources:
+
+- `src/core/atomic-json.ts`
+- `src/core/paths.ts`
+- `src/core/registry.ts`
+- `src/app/delete-session.ts`
+- `test/registry.test.ts`
+- `test/delete-session.test.ts`
+
+Behavior to copy/adapt:
+
+- `readJson`, `readJsonOr`, and `writeJsonAtomic` with parent directory creation and temp-file rename.
+- Small lock directory around registry update operations.
+- Versioned registry shape with loud failure for unsupported formats.
+- Upsert/remove helpers for operational session rows.
+- Cleanup sequence: stop tmux, remove registry row, remove heartbeat; keep long-lived user artifacts.
+
+Workflow adaptations:
+
+- `agent-work/features.yaml` remains the source of truth. Registry rows must not duplicate canonical ticket status, description, priority, epic, dependencies, or plan/history metadata except as denormalized display cache if explicitly justified later.
+- Preferred project-local layout for `infra-003` to evaluate:
+
+```text
+agent-work/tickets/<ticket-id>/session.json
+agent-work/tickets/<ticket-id>/heartbeat.json
+agent-work/tickets/<ticket-id>/logs/
+```
+
+- A global cache is allowed only if tmux/session lifecycle needs cross-project lookup:
+
+```text
+~/.pi/agent/wf-pi/projects/<project-hash>/registry.json
+~/.pi/agent/wf-pi/projects/<project-hash>/heartbeats/<session-id>.json
+```
+
+- Registry rows should contain operational fields such as:
+
+```ts
+interface WorkflowSessionRecord {
+  id: string;
+  ticketId: string;
+  projectCwd: string;
+  tmuxSession: string;
+  status: "starting" | "running" | "waiting" | "idle" | "error" | "stopped";
+  planFile?: string;
+  piSessionFile?: string;
+  piSessionId?: string;
+  acknowledgedAt?: number;
+  model?: string;
+  createdAt: number;
+  updatedAt: number;
+  error?: string;
+}
+```
+
+Risks and mitigations:
+
+| Risk | Mitigation |
+| --- | --- |
+| Concurrent dashboard/session updates | Keep Agent Hub lock/update pattern; add timeout tests. |
+| Corrupt JSON | Fail loudly with path context; do not silently replace user state. |
+| Hidden global state diverges from feature file | Prefer project-local state and keep global cache minimal if introduced. |
+| Delete removes durable workflow artifacts | Delete only operational session/heartbeat/log state, never feature/plan/history files. |
+
+Test targets:
+
+- `test/atomic-json.test.ts` or `test/registry.test.ts`: atomic write round trip and concurrent-like validity.
+- `test/paths.test.ts`: project-local path derivation and ticket ID safety.
+- `test/registry.test.ts`: empty/missing registry, unsupported version, lock timeout, upsert/remove.
+- `test/delete-session.test.ts`: tmux stop and operational cleanup while preserving artifacts.
+
+### Heartbeat, status reducer, and extension lifecycle
+
+Agent Hub sources:
+
+- `src/core/status.ts`
+- `src/core/types.ts`
+- `src/extension/index.ts`
+- `test/status.test.ts`
+- `test/extension.test.ts`
+
+Behavior to copy/adapt:
+
+- Status vocabulary: `starting`, `running`, `waiting`, `idle`, `error`, `stopped`.
+- Pure status reducer from session record + tmux state + heartbeat + current time.
+- Stale heartbeat fallback to tmux activity.
+- Waiting acknowledgement semantics: opening a waiting session can mark it read/idle.
+- Extension event hooks: `session_start`, `agent_start`, `agent_end`, `session_shutdown`.
+- Heartbeat file writes with Pi session file/id, cwd, state, timestamps, and active theme snapshot where available.
+- Duplicate extension registration guard with cleanup on `session_shutdown`.
+
+Workflow adaptations:
+
+- Heartbeat shape should include workflow identity:
+
+```ts
+interface WorkflowHeartbeat {
+  workflowSessionId: string;
+  ticketId: string;
+  projectCwd: string;
+  piSessionFile?: string;
+  piSessionId?: string;
+  state: "starting" | "running" | "waiting" | "error" | "shutdown";
+  stateSince: number;
+  updatedAt: number;
+  message?: string;
+  model?: string;
+  provider?: string;
+  activeTheme?: ActiveThemeSnapshot;
+}
+```
+
+- Model/provider fields are conditional. If Pi does not expose them, keep the dashboard model label empty or muted rather than inventing a default.
+- The `/wf` command should remain in `src/extension/index.ts` and later open/refresh the workflow dashboard without duplicate registration side effects.
+- MCP tool registration can share the extension lifecycle later, but heartbeat should not depend on MCP.
+
+Risks and mitigations:
+
+| Risk | Mitigation |
+| --- | --- |
+| Pi does not expose model/provider | Document field as optional and render empty model labels. |
+| Duplicate registration | Use `Symbol.for("wf-pi-extension.loaded")`-style process guard and delete it on shutdown. |
+| Heartbeat timer leak | Clear interval and startup timers on shutdown tests. |
+| Stale heartbeat vs live tmux ambiguity | Keep status reducer pure and covered with edge cases. |
+
+Test targets:
+
+- `test/status.test.ts`: running/waiting/idle/error/stopped, missing tmux, missing heartbeat, stale heartbeat, acknowledgement.
+- `test/extension.test.ts`: idempotent registration, shutdown allows re-registration, heartbeat JSON shape, timer cleanup, active theme capture.
+
+### Skills attachment
+
+Agent Hub sources:
+
+- `src/skills/attach.ts`
+- `src/skills/catalog.ts`
+- `src/tui/two-column-picker.ts`
+- `test/skills.test.ts`
+- `test/two-column-picker.test.ts`
+
+Behavior to copy/adapt:
+
+- Project skill state under `<project>/.pi/sessions/skills.json`.
+- Available skill pool discovery from configured directories.
+- Symlink-preferred materialization into `<project>/.pi/skills/<name>` with copy fallback.
+- Bulk apply of picker selections in a single write.
+- Guarded detach that refuses unmanaged symlink paths.
+
+Workflow adaptations:
+
+- Skills are project-scoped, not ticket-scoped, until Pi supports a clean ticket overlay model.
+- Dashboard should show skill count in ticket/session metadata once state is loaded.
+- Changing Skills should warn that existing ticket sessions may need restart to load tools.
+- Skill pool config can use Agent Hub's pattern, but naming/config path should be workflow-specific if global config is introduced.
+
+Risks and mitigations:
+
+| Risk | Mitigation |
+| --- | --- |
+| Overwriting user-managed `.pi/skills` paths | Keep `assertManagedMaterialization` guard and explicit errors. |
+| Parallel read-modify-write loops | Use a single bulk apply operation. |
+| Ticket-scoped expectations | Label state as project-scoped in UI/docs. |
+
+Test targets:
+
+- `test/skills.test.ts`: load missing state, attach, detach, bulk set, unmanaged symlink refusal, missing pool dir behavior.
+- `test/two-column-picker.test.ts`: enabled/available movement, filter, toggle, apply state.
+
+### MCP configuration and tool registration
+
+Agent Hub sources:
+
+- `src/mcp/config.ts`
+- `src/mcp/register-tools.ts`
+- `src/mcp/direct-client.ts`
+- `src/mcp/adapter.ts`
+- `src/mcp/tool-names.ts`
+- `src/mcp/pool-client.ts` / `pool-daemon.ts` as deferred references only
+- `test/mcp-config.test.ts`
+- `test/mcp-register-tools.test.ts`
+- `test/mcp-direct-client.test.ts`
+- `test/mcp-pool.test.ts` as deferred reference only
+
+Behavior to copy/adapt:
+
+- Versioned MCP catalog validation.
+- Project MCP state under `<project>/.pi/sessions/mcp.json`.
+- Bulk set of enabled server IDs.
+- Direct client registration of enabled tools into Pi extension.
+- Tool name normalization and collision handling.
+- Text conversion for MCP results.
+
+Workflow adaptations:
+
+- MCP is project-scoped initially, matching Skills.
+- Direct MCP registration is the MVP. Pooled MCP waits until direct enablement works and there is a measured startup/lifecycle problem.
+- Dashboard should show enabled MCP count for the selected project/ticket session.
+- If an enabled server is missing from the catalog, fail clearly instead of silently skipping it.
+
+Risks and mitigations:
+
+| Risk | Mitigation |
+| --- | --- |
+| Missing enabled server config | Preserve explicit error. |
+| Tool name collisions | Keep tool-name normalization/collision tests. |
+| Pooled daemon lifecycle too early | Defer pooled MCP and do not start daemons from dashboard MVP. |
+| Secrets in catalog/env | Treat catalog as user-managed config; do not log full env values in UI. |
+
+Test targets:
+
+- `test/mcp-config.test.ts`: catalog validation, project state writes, missing/corrupt config behavior.
+- `test/mcp-register-tools.test.ts`: enabled server registration, missing enabled server error, close cleanup, tool name collisions.
+- `test/mcp-direct-client.test.ts`: direct client behavior when introduced.
+
+### TUI primitives, theme, and render boundaries
+
+Agent Hub sources:
+
+- `src/tui/text-input.ts`
+- `src/tui/form.ts`
+- `src/tui/two-column-picker.ts`
+- `src/tui/layout.ts`
+- `src/tui/theme.ts`
+- `src/core/chrome.ts`
+- `src/tui/sessions-view.ts` as a negative reference
+- `test/text-input.test.ts`
+- `test/form.test.ts`
+- `test/two-column-picker.test.ts`
+- `test/theme.test.ts`
+- `test/sessions-view.test.ts` as a negative reference for flows to avoid
+
+Behavior to copy/adapt:
+
+- Unicode-aware single-line text input.
+- Cursor-aware forms and validation helpers.
+- Two-column enabled/available picker.
+- Theme token model and ANSI styling helpers.
+- Width-safe truncation/padding patterns.
+- Theme-derived tmux chrome.
+
+Workflow adaptations:
+
+- Build a workflow-specific view instead of copying `sessions-view.ts`:
+
+```text
+┌──────────────┬──────────────────────────────┬──────────────────────────────────────┐
+│ Epic sidebar │ Ticket list / epic tickets   │ Selected ticket detail column        │
+└──────────────┴──────────────────────────────┴──────────────────────────────────────┘
+```
+
+- Completed filtering, dependency blocking, ticket sorting, workflow stage, artifact source, and model labels belong in workflow view-model code.
+- Model labels come from heartbeat/session state, not static agent labels.
+- Avoid redundant generic `Agent` headings from the reference screenshot.
+- Keep render functions pure and snapshot-testable.
+
+Risks and mitigations:
+
+| Risk | Mitigation |
+| --- | --- |
+| Session-first flows leak into workflow UI | Do not port `sessions-view.ts`; implement a new workflow view. |
+| ANSI width bugs | Use Pi TUI width helpers or copy Agent Hub strip/truncate helpers with tests. |
+| Navigation jumps on refresh | Preserve selected epic/ticket by ID in controller tests. |
+| Completed work overwhelms dashboard | Keep completed visibility toggle in view model. |
+
+Test targets:
+
+- `test/text-input.test.ts`: cursor movement/editing.
+- `test/form.test.ts`: focused fields and validation.
+- `test/two-column-picker.test.ts`: picker behavior.
+- `test/theme.test.ts`: theme resolution and token styling.
+- Future `test/workflow-view.test.ts`: workflow render snapshots and width safety.
+- Future `test/workflow-model.test.ts`: epic grouping, completed filtering, blocked state, sorting, artifact source.
+
+## Adapt, defer, and reject matrix
+
+| Agent Hub concept | Decision | Revisit condition |
+| --- | --- | --- |
+| Stable dashboard tmux session | copy-adapt early | Required for `wf-pi` dashboard. |
+| Ticket-scoped Pi tmux session | copy-adapt early | Required for opening selected tickets. |
+| Inside-tmux switch/return | copy-adapt early | Required for dashboard ↔ ticket loop. |
+| Direct send/prompt | adapt after sessions | Useful once ticket sessions can receive workflow prompts. |
+| Restart selected/fresh | copy-adapt after registry | Needed for session recovery and fresh workflow starts. |
+| Restart all | defer | Revisit after selected-ticket restart is reliable. |
+| Delete/forget session | adapt after registry | Must preserve feature/plan/history artifacts. |
+| Rename session | adapt later | Revisit only as optional alias; ticket identity must stay from `features.yaml`. |
+| Sync title from Pi `/name` | skip | Revisit only if Pi names become supplemental metadata, never identity. |
+| Groups/group rename | skip | Epics replace groups. |
+| Manual row reorder | defer/adapt cautiously | Revisit only through feature priority/order editing, not session order. |
+| Generic session rows as primary UI | reject | Workflow tickets are primary rows. |
+| Fork session | defer | Revisit for experiment branches after core workflow sessions are stable. |
+| Hub-owned worktrees | defer | Revisit after Git/worktree safety requirements are explicit. |
+| Multi-repo workspaces | defer | Revisit when ticket metadata supports extra repos. |
+| Repo picker/history | defer | Revisit only if dashboard supports multi-project workflows. |
+| Broad repo filesystem scanning | reject | Project-local dashboard should read current checkout only. |
+| Subagent rows | adapt later | Could appear in selected ticket activity, not as top-level session rows. |
+| Project Skills | adapt later | Project-scoped tool setup is useful after session basics. |
+| Project MCP direct | adapt later | Project-scoped tools are useful after extension/heartbeat basics. |
+| MCP pooled daemon | defer | Revisit only for measured direct-client performance/lifecycle issues. |
+| Install doctor/diagnostics | defer | Revisit near packaging/release. |
+| Generic `sessions-view.ts` | reject as-is | Only mine independent input/render helpers. |
+
+## Migration risks and mitigations
+
+| Area | Risk | Mitigation |
+| --- | --- | --- |
+| Product model | Copying Agent Hub turns `wf-pi` into another generic session launcher. | Keep `features.yaml` ticket and epic terminology in every type, view, and action. |
+| State location | Global session state hides workflow artifacts from the repo. | Start with project-local `agent-work/tickets/`; add global cache only for explicit lifecycle needs. |
+| tmux | Return key bindings can clobber user/global tmux config. | Preserve/restore prior binding and scope active state by owner PID. |
+| tmux | Raw ticket IDs may be unsafe or collide. | Generate stable session IDs and treat ticket ID as display metadata. |
+| Extension | Pi may load extension twice. | Use idempotent process guard and clear it on shutdown. |
+| Heartbeat | Model/provider may not be available. | Keep fields optional and render no model label when unknown. |
+| Registry | Concurrent writes can corrupt JSON or drop updates. | Use atomic write + lock + update callback pattern. |
+| Cleanup | Deleting operational sessions could delete plans/history. | Restrict cleanup helpers to tmux, registry, heartbeat, and logs. |
+| Skills | Skill symlink detach could remove unmanaged content. | Preserve managed-materialization checks. |
+| MCP | Missing catalog entries can silently disable tools. | Throw clear errors for enabled-but-missing servers. |
+| UI | ANSI formatting can break widths. | Keep width-safe helpers and snapshot tests. |
+| Tests | Live tmux/Pi dependencies make CI flaky. | Test command generation with fake executors; reserve live smoke tests for manual/package checks. |
+
+## Follow-on ticket handoff
+
+| Ticket | Reuse-map handoff | Suggested tests |
+| --- | --- | --- |
+| `infra-002` | Implement robust feature reader, workflow domain types, epic grouping, dependency/blocker derivation, completed filtering, artifact-source selection. Agent Hub is mostly a negative reference here: do not use session groups/order as ticket model. | `test/features.test.ts`, `test/workflow-model.test.ts`, malformed YAML fixtures, multi-epic/blocked/completed fixtures. |
+| `infra-003` | Add `atomic-json.ts`, `paths.ts`, and `registry.ts` adapted from Agent Hub for project-local ticket session state and heartbeat paths. Decide exact `agent-work/tickets/` layout. | `test/atomic-json.test.ts`, `test/paths.test.ts`, `test/registry.test.ts`. |
+| `infra-004` | Add `names.ts`, `tmux.ts`, `chrome.ts`, `cli-command.ts`, and dashboard launcher behavior adapted from Agent Hub. Keep all tmux shelling centralized. | `test/tmux.test.ts`, `test/dashboard.test.ts`, `test/actions.test.ts`, no-live-tmux fake executor tests. |
+| `infra-005` | Adapt extension heartbeat bridge, idempotent registration, `/wf` integration, and optional active theme/model fields. | `test/status.test.ts`, `test/extension.test.ts`, heartbeat fixture tests. |
+| `infra-006` | Add compatibility tests that prove borrowed behaviors use wf-specific names, paths, state, and workflow semantics without importing generic hub product behavior. | Regression tests for names/env, return bindings, status freshness, extension idempotency, registry cleanup, and skipped generic semantics. |
+| Dashboard epics | Reuse only TUI primitives, theme helpers, and chrome patterns. Build new workflow view model and view. | `test/workflow-view.test.ts`, `test/text-input.test.ts`, `test/form.test.ts`, `test/two-column-picker.test.ts`, snapshot-style render tests. |
+| Skills/MCP epics | Adapt project-scoped Skills/MCP state, picker UI, and direct MCP registration after core session/extension work is stable. | `test/skills.test.ts`, `test/mcp-config.test.ts`, `test/mcp-register-tools.test.ts`, `test/two-column-picker.test.ts`. |
+
+## Exact source-to-destination API map
+
+| Behavior/API shape | Agent Hub source | Future wf destination | Notes |
+| --- | --- | --- | --- |
+| `TmuxExec` fakeable executor | `src/core/tmux.ts` | `src/core/tmux.ts` | Keep all tmux shelling injectable. |
+| `newSession`, `sessionExists`, `killSession` | `src/core/tmux.ts` | `src/core/tmux.ts` | Adapt env and command inputs to workflow names. |
+| `switchClientWithReturn` | `src/core/tmux.ts` | `src/core/tmux.ts` | Keep guarded return binding; remove rename action until approved. |
+| `sendTextToSession` | `src/core/tmux.ts` | `src/core/tmux.ts` | Useful for sending workflow prompts to live ticket sessions. |
+| `tmuxChromeFromTheme` | `src/core/chrome.ts` | `src/core/chrome.ts` | Display ticket/project context. |
+| `buildPiArgs` | `src/core/pi-process.ts` | `src/core/pi-process.ts` | Include initial workflow prompt support. |
+| `extensionPath` | `src/core/extension-path.ts` | `src/core/extension-path.ts` | Needed for linked and installed package runs. |
+| `readJsonOr`, `writeJsonAtomic` | `src/core/atomic-json.ts` | `src/core/atomic-json.ts` | Small direct copy with tests. |
+| `withRegistryLock`, `updateRegistry` | `src/core/registry.ts` | `src/core/registry.ts` | Adapt registry shape to ticket sessions. |
+| `computeStatus`, `applyComputedStatus` | `src/core/status.ts` | `src/core/status.ts` | Adapt types and heartbeat fields. |
+| Extension event handlers | `src/extension/index.ts` | `src/extension/index.ts` | Combine heartbeat, `/wf`, later MCP registration. |
+| `setProjectSkills`, `listSkillPool` | `src/skills/*` | `src/skills/*` | Keep project-scoped. |
+| `loadMcpCatalog`, `setProjectMcpServers`, `registerMcpTools` | `src/mcp/*` | `src/mcp/*` | Direct MCP only at first. |
+| Text input/form/picker functions | `src/tui/*` | `src/tui/*` | Reuse as pure UI primitives. |
+
+## Non-goals for initial infrastructure
+
+- No code sharing package between Agent Hub and `wf-pi-extension`.
+- No live tmux requirement in unit tests.
+- No broad repo discovery.
+- No generic session group lifecycle.
+- No hub-owned worktree lifecycle.
+- No multi-repo workspace manager.
+- No pooled MCP daemon.
+- No copying `sessions-view.ts` as the workflow dashboard.
+
+This map should be revisited after `infra-006` only if repeated copy/adapt work produces concrete, stable duplication that justifies extraction.

@@ -1,11 +1,11 @@
 - id: infra-001
-  status: pending
+  status: done
   description: Audit Agent Hub and define the exact infrastructure to reuse, adapt,
     or leave behind.
   priority: 1
   depends_on: []
   created_at: '2026-05-30'
-  completed_at: null
+  completed_at: '2026-05-31'
   epic: infra
   references:
   - agent-work/plans/infra-000.md
@@ -22,6 +22,7 @@
   it_works_when: It works when a checked-in reuse map identifies the Agent Hub modules,
     copied/adapted APIs, rejected generic-hub concepts, and migration risks for tmux,
     registry, heartbeat, skills, MCP, and tests.
+  plan_file: agent-work/history/20260531_infra-001_agent_hub_reuse.md
 - id: infra-002
   status: pending
   description: Implement typed workflow domain model and robust `agent-work/features.yaml`

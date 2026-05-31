@@ -182,7 +182,7 @@ The reference image lives at `agent-work/wf-pi-extension.png`. The dashboard sho
 
 - Keep parsing and view-model code pure and testable under `src/core/`.
 - Keep tmux shelling centralized when introduced; do not scatter `tmux` command strings through UI code.
-- Reuse Agent Hub infrastructure patterns from `../pi-command-center` where practical: tmux lifecycle, restart behavior, skill attachment, MCP attachment, heartbeat extension, and dashboard return bindings.
+- Reuse Agent Hub infrastructure patterns from `../pi-command-center` where practical: tmux lifecycle, restart behavior, skill attachment, MCP attachment, heartbeat extension, and dashboard return bindings. Use `docs/AGENT_HUB_FEATURES_TO_BORROW.md` as the detailed reuse map before porting Agent Hub-derived infrastructure.
 - Do not extract a shared package until duplication with Agent Hub is concrete and stable.
 - Prefer project-local workflow state. Global state should only store cross-project dashboard/session metadata.
 - Let errors surface with clear messages; avoid silent fallbacks when workflow files are malformed.
