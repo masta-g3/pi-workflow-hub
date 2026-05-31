@@ -1,0 +1,206 @@
+# wf-pi-extension Structure
+
+`wf-pi-extension` is a Pi package for managing feature-driven agent work from a terminal dashboard. It reads the project-local `agent-work/features.yaml`, renders ticket/workflow state, and opens active tickets in dedicated Pi sessions backed by tmux.
+
+## Vision
+
+### Problem
+
+Feature-driven agent workflows currently spread state across `agent-work/features.yaml`, plan/history files, ad-hoc tmux sessions, and active Pi conversations. Engineers need a single operational surface that answers:
+
+- What tickets exist and which one should I work on next?
+- Which workflow stage is each ticket in: prime, plan, execute, review, reflect, commit?
+- Which Pi/tmux sessions are alive for active tickets?
+- How do I attach, restart, or hand off to the right ticket session without remembering tmux names?
+
+### Target users
+
+- Developers using Pi with the `agent-work/` feature workflow.
+- Maintainers running several ticket-scoped coding agents in parallel.
+- Agents or humans who need a dashboard-first way to resume work safely.
+
+### Core experience
+
+```text
+Project checkout
+  └─ wf-pi dashboard tmux session
+       ├─ reads agent-work/features.yaml
+       ├─ shows backlog, active ticket, workflow stage, and session state
+       ├─ provides ticket actions and session controls
+       └─ opens selected ticket -> dedicated Pi tmux session
+```
+
+The dashboard is conceptually related to the existing Agent Hub package in `../pi-command-center` (`package.json` name: `pi-agent-hub`): both use Pi as the agent runtime and tmux as the process substrate. This project is different because the primary model is **tickets and workflow state**, not generic session launching.
+
+## Tech stack
+
+| Area | Choice | Why |
+| --- | --- | --- |
+| Runtime | Node.js `>=22.19.0` | Matches current Pi runtime expectations and modern ESM support. |
+| Language | TypeScript strict ESM | Pi extensions are TypeScript-friendly, and strict types keep ticket/session data explicit. |
+| Pi integration | Pi package extension manifest | Allows `pi install` / `pi -e` loading without patching Pi core. |
+| Terminal substrate | tmux | User-requested session model; reuses proven Agent Hub patterns. |
+| YAML parsing | `yaml@2.9.0` | Minimal dependency for `agent-work/features.yaml`. |
+| Tests | Node built-in test runner | Keeps dependencies small. |
+
+Pi core packages (`@earendil-works/pi-coding-agent`, `@earendil-works/pi-tui`, `@earendil-works/pi-ai`, `typebox`) are peer dependencies for package runtime compatibility and exact dev dependencies for local compilation.
+
+## Architecture
+
+```mermaid
+flowchart TD
+    User[User in terminal] --> Dashboard[wf-pi dashboard tmux session]
+    Dashboard --> Features[agent-work/features.yaml]
+    Dashboard --> Artifacts[agent-work/plans/history/tickets]
+    Dashboard --> Registry[workflow session registry]
+    Dashboard --> Tmux[tmux controller]
+    Tmux --> TicketPi[Ticket-scoped Pi session]
+    TicketPi --> Extension[wf Pi extension]
+    Extension --> Heartbeat[session heartbeat/status]
+    Heartbeat --> Dashboard
+```
+
+### Components
+
+```text
+wf-pi-extension/
+├── src/
+│   ├── core/             # Pure data parsing and future session/tmux logic
+│   ├── extension/        # Pi extension entrypoint and commands
+│   ├── cli.ts            # Future dashboard launcher entrypoint
+│   └── index.ts          # Public exports
+├── test/                 # Node test-runner tests
+├── docs/STRUCTURE.md     # Living architecture and onboarding guide
+├── agent-work/
+│   ├── features.yaml     # This project's backlog; starts empty
+│   ├── wf-pi-extension.png # Reference dashboard screenshot
+│   ├── plans/
+│   ├── history/
+│   └── tickets/
+├── package.json          # Pi package and npm scripts
+└── tsconfig.json
+```
+
+### Data flow
+
+1. Dashboard starts from a project checkout.
+2. It reads `<project>/agent-work/features.yaml` as the ticket source of truth.
+3. It derives a view model: status counts, dependency blockers, selected ticket, workflow stage, and related artifacts.
+4. It reconciles ticket rows with tmux/Pi session state.
+5. Selecting a ticket attaches to an existing ticket Pi session or creates one with ticket-scoped context.
+6. Ticket sessions report heartbeat/status data back to the dashboard extension layer.
+
+## Data models
+
+### Feature ticket
+
+Source: `agent-work/features.yaml` root-level YAML sequence.
+
+```ts
+export type FeatureStatus =
+  | "pending"
+  | "in_progress"
+  | "done"
+  | "abandoned"
+  | "superseded";
+
+export interface FeatureTicket {
+  id: string;
+  status: FeatureStatus;
+  description: string;
+  priority: number;
+  depends_on: string[];
+  created_at?: string | null;
+  completed_at?: string | null;
+  epic?: string;
+  plan_file?: string;
+  references?: string[];
+}
+```
+
+### Future session row
+
+```ts
+interface WorkflowSession {
+  ticketId: string;
+  tmuxSession: string;
+  cwd: string;
+  piSessionFile?: string;
+  status: "stopped" | "starting" | "idle" | "running" | "waiting" | "error";
+  workflowStage?: "prime" | "plan-md" | "execute" | "review" | "reflect" | "commit";
+  updatedAt: string;
+}
+```
+
+The exact registry path is intentionally undecided until the first implementation epic. Prefer project-local state under `agent-work/tickets/` unless cross-project dashboard behavior requires global state.
+
+## Navigation and flows
+
+### Dashboard flow
+
+```mermaid
+stateDiagram-v2
+    [*] --> Dashboard
+    Dashboard --> TicketDetails: select ticket
+    TicketDetails --> TicketSession: attach/open
+    TicketSession --> Dashboard: tmux return key
+    TicketDetails --> WorkflowAction: run stage action
+    WorkflowAction --> Dashboard: refresh features/session state
+```
+
+### Expected keyboard model
+
+Initial direction, subject to refinement during UI implementation:
+
+| Key | Action |
+| --- | --- |
+| `↑/↓` | Move ticket selection |
+| `/` | Filter tickets |
+| `enter` | Open or attach selected ticket session |
+| `n` | Create ticket session |
+| `r` | Restart selected ticket session |
+| `p` | Prime selected ticket |
+| `e` | Execute next workflow step or send workflow prompt |
+| `q` | Quit dashboard / return from ticket session |
+
+## Design direction
+
+The reference image lives at `agent-work/wf-pi-extension.png`. The dashboard should feel Pi-native but workflow-specific:
+
+- Dense terminal UI optimized for ticket scanning.
+- Left-heavy backlog list with visible status and priority.
+- Right-side details panel for selected ticket, plan file, dependencies, and active session.
+- Footer hints for tmux/session actions.
+- Clear status colors:
+  - pending: muted/neutral
+  - in progress: accent/blue
+  - blocked: warning/yellow
+  - done: success/green
+  - abandoned/superseded: dim
+
+## Key patterns
+
+- Keep parsing and view-model code pure and testable under `src/core/`.
+- Keep tmux shelling centralized when introduced; do not scatter `tmux` command strings through UI code.
+- Reuse Agent Hub infrastructure patterns from `../pi-command-center` where practical: tmux lifecycle, restart behavior, skill attachment, MCP attachment, heartbeat extension, and dashboard return bindings.
+- Do not extract a shared package until duplication with Agent Hub is concrete and stable.
+- Prefer project-local workflow state. Global state should only store cross-project dashboard/session metadata.
+- Let errors surface with clear messages; avoid silent fallbacks when workflow files are malformed.
+- Keep UI rendering pure and width-safe; use Pi TUI helpers for truncation and keyboard matching.
+
+## Build and test
+
+```bash
+npm install
+npm test
+npm run build
+pi -e ./dist/src/extension/index.js
+```
+
+Current scaffold command inside Pi:
+
+```text
+/wf
+```
+
+It verifies that the extension can read `agent-work/features.yaml` and reports ticket counts. The full dashboard is intentionally left for the first feature epic.

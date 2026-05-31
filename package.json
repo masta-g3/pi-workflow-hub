@@ -1,0 +1,60 @@
+{
+  "name": "wf-pi-extension",
+  "version": "0.1.0",
+  "description": "Pi workflow dashboard for agent-work ticket management in tmux.",
+  "type": "module",
+  "main": "dist/src/index.js",
+  "types": "dist/src/index.d.ts",
+  "bin": {
+    "wf-pi": "dist/cli.js"
+  },
+  "files": [
+    "dist/src",
+    "dist/cli.js",
+    "README.md",
+    "docs/*.md",
+    "agent-work/wf-pi-extension.png"
+  ],
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.json && node scripts/link-cli.mjs",
+    "test": "npm run build && node --test dist/test/*.test.js",
+    "package:check": "npm run test && npm pack --dry-run"
+  },
+  "keywords": [
+    "pi-package",
+    "pi",
+    "pi-coding-agent",
+    "workflow",
+    "tickets",
+    "agent-work",
+    "tmux",
+    "dashboard"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "dependencies": {
+    "yaml": "2.9.0"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-ai": "*",
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-tui": "*",
+    "typebox": "*"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-ai": "0.78.0",
+    "@earendil-works/pi-coding-agent": "0.78.0",
+    "@earendil-works/pi-tui": "0.78.0",
+    "@types/node": "24.12.4",
+    "typebox": "1.1.38",
+    "typescript": "5.9.3"
+  },
+  "pi": {
+    "extensions": [
+      "dist/src/extension/index.js"
+    ],
+    "image": "agent-work/wf-pi-extension.png"
+  }
+}
