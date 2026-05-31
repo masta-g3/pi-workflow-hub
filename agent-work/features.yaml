@@ -170,7 +170,7 @@
     execute against that plan.
   plan_file: agent-work/history/20260531_dash-001_dashboard_design.md
 - id: dash-002
-  status: pending
+  status: done
   description: Implement the three-pane dashboard render model matching the screenshot
     structure.
   priority: 2
@@ -178,7 +178,7 @@
   - dash-001
   - infra-002
   created_at: '2026-05-30'
-  completed_at: null
+  completed_at: '2026-05-31'
   epic: dash
   references:
   - agent-work/plans/dash-000.md
@@ -199,6 +199,7 @@
   planning_note: Before implementation, involve the frontend-designer sub-agent to
     produce a detailed terminal UI/UX plan and component-level implementation guidance;
     execute against that plan.
+  plan_file: agent-work/history/20260531_dash-002_dashboard_shell.md
 - id: dash-003
   status: pending
   description: Implement epic sidebar, ticket cards, completed-work toggle, filtering,

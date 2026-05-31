@@ -1,0 +1,201 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { visibleWidth } from "@earendil-works/pi-tui";
+import { buildWorkflowSnapshot, type FeatureTicket } from "../src/core/features.js";
+import { classifyDashboardTier, fit, solveDashboardLayout } from "../src/tui/layout.js";
+import { renderWorkflowDashboard, renderWorkflowDashboardLines } from "../src/tui/workflow-view.js";
+
+const fixtureTickets: FeatureTicket[] = [
+  {
+    id: "dash-001",
+    status: "done",
+    description: "Design dashboard information architecture",
+    priority: 1,
+    depends_on: [],
+    created_at: "2026-05-30",
+    completed_at: "2026-05-31",
+    epic: "dash",
+    plan_file: "agent-work/history/20260531_dash-001_dashboard_design.md",
+    references: ["docs/DASHBOARD_REFERENCE.md"],
+  },
+  {
+    id: "dash-002",
+    status: "in_progress",
+    description: "Implement the three-pane dashboard render model matching the screenshot structure.",
+    priority: 2,
+    depends_on: ["dash-001"],
+    created_at: "2026-05-30",
+    completed_at: null,
+    epic: "dash",
+    plan_file: "agent-work/plans/dash-002.md",
+    references: ["agent-work/wf-pi-extension.png", "docs/DASHBOARD_REFERENCE.md"],
+  },
+  {
+    id: "dash-003",
+    status: "pending",
+    description: "Implement epic sidebar and ticket cards",
+    priority: 2,
+    depends_on: ["dash-002"],
+    created_at: "2026-05-30",
+    completed_at: null,
+    epic: "dash",
+  },
+  {
+    id: "infra-002",
+    status: "done",
+    description: "Implement typed workflow domain model",
+    priority: 1,
+    depends_on: [],
+    created_at: "2026-05-30",
+    completed_at: "2026-05-31",
+    epic: "infra",
+    plan_file: "agent-work/history/20260531_infra-002_workflow_model.md",
+  },
+];
+
+test("workflow dashboard layout classifies responsive tiers", () => {
+  assert.equal(classifyDashboardTier(120), "xl");
+  assert.equal(classifyDashboardTier(119), "lg");
+  assert.equal(classifyDashboardTier(96), "lg");
+  assert.equal(classifyDashboardTier(95), "md");
+  assert.equal(classifyDashboardTier(72), "md");
+  assert.equal(classifyDashboardTier(71), "sm");
+  assert.equal(classifyDashboardTier(48), "sm");
+  assert.equal(classifyDashboardTier(47), "xs");
+});
+
+test("workflow dashboard layout solves xl and lg three-pane widths", () => {
+  const xl = solveDashboardLayout({ columns: 150, rows: 45 });
+  assert.equal(xl.tier, "xl");
+  assert.ok("epicWidth" in xl);
+  assert.equal(xl.bodyRows, 43);
+  assert.equal(xl.epicWidth + xl.ticketWidth + xl.detailWidth + 2, 150);
+
+  const lg = solveDashboardLayout({ columns: 100, rows: 30 });
+  assert.equal(lg.tier, "lg");
+  assert.ok("epicWidth" in lg);
+  assert.equal(lg.epicWidth + lg.ticketWidth + lg.detailWidth + 2, 100);
+  assert.ok(lg.ticketWidth >= 34);
+  assert.ok(lg.detailWidth >= 34);
+});
+
+test("workflow dashboard layout reports deferred and short sizes", () => {
+  assert.deepEqual(solveDashboardLayout({ columns: 44, rows: 10 }), {
+    tier: "xs",
+    columns: 44,
+    rows: 10,
+    reason: "too-narrow",
+  });
+  assert.deepEqual(solveDashboardLayout({ columns: 80, rows: 10 }), {
+    tier: "md",
+    columns: 80,
+    rows: 10,
+    reason: "too-short",
+  });
+  assert.deepEqual(solveDashboardLayout({ columns: 100, rows: 10 }), {
+    tier: "lg",
+    columns: 100,
+    rows: 10,
+    reason: "too-short",
+  });
+  assert.deepEqual(solveDashboardLayout({ columns: 150, rows: 10 }), {
+    tier: "xl",
+    columns: 150,
+    rows: 10,
+    reason: "too-short",
+  });
+});
+
+test("workflow dashboard fit pads and truncates to visible width", () => {
+  assert.equal(visibleWidth(fit("界面", 6)), 6);
+  assert.equal(fit("界面", 6), "界面  ");
+  assert.equal(visibleWidth(fit("界面 dashboard", 8)), 8);
+});
+
+test("workflow dashboard render keeps exact dimensions for supported and resize layouts", () => {
+  const snapshot = buildWorkflowSnapshot(fixtureTickets, { showCompleted: true });
+
+  for (const [columns, rows] of [
+    [150, 45],
+    [100, 30],
+    [44, 10],
+    [80, 10],
+    [100, 10],
+    [150, 10],
+  ] as const) {
+    const lines = renderWorkflowDashboardLines({ snapshot, columns, rows, sourcePath: "agent-work/features.yaml", syncLabel: "synced 12s ago", liveSessionCount: 3 });
+    assert.equal(lines.length, rows, `${columns}x${rows} row count`);
+    assert.equal(lines.every((line) => visibleWidth(line) === columns), true, `${columns}x${rows} width invariant`);
+  }
+});
+
+test("workflow dashboard render includes top strip, footer, and resize banners", () => {
+  const snapshot = buildWorkflowSnapshot(fixtureTickets, { showCompleted: true });
+  const large = renderWorkflowDashboard({ snapshot, columns: 150, rows: 45, sourcePath: "agent-work/features.yaml", syncLabel: "synced 12s ago", liveSessionCount: 3 });
+  assert.match(large.split("\n")[0] ?? "", /wf dashboard/);
+  assert.match(large.split("\n")[0] ?? "", /source: agent-work\/features\.yaml/);
+  assert.match(large.split("\n")[0] ?? "", /sync: synced 12s ago/);
+  assert.match(large.split("\n")[0] ?? "", /live: 3/);
+  assert.match(large.split("\n").at(-1) ?? "", /enter open/);
+  assert.match(large.split("\n").at(-1) ?? "", /a spawn agent/);
+  assert.match(large.split("\n").at(-1) ?? "", /\/ filter/);
+  assert.match(large.split("\n").at(-1) ?? "", /r refresh/);
+  assert.match(large.split("\n").at(-1) ?? "", /q quit/);
+  assert.match(large.split("\n").at(-1) ?? "", /\? help/);
+
+  assert.match(renderWorkflowDashboard({ snapshot, columns: 44, rows: 10 }), /Resize wider/);
+  assert.match(renderWorkflowDashboard({ snapshot, columns: 80, rows: 10 }), /Resize taller/);
+  assert.match(renderWorkflowDashboard({ snapshot, columns: 150, rows: 10 }), /Resize taller/);
+});
+
+test("workflow dashboard render creates xl and lg three-pane placeholder shell", () => {
+  const snapshot = buildWorkflowSnapshot(fixtureTickets, { showCompleted: true });
+
+  const xl = renderWorkflowDashboard({
+    snapshot,
+    columns: 150,
+    rows: 45,
+    selectedEpicId: "dash",
+    selectedTicketId: "dash-002",
+    sourcePath: "agent-work/features.yaml",
+    syncLabel: "synced 12s ago",
+    liveSessionCount: 3,
+  });
+
+  assert.match(xl, /EPICS\s+│\s+EPIC: dash/);
+  assert.match(xl, /TICKETS \(3\)/);
+  assert.match(xl, /TICKET dash-002/);
+  assert.match(xl, /SUMMARY/);
+  assert.match(xl, /AGENT SESSIONS \(tmux\)/);
+  assert.match(xl, /No live session data in render model/);
+  assert.match(xl, /METADATA/);
+  assert.match(xl, /3 tickets • 1 blocked • 1 committed/);
+  assert.match(xl, /▶ dash/);
+  assert.match(xl, /> 1 dash-002/);
+  assert.doesNotMatch(xl, /\u001B\[/);
+
+  const lg = renderWorkflowDashboard({ snapshot, columns: 100, rows: 30, selectedEpicId: "dash", selectedTicketId: "dash-002" });
+  assert.match(lg, /EPICS\s+│\s+EPIC: dash/);
+  assert.match(lg, /TICKET dash-002/);
+  assert.match(lg, /AGENT SESSIONS/);
+});
+
+test("workflow dashboard render handles empty and CJK snapshots safely", () => {
+  const empty = renderWorkflowDashboard({ snapshot: buildWorkflowSnapshot([]), columns: 120, rows: 20 });
+  assert.match(empty, /No visible epics/);
+  assert.match(empty, /No visible tickets/);
+
+  const cjkSnapshot = buildWorkflowSnapshot([
+    {
+      id: "dash-cjk",
+      status: "pending",
+      description: "界面仪表盘 needs a very long placeholder description that should never cross pane separators",
+      priority: 1,
+      depends_on: [],
+      epic: "界面",
+    },
+  ]);
+  const lines = renderWorkflowDashboardLines({ snapshot: cjkSnapshot, columns: 100, rows: 30, selectedEpicId: "界面", selectedTicketId: "dash-cjk" });
+  assert.equal(lines.every((line) => visibleWidth(line) === 100), true);
+  assert.match(lines.join("\n"), /dash-cjk/);
+});

@@ -68,6 +68,7 @@ wf-pi-extension/
 │   ├── app/              # Dashboard/session orchestration that composes pure core helpers
 │   ├── core/             # Pure parsing, workflow state persistence, names, and tmux command helpers
 │   ├── extension/        # Pi extension entrypoint and commands
+│   ├── tui/              # Pure terminal dashboard layout/rendering helpers
 │   ├── cli.ts            # wf-pi CLI dispatch and stable dashboard launcher entrypoint
 │   └── index.ts          # Public exports
 ├── test/                 # Node test-runner tests
@@ -243,6 +244,12 @@ The v1 registry supports one active session per ticket. `createWorkflowSessionRe
 
 `heartbeat.json` helpers validate schema, state vocabulary, ticket ID, optional session name, and optional active theme metadata. The Pi extension writes heartbeats only when `WF_PI_TICKET_ID` and `WF_PI_SESSION_ID` are present; it also maps heartbeats onto `session.json` only when an existing registry row has the matching workflow session ID. The extension never creates registry sessions because ticket-session launch owns tmux/session creation.
 
+### Terminal dashboard rendering
+
+`src/tui/layout.ts`, `src/tui/theme.ts`, and `src/tui/workflow-view.ts` contain the pure terminal render shell for the workflow dashboard. The renderer consumes an existing `WorkflowSnapshot` plus injected chrome values such as source path, sync label, live count, and selected ids; it does not read files, inspect tmux, launch sessions, handle keyboard input, or run a live TUI loop.
+
+The render model targets large terminals with a top status strip, responsive `xl`/`lg` three-pane body, epic/ticket/detail panels, footer hints, and resize banners for unsupported or too-short sizes. Width-sensitive code is centralized through Pi TUI helpers (`visibleWidth`, `truncateToWidth`, `wrapTextWithAnsi`) and is tested with structural invariants instead of a live terminal.
+
 ### Tmux command substrate and dashboard launcher
 
 `src/core/names.ts`, `src/core/cli-command.ts`, `src/core/chrome.ts`, and `src/core/tmux.ts` define the workflow-specific terminal substrate. The stable dashboard tmux session is named `wf-pi`; ticket session names use the reserved `wf-pi-ticket-` prefix followed by the full stable workflow session ID, not the ticket ID and not a truncated ID. Ticket description changes only affect derived display titles; ticket ID migration is treated as a different ticket path in v1. The v1 registry enforces one active session per ticket and validates the recorded tmux name for that row; it does not scan other ticket registries or live tmux sessions. Tmux command generation is centralized and tested with fake executors, not live tmux:
@@ -313,6 +320,7 @@ The reference image lives at `agent-work/wf-pi-extension.png`. The dashboard sho
 ## Key patterns
 
 - Keep parsing and view-model code pure and testable under `src/core/`.
+- Keep terminal rendering pure and testable under `src/tui/`; pass in already-derived snapshots and runtime chrome values instead of doing I/O in render helpers.
 - Keep tmux shelling centralized when introduced; do not scatter `tmux` command strings through UI code.
 - Reuse Agent Hub infrastructure patterns from `../pi-command-center` where practical: tmux lifecycle, restart behavior, heartbeat extension, and dashboard return bindings. Use `docs/AGENT_HUB_FEATURES_TO_BORROW.md` as the detailed reuse map before porting Agent Hub-derived infrastructure.
 - Do not extract a shared package until duplication with Agent Hub is concrete and stable.
