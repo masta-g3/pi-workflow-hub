@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { mkdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { mkdtemp } from "node:fs/promises";
 import { writeJsonAtomic } from "../src/core/atomic-json.js";
+import { ticketTmuxSessionName } from "../src/core/names.js";
 import { ticketHeartbeatPath, ticketSessionLockPath, ticketSessionPath } from "../src/core/paths.js";
 import {
+  createWorkflowSessionRecord,
   emptyTicketSessionRegistry,
   loadTicketSessionRegistry,
   readWorkflowHeartbeat,
@@ -25,11 +27,12 @@ async function tempProject(): Promise<string> {
 }
 
 function session(overrides: Partial<WorkflowSessionRecord> = {}): WorkflowSessionRecord {
+  const id = overrides.id ?? "session-1";
   return {
-    id: "session-1",
+    id,
     ticketId: "infra-003",
     projectCwd: "/tmp/project",
-    tmuxSession: "wf-pi-ticket-session-1",
+    tmuxSession: ticketTmuxSessionName(id),
     status: "starting",
     createdAt: 10,
     updatedAt: 10,
@@ -56,11 +59,45 @@ test("missing session registry loads as empty v1 registry", async () => {
 
 test("session registry save/load round trips a session record", async () => {
   const projectRoot = await tempProject();
-  const registry = { version: 1 as const, session: session({ planFile: "agent-work/plans/infra-003.md" }) };
+  const registry = { version: 1 as const, session: session({ agent: "worker", planFile: "agent-work/plans/infra-003.md" }) };
 
   await saveTicketSessionRegistry(projectRoot, "infra-003", registry);
 
   assert.deepEqual(await loadTicketSessionRegistry(projectRoot, "infra-003"), registry);
+});
+
+test("createWorkflowSessionRecord derives stable identity and minimal operational fields", () => {
+  assert.deepEqual(
+    createWorkflowSessionRecord({
+      ticketId: "sess-001",
+      agent: "worker",
+      projectCwd: "relative-project",
+      planFile: "agent-work/plans/sess-001.md",
+      sessionId: "0191f2c0-1234-4abc-9def-000000000001",
+      now: 1710000000000,
+    }),
+    {
+      id: "0191f2c0-1234-4abc-9def-000000000001",
+      ticketId: "sess-001",
+      agent: "worker",
+      projectCwd: resolve("relative-project"),
+      tmuxSession: "wf-pi-ticket-0191f2c0-1234-4abc-9def-000000000001",
+      status: "starting",
+      planFile: "agent-work/plans/sess-001.md",
+      createdAt: 1710000000000,
+      updatedAt: 1710000000000,
+    },
+  );
+});
+
+test("createWorkflowSessionRecord generates a stable tmux name from a new session id", () => {
+  const record = createWorkflowSessionRecord({ ticketId: "sess-001", projectCwd: "/tmp/project", now: 20 });
+
+  assert.match(record.id, /^[0-9a-f-]{36}$/);
+  assert.equal(record.tmuxSession, ticketTmuxSessionName(record.id));
+  assert.equal(record.status, "starting");
+  assert.equal(record.createdAt, 20);
+  assert.equal(record.updatedAt, 20);
 });
 
 test("session registry rejects unsupported versions, corrupt JSON, and ticket mismatches with path context", async () => {
@@ -73,6 +110,9 @@ test("session registry rejects unsupported versions, corrupt JSON, and ticket mi
   await writeJsonAtomic(path, { version: 1, session: session({ ticketId: "other-001" }) });
   await assert.rejects(() => loadTicketSessionRegistry(projectRoot, "infra-003"), /session\.json.*ticketId/);
 
+  await writeJsonAtomic(path, { version: 1, session: session({ tmuxSession: "wf-pi-ticket-stale" }) });
+  await assert.rejects(() => loadTicketSessionRegistry(projectRoot, "infra-003"), /session\.json.*tmuxSession/);
+
   for (const [field, value] of Object.entries({
     description: "canonical feature data does not belong here",
     priority: 1,
@@ -83,6 +123,11 @@ test("session registry rejects unsupported versions, corrupt JSON, and ticket mi
   })) {
     await writeJsonAtomic(path, { version: 1, session: { ...session(), [field]: value } });
     await assert.rejects(() => loadTicketSessionRegistry(projectRoot, "infra-003"), new RegExp(`session\\.json.*${field}`));
+  }
+
+  for (const agent of ["", " ", 42]) {
+    await writeJsonAtomic(path, { version: 1, session: session({ agent: agent as string }) });
+    await assert.rejects(() => loadTicketSessionRegistry(projectRoot, "infra-003"), /session\.json.*agent/);
   }
 
   await rm(path, { force: true });
@@ -137,12 +182,13 @@ test("ticket session locks time out and successful operations clean up", async (
 
 test("upsertWorkflowSession enforces one matching ticket session", () => {
   const first = session();
-  const second = session({ tmuxSession: "wf-pi-ticket-updated", updatedAt: 20 });
+  const second = session({ updatedAt: 20 });
 
   assert.deepEqual(upsertWorkflowSession(emptyTicketSessionRegistry(), "infra-003", first), { version: 1, session: first });
   assert.deepEqual(upsertWorkflowSession({ version: 1, session: first }, "infra-003", second), { version: 1, session: second });
   assert.throws(() => upsertWorkflowSession({ version: 1, session: first }, "infra-003", session({ id: "session-2" })), /one active session/);
   assert.throws(() => upsertWorkflowSession(emptyTicketSessionRegistry(), "infra-003", session({ ticketId: "other-001" })), /ticketId/);
+  assert.throws(() => upsertWorkflowSession(emptyTicketSessionRegistry(), "infra-003", session({ tmuxSession: "wf-pi-ticket-stale" })), /tmuxSession/);
 });
 
 test("saveTicketSessionRegistry rejects session ticket mismatches", async () => {

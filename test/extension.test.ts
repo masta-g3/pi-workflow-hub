@@ -7,7 +7,7 @@ import { mkdtemp } from "node:fs/promises";
 import { test } from "node:test";
 import type { OpenDashboardInput } from "../src/cli.js";
 import { createWorkflowDashboardExtension, type WorkflowDashboardExtensionDeps } from "../src/extension/index.js";
-import { PROJECT_ROOT_ENV, WORKFLOW_SESSION_ID_ENV, WORKFLOW_TICKET_ID_ENV } from "../src/core/names.js";
+import { PROJECT_ROOT_ENV, WORKFLOW_SESSION_ID_ENV, WORKFLOW_TICKET_ID_ENV, ticketTmuxSessionName } from "../src/core/names.js";
 import { ticketHeartbeatPath, ticketSessionPath } from "../src/core/paths.js";
 import {
   loadTicketSessionRegistry,
@@ -111,11 +111,12 @@ async function emit(pi: FakePi, event: string, ctx: Record<string, unknown>): Pr
 }
 
 function session(overrides: Partial<WorkflowSessionRecord> = {}): WorkflowSessionRecord {
+  const id = overrides.id ?? "wf-session-1";
   return {
-    id: "wf-session-1",
+    id,
     ticketId: "infra-005",
     projectCwd: "/repo",
-    tmuxSession: "wf-pi-ticket-1",
+    tmuxSession: ticketTmuxSessionName(id),
     status: "starting",
     createdAt: 10,
     updatedAt: 10,

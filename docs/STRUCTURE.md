@@ -181,9 +181,9 @@ agent-work/tickets/<ticket-id>/
 └── logs/              # reserved operational log directory
 ```
 
-Ticket IDs used in this path must be safe flat labels: `[A-Za-z0-9][A-Za-z0-9._-]*`. Path helpers reject blank IDs, `.`/`..`, and slash/backslash traversal.
+Ticket IDs used in this path must be safe flat labels: `[A-Za-z0-9][A-Za-z0-9._-]*`. Path helpers reject blank IDs, `.`/`..`, and slash/backslash traversal. `ticketSessionPaths(projectRoot, ticketId)` bundles the ticket-local state, registry, heartbeat, lock, and log paths for session helpers.
 
-Atomic JSON helpers create parent directories, write pretty JSON with a trailing newline to a unique temp file, then rename it into place. Registry updates use a ticket-local lock directory around read-modify-write operations. Missing `session.json` loads as an empty v1 registry; corrupt JSON, unsupported versions, malformed records, unknown schema keys, and ticket ID mismatches fail loudly with path context.
+Atomic JSON helpers create parent directories, write pretty JSON with a trailing newline to a unique temp file, then rename it into place. Registry updates use a ticket-local lock directory around read-modify-write operations. Missing `session.json` loads as an empty v1 registry; corrupt JSON, unsupported versions, malformed records, unknown schema keys, ticket ID mismatches, and tmux names not derived from the workflow session ID fail loudly with path context.
 
 ```ts
 type WorkflowSessionStatus =
@@ -197,6 +197,7 @@ type WorkflowSessionStatus =
 interface WorkflowSessionRecord {
   id: string;
   ticketId: string;
+  agent?: string;
   projectCwd: string;
   tmuxSession: string;
   status: WorkflowSessionStatus;
@@ -238,11 +239,13 @@ interface WorkflowHeartbeat {
 }
 ```
 
-The v1 registry supports one active session per ticket. `heartbeat.json` helpers validate schema, state vocabulary, ticket ID, optional session name, and optional active theme metadata. The Pi extension writes heartbeats only when `WF_PI_TICKET_ID` and `WF_PI_SESSION_ID` are present; it also maps heartbeats onto `session.json` only when an existing registry row has the matching workflow session ID. The extension never creates registry sessions because ticket-session launch owns tmux/session creation.
+The v1 registry supports one active session per ticket. `createWorkflowSessionRecord()` creates minimal operational rows with `status: "starting"`, resolved `projectCwd`, optional `agent`, and a tmux name derived from the workflow session ID. Registry rows deliberately do not copy canonical feature metadata such as description, priority, epic, dependencies, or workflow status; display titles are derived at render/launch time with `ticketSessionDisplayTitle({ ticketId, agent, description })`.
+
+`heartbeat.json` helpers validate schema, state vocabulary, ticket ID, optional session name, and optional active theme metadata. The Pi extension writes heartbeats only when `WF_PI_TICKET_ID` and `WF_PI_SESSION_ID` are present; it also maps heartbeats onto `session.json` only when an existing registry row has the matching workflow session ID. The extension never creates registry sessions because ticket-session launch owns tmux/session creation.
 
 ### Tmux command substrate and dashboard launcher
 
-`src/core/names.ts`, `src/core/cli-command.ts`, `src/core/chrome.ts`, and `src/core/tmux.ts` define the workflow-specific terminal substrate. The stable dashboard tmux session is named `wf-pi`; ticket session naming is reserved under the `wf-pi-ticket-` prefix for later session work. Tmux command generation is centralized and tested with fake executors, not live tmux:
+`src/core/names.ts`, `src/core/cli-command.ts`, `src/core/chrome.ts`, and `src/core/tmux.ts` define the workflow-specific terminal substrate. The stable dashboard tmux session is named `wf-pi`; ticket session names use the reserved `wf-pi-ticket-` prefix followed by the full stable workflow session ID, not the ticket ID and not a truncated ID. Ticket description changes only affect derived display titles; ticket ID migration is treated as a different ticket path in v1. The v1 registry enforces one active session per ticket and validates the recorded tmux name for that row; it does not scan other ticket registries or live tmux sessions. Tmux command generation is centralized and tested with fake executors, not live tmux:
 
 - `cliTuiCommand({ nodePath, cliPath })` builds a quoted `node <current-cli> tui` command so dashboard creation does not recurse through a stale global `wf-pi` binary.
 - `extensionDashboardCommand({ nodePath, extensionUrl })` derives `dist/cli.js` from the packaged extension path for the `/wf` command.

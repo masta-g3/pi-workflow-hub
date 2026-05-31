@@ -1,7 +1,9 @@
+import { randomUUID } from "node:crypto";
 import { mkdir, rm } from "node:fs/promises";
-import { dirname } from "node:path";
+import { dirname, resolve } from "node:path";
 import { readJson, writeJsonAtomic } from "./atomic-json.js";
-import { ticketHeartbeatPath, ticketSessionLockPath, ticketSessionPath } from "./paths.js";
+import { ticketTmuxSessionName } from "./names.js";
+import { assertSafeTicketId, ticketHeartbeatPath, ticketSessionLockPath, ticketSessionPath } from "./paths.js";
 
 export const WORKFLOW_SESSION_STATUSES = ["starting", "running", "waiting", "idle", "error", "stopped"] as const;
 export type WorkflowSessionStatus = (typeof WORKFLOW_SESSION_STATUSES)[number];
@@ -15,6 +17,7 @@ const REGISTRY_KEYS = new Set(["version", "session"]);
 const SESSION_KEYS = new Set([
   "id",
   "ticketId",
+  "agent",
   "projectCwd",
   "tmuxSession",
   "status",
@@ -50,6 +53,7 @@ const ACTIVE_THEME_TOKEN_KEYS = new Set(["accent", "success", "warning", "error"
 export interface WorkflowSessionRecord {
   id: string;
   ticketId: string;
+  agent?: string;
   projectCwd: string;
   tmuxSession: string;
   status: WorkflowSessionStatus;
@@ -67,6 +71,17 @@ export interface WorkflowSessionRecord {
 export interface WorkflowTicketSessionRegistry {
   version: 1;
   session: WorkflowSessionRecord | null;
+}
+
+export interface CreateWorkflowSessionRecordInput {
+  ticketId: string;
+  agent?: string;
+  projectCwd: string;
+  planFile?: string;
+  piSessionFile?: string;
+  piSessionId?: string;
+  sessionId?: string;
+  now?: number;
 }
 
 export interface WorkflowActiveThemeSnapshot {
@@ -94,6 +109,27 @@ export interface WorkflowHeartbeat {
 
 export function emptyTicketSessionRegistry(): WorkflowTicketSessionRegistry {
   return { version: 1, session: null };
+}
+
+export function createWorkflowSessionRecord(input: CreateWorkflowSessionRecordInput): WorkflowSessionRecord {
+  const ticketId = assertSafeTicketId(input.ticketId);
+  const id = input.sessionId ?? randomUUID();
+  const now = input.now ?? Date.now();
+  const record: WorkflowSessionRecord = {
+    id,
+    ticketId,
+    ...(input.agent !== undefined ? { agent: input.agent.trim() } : {}),
+    projectCwd: resolve(input.projectCwd),
+    tmuxSession: ticketTmuxSessionName(id),
+    status: "starting",
+    ...(input.planFile !== undefined ? { planFile: input.planFile } : {}),
+    ...(input.piSessionFile !== undefined ? { piSessionFile: input.piSessionFile } : {}),
+    ...(input.piSessionId !== undefined ? { piSessionId: input.piSessionId } : {}),
+    createdAt: now,
+    updatedAt: now,
+  };
+  validateWorkflowSessionRecord(record, "session", ticketId);
+  return record;
 }
 
 export async function loadTicketSessionRegistry(projectRoot: string, ticketId: string): Promise<WorkflowTicketSessionRegistry> {
@@ -232,11 +268,14 @@ function parseWorkflowHeartbeat(value: unknown, path: string, ticketId: string):
 function validateWorkflowSessionRecord(value: unknown, path: string, ticketId: string): void {
   if (!isRecord(value)) throw new Error(`${path} must be an object`);
   assertKnownKeys(value, SESSION_KEYS, path);
-  requiredString(value.id, path, "id");
+  const id = requiredString(value.id, path, "id");
   const actualTicketId = requiredString(value.ticketId, path, "ticketId");
   if (actualTicketId !== ticketId) throw new Error(`${path}.ticketId must match ${ticketId}`);
+  optionalNonEmptyString(value.agent, path, "agent");
   requiredString(value.projectCwd, path, "projectCwd");
-  requiredString(value.tmuxSession, path, "tmuxSession");
+  const tmuxSession = requiredString(value.tmuxSession, path, "tmuxSession");
+  const expectedTmuxSession = ticketTmuxSessionName(id);
+  if (tmuxSession !== expectedTmuxSession) throw new Error(`${path}.tmuxSession must be ${expectedTmuxSession}`);
   requiredEnum(value.status, SESSION_STATUS_SET, path, "status");
   requiredNumber(value.createdAt, path, "createdAt");
   requiredNumber(value.updatedAt, path, "updatedAt");
@@ -262,6 +301,12 @@ function requiredString(value: unknown, path: string, field: string): string {
 
 function optionalString(value: unknown, path: string, field: string): void {
   if (value !== undefined && typeof value !== "string") throw new Error(`${path}.${field} must be a string`);
+}
+
+function optionalNonEmptyString(value: unknown, path: string, field: string): void {
+  if (value !== undefined && (typeof value !== "string" || value.trim() === "")) {
+    throw new Error(`${path}.${field} must be a non-empty string`);
+  }
 }
 
 function optionalActiveTheme(value: unknown, path: string): void {

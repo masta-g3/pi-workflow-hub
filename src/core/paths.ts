@@ -2,6 +2,14 @@ import { join, resolve } from "node:path";
 
 const SAFE_TICKET_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
+export interface TicketSessionPaths {
+  stateDir: string;
+  sessionPath: string;
+  heartbeatPath: string;
+  lockPath: string;
+  logsDir: string;
+}
+
 export function agentWorkDir(projectRoot: string): string {
   return join(resolve(projectRoot), "agent-work");
 }
@@ -28,6 +36,16 @@ export function ticketSessionLockPath(projectRoot: string, ticketId: string): st
 
 export function ticketLogsDir(projectRoot: string, ticketId: string): string {
   return join(ticketStateDir(projectRoot, ticketId), "logs");
+}
+
+export function ticketSessionPaths(projectRoot: string, ticketId: string): TicketSessionPaths {
+  return {
+    stateDir: ticketStateDir(projectRoot, ticketId),
+    sessionPath: ticketSessionPath(projectRoot, ticketId),
+    heartbeatPath: ticketHeartbeatPath(projectRoot, ticketId),
+    lockPath: ticketSessionLockPath(projectRoot, ticketId),
+    logsDir: ticketLogsDir(projectRoot, ticketId),
+  };
 }
 
 export function assertSafeTicketId(ticketId: string): string {

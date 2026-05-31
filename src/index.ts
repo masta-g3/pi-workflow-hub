@@ -1,4 +1,5 @@
 export type {
+  CreateWorkflowSessionRecordInput,
   WorkflowActiveThemeSnapshot,
   WorkflowHeartbeat,
   WorkflowHeartbeatState,
@@ -29,6 +30,8 @@ export type { DashboardRunner, OpenDashboardOptions } from "./app/dashboard.js";
 export type { WorkflowDashboardExtensionDeps } from "./extension/index.js";
 export type { ChromeThemeTokens, TmuxChrome } from "./core/chrome.js";
 export type { CommandResult, TmuxExec } from "./core/tmux.js";
+export type { TicketSessionDisplayTitleInput } from "./core/names.js";
+export type { TicketSessionPaths } from "./core/paths.js";
 export { DASHBOARD_SESSION, dashboardEnv, openDashboard } from "./app/dashboard.js";
 export { readJson, readJsonOr, writeJsonAtomic } from "./core/atomic-json.js";
 export { cliTuiCommand, extensionDashboardCommand } from "./core/cli-command.js";
@@ -41,6 +44,8 @@ export {
   TICKET_SESSION_PREFIX,
   WORKFLOW_SESSION_ID_ENV,
   WORKFLOW_TICKET_ID_ENV,
+  ticketSessionDisplayTitle,
+  ticketTmuxSessionName,
 } from "./core/names.js";
 export {
   attachSessionArgs,
@@ -58,12 +63,14 @@ export {
   ticketLogsDir,
   ticketSessionLockPath,
   ticketSessionPath,
+  ticketSessionPaths,
   ticketStateDir,
   ticketsStateDir,
 } from "./core/paths.js";
 export {
   WORKFLOW_HEARTBEAT_STATES,
   WORKFLOW_SESSION_STATUSES,
+  createWorkflowSessionRecord,
   emptyTicketSessionRegistry,
   loadTicketSessionRegistry,
   readWorkflowHeartbeat,

@@ -9,6 +9,7 @@ import {
   ticketLogsDir,
   ticketSessionLockPath,
   ticketSessionPath,
+  ticketSessionPaths,
   ticketStateDir,
   ticketsStateDir,
 } from "../src/core/paths.js";
@@ -38,6 +39,18 @@ test("derives project-local ticket state paths", () => {
 
 test("resolves relative project roots", () => {
   assert.equal(agentWorkDir("relative-project"), join(resolve("relative-project"), "agent-work"));
+});
+
+test("bundles ticket session paths for session helpers", () => {
+  const root = join(tmpdir(), "wf-pi-project");
+
+  assert.deepEqual(ticketSessionPaths(root, "sess-001"), {
+    stateDir: join(root, "agent-work", "tickets", "sess-001"),
+    sessionPath: join(root, "agent-work", "tickets", "sess-001", "session.json"),
+    heartbeatPath: join(root, "agent-work", "tickets", "sess-001", "heartbeat.json"),
+    lockPath: join(root, "agent-work", "tickets", "sess-001", "session.lock"),
+    logsDir: join(root, "agent-work", "tickets", "sess-001", "logs"),
+  });
 });
 
 test("accepts safe flat ticket ids", () => {

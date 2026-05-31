@@ -489,13 +489,13 @@
     the dashboard, update `synced/stale/error` indicators, and preserve user selection/filter
     state.
 - id: sess-001
-  status: pending
+  status: done
   description: Define ticket session registry and tmux naming conventions.
   priority: 1
   depends_on:
   - infra-003
   created_at: '2026-05-30'
-  completed_at: null
+  completed_at: '2026-05-31'
   epic: sess
   references:
   - agent-work/plans/sess-000.md
@@ -510,6 +510,7 @@
   it_works_when: It works when ticket IDs map to stable registry rows, tmux session
     names, display titles, and heartbeat file paths with collision and rename behavior
     covered by tests.
+  plan_file: agent-work/history/20260531_sess-001_session_identity.md
 - id: sess-002
   status: pending
   description: Implement spawn, attach, and return flow for ticket Pi sessions.
