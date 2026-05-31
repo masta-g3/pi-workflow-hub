@@ -227,19 +227,92 @@ test("workflow dashboard render includes top strip, footer, and resize banners",
   assert.match(renderWorkflowDashboard({ snapshot, columns: 150, rows: 45, syncLabel: "stale 1s" }).split("\n")[0] ?? "", /sync: stale 1s/);
   assert.match(renderWorkflowDashboard({ snapshot, columns: 150, rows: 45, syncLabel: "error: invalid YAML" }).split("\n")[0] ?? "", /sync: error: invalid YAML/);
   assert.match(large.split("\n")[0] ?? "", /live: 3/);
-  assert.match(large.split("\n").at(-1) ?? "", /p send/);
-  assert.match(large.split("\n").at(-1) ?? "", /CLI open-ticket/);
-  assert.match(large.split("\n").at(-1) ?? "", /CLI restart-ticket/);
-  assert.match(large.split("\n").at(-1) ?? "", /CLI dispatch/);
-  assert.doesNotMatch(large.split("\n").at(-1) ?? "", /↑\/↓ move/);
-  assert.doesNotMatch(large.split("\n").at(-1) ?? "", /c completed/);
-  assert.doesNotMatch(large.split("\n").at(-1) ?? "", /\/ filter/);
-  assert.doesNotMatch(large.split("\n").at(-1) ?? "", /spawn agent/);
-  assert.doesNotMatch(large.split("\n").at(-1) ?? "", /r refresh/);
+  const footer = large.split("\n").at(-1) ?? "";
+  assert.match(footer, /\? help/);
+  assert.match(footer, /p send/);
+  assert.match(footer, /s skills/);
+  assert.match(footer, /m mcp/);
+  assert.match(footer, /Ctrl-C quit/);
+  assert.match(footer, /CLI open-ticket/);
+  assert.match(footer, /restart-ticket/);
+  assert.match(footer, /dispatch/);
+  assert.doesNotMatch(footer, /↑\/↓ move/);
+  assert.doesNotMatch(footer, /enter open/i);
+  assert.doesNotMatch(footer, /n create/);
+  assert.doesNotMatch(footer, /c completed/);
+  assert.doesNotMatch(footer, /\/ filter/);
+  assert.doesNotMatch(footer, /spawn agent/);
+  assert.doesNotMatch(footer, /r refresh/);
 
   assert.match(renderWorkflowDashboard({ snapshot, columns: 44, rows: 10 }), /Resize wider/);
   assert.match(renderWorkflowDashboard({ snapshot, columns: 80, rows: 10 }), /Resize taller/);
   assert.match(renderWorkflowDashboard({ snapshot, columns: 150, rows: 10 }), /Resize taller/);
+
+  const resizeFooter = renderWorkflowDashboard({ snapshot, columns: 80, rows: 20 }).split("\n").at(-1) ?? "";
+  assert.match(resizeFooter, /Resize to at least 96 cols/);
+  assert.match(resizeFooter, /Ctrl-C quit/);
+  assert.doesNotMatch(resizeFooter, /\? help|p send|s skills|m mcp/);
+});
+
+function assertNoFalseDashboardKeyHints(output: string): void {
+  assert.doesNotMatch(output, /\/ filter/);
+  assert.doesNotMatch(output, /c completed/);
+  assert.doesNotMatch(output, /enter open/i);
+  assert.doesNotMatch(output, /n create/);
+  assert.doesNotMatch(output, /r restart/);
+  assert.doesNotMatch(output, /workflow hotkey/i);
+}
+
+test("workflow dashboard render shows help and legends only on supported layouts", () => {
+  const snapshot = buildWorkflowSnapshot(fixtureTickets, { showCompleted: true });
+
+  for (const [columns, rows] of [
+    [120, 30],
+    [100, 30],
+  ] as const) {
+    const lines = renderWorkflowDashboardLines({ snapshot, columns, rows, help: true });
+    assert.equal(lines.length, rows, `${columns}x${rows} row count`);
+    assert.equal(lines.every((line) => visibleWidth(line) === columns), true, `${columns}x${rows} width invariant`);
+    const output = lines.join("\n");
+    assert.match(output, /WF DASHBOARD HELP/);
+    assert.match(output, /\? help/);
+    assert.match(output, /p send/);
+    assert.match(output, /s skills/);
+    assert.match(output, /m mcp/);
+    assert.match(output, /Ctrl-C quit/);
+    assert.match(output, /Send: enter send · esc cancel/);
+    assert.match(output, /Picker: ↑\/↓ or j\/k move/);
+    assert.match(output, /type filter/);
+    assert.match(output, /enter apply · esc cancel/);
+    assert.match(output, /CLI: wf-pi open-ticket · restart-ticket · dispatch · open-plan · open-archive/);
+    assert.match(output, /PENDING/);
+    assert.match(output, /ACTIVE/);
+    assert.match(output, /BLOCKED/);
+    assert.match(output, /COMMITTED/);
+    assert.match(output, /ABANDONED/);
+    assert.match(output, /SUPERSEDED/);
+    assert.match(output, /I→P→E→R→F→C/);
+    assert.match(output, /\[E\] current/);
+    assert.match(output, /✓ committed/);
+    assert.match(output, /× abandoned/);
+    assert.match(output, /! blocked/);
+    assert.match(output, /Only listed single-letter keys are interactive/);
+    assertNoFalseDashboardKeyHints(output);
+
+    const helpFooter = lines.at(-1) ?? "";
+    assert.match(helpFooter, /\? close help/);
+    assert.match(helpFooter, /Esc close/);
+    assert.match(helpFooter, /Ctrl-C quit/);
+    assert.doesNotMatch(helpFooter, /p send|s skills|m mcp/);
+  }
+
+  const narrow = renderWorkflowDashboard({ snapshot, columns: 80, rows: 20, help: true });
+  assert.match(narrow, /Resize wider/);
+  assert.doesNotMatch(narrow, /WF DASHBOARD HELP/);
+
+  const short = renderWorkflowDashboard({ snapshot, columns: 120, rows: 10, help: true });
+  assert.match(short, /Resize taller/);
+  assert.doesNotMatch(short, /WF DASHBOARD HELP/);
 });
 
 test("workflow dashboard render shows realistic fixture data without full-screen snapshots", () => {
@@ -710,6 +783,12 @@ test("workflow dashboard render handles empty and CJK snapshots safely", () => {
   const empty = renderWorkflowDashboard({ snapshot: buildWorkflowSnapshot([]), columns: 120, rows: 20 });
   assert.match(empty, /No epics in features\.yaml/);
   assert.match(empty, /No visible tickets/);
+  assert.match(empty, /No artifact selected/);
+  assert.match(empty, /No preview available/);
+  assert.match(empty, /No workflow artifacts linked/);
+  assert.match(empty, /No active session/);
+  assert.match(empty, /METADATA/);
+  assert.match(empty, /—/);
 
   const cjkSnapshot = buildWorkflowSnapshot([
     {

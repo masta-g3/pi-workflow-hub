@@ -291,7 +291,7 @@
     execute against that plan.
   plan_file: agent-work/history/20260531_dash-005_timeline_status.md
 - id: dash-006
-  status: pending
+  status: done
   description: Implement help, legends, resize behavior, empty states, and narrow-screen
     states.
   priority: 3
@@ -300,7 +300,7 @@
   - dash-004
   - dash-005
   created_at: '2026-05-30'
-  completed_at: null
+  completed_at: '2026-05-31'
   epic: dash
   references:
   - agent-work/plans/dash-000.md
@@ -316,6 +316,7 @@
   planning_note: Before implementation, involve the frontend-designer sub-agent to
     produce a detailed terminal UI/UX plan and component-level implementation guidance;
     execute against that plan.
+  plan_file: agent-work/history/20260531_dash-006_dashboard_help_resize.md
 - id: dash-007
   status: pending
   description: Polish theme, tmux chrome, and Pi visual alignment.

@@ -91,6 +91,7 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
   let loading = false;
   let reloadRequested = false;
   let footer: DashboardFooterMode = { type: "normal" };
+  let helpOpen = false;
   let sending = false;
   let sendTargetId: string | undefined;
   let pickerTargetId: string | undefined;
@@ -155,6 +156,7 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
           modelByTicketId: lastData.modelByTicketId,
           footer,
           picker: picker ? { state: picker, message: applyingPicker ? `applying ${pickerMode ?? "selection"}...` : undefined } : undefined,
+          help: helpOpen,
         })
       : renderDashboardError({ columns, rows, syncLabel, message: refreshState.error ?? "Dashboard has not loaded" });
     output.write(`\x1b[2J\x1b[H${body}`);
@@ -210,6 +212,20 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
   }
 
   function handleNormalInput(char: string): void {
+    if (helpOpen) {
+      if (char === "?" || char === "\u001b") {
+        helpOpen = false;
+        footer = { type: "normal" };
+        render();
+      }
+      return;
+    }
+    if (char === "?") {
+      helpOpen = true;
+      footer = { type: "normal" };
+      render();
+      return;
+    }
     if (char === "s") {
       openSkillsPicker();
       return;
@@ -236,6 +252,7 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
       showMessage(message);
       return;
     }
+    helpOpen = false;
     sendTargetId = ticket.id;
     footer = { type: "send", target: ticket.id, value: "" };
     render();
@@ -265,6 +282,7 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
   }
 
   function openSkillsPicker(): void {
+    helpOpen = false;
     const ticket = selectedTicket();
     if (!ticket) {
       showMessage("skills unavailable: no selected ticket");
@@ -274,16 +292,21 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
     showMessage("loading skills...");
     void Promise.all([skillsDeps.listSkillPool(), skillsDeps.loadProjectSkillsState(options.cwd)])
       .then(([pool, state]) => {
+        helpOpen = false;
         pickerTargetId = ticket.id;
         pickerMode = "skills";
         picker = { title: "Skills for project", selected: 0, filter: "", items: buildSkillItems(pool, state) };
         footer = { type: "message", message: "enter apply  •  esc cancel" };
         render();
       })
-      .catch((error: unknown) => showMessage(errorMessage(error)));
+      .catch((error: unknown) => {
+        helpOpen = false;
+        showMessage(errorMessage(error));
+      });
   }
 
   function openMcpPicker(): void {
+    helpOpen = false;
     const ticket = selectedTicket();
     if (!ticket) {
       showMessage("mcp unavailable: no selected ticket");
@@ -293,13 +316,17 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
     showMessage("loading mcp...");
     void Promise.all([mcpDeps.loadMcpCatalog(), mcpDeps.loadProjectMcpState(options.cwd)])
       .then(([catalog, state]) => {
+        helpOpen = false;
         pickerTargetId = ticket.id;
         pickerMode = "mcp";
         picker = { title: "MCP servers for project", selected: 0, filter: "", items: buildMcpItems(catalog, state) };
         footer = { type: "message", message: "enter apply  •  esc cancel" };
         render();
       })
-      .catch((error: unknown) => showMessage(errorMessage(error)));
+      .catch((error: unknown) => {
+        helpOpen = false;
+        showMessage(errorMessage(error));
+      });
   }
 
   function handlePickerInput(token: string): void {

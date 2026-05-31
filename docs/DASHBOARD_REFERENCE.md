@@ -32,6 +32,26 @@ The UI borrows infrastructure ideas from Agent Hub (`../pi-command-center`, pack
 
 The screenshot currently contains some inherited Agent Hub labels. During implementation, remove dashboard labels that do not vary or do not add workflow meaning, especially the redundant `Agent` heading shown at the top of multiple panels.
 
+## Current implemented TUI affordances
+
+`wf-pi tui` currently supports the three-pane dashboard only on terminals at least 96 columns wide and 12 rows tall. Wider layouts use the `xl` tier at 120+ columns; 96–119 columns use the `lg` tier. Narrower or shorter terminals show resize guidance rather than a compact one-column dashboard.
+
+Implemented normal-mode keys:
+
+| Key | Behavior |
+| --- | --- |
+| `?` | Toggle the help/legend overlay; `?` or Esc closes it. |
+| `p` | Open a one-line send prompt for the selected ticket's existing sendable live session. |
+| `s` | Open the project Skills picker. |
+| `m` | Open the project MCP server picker. |
+| `Ctrl-C` | Exit the dashboard and restore raw terminal mode. |
+
+The help overlay documents only implemented TUI keys, CLI command seams, status labels, and workflow timeline grammar. It intentionally does not advertise normal-mode arrow navigation, `/` filtering, `c` completed toggling, Enter-to-open, `n`/`r` session keys, or workflow dispatch hotkeys because those are not implemented in the live TUI.
+
+Picker mode uses `↑/↓` or `j/k` to move, `←/→` or Tab to switch columns, Space to toggle, printable text/Backspace to filter, Enter to apply, and Esc to cancel. Send prompt mode uses printable text/Backspace to edit the one-line prompt, Enter to send, and Esc to cancel. In picker and send prompt modes, `?` is local text input rather than global help.
+
+Empty and filtered states render explicit empty copy in the same three-pane structure: no epics, completed-hidden, filter-no-match, no visible tickets, missing preview/artifacts, and no active session are shown as section-level messages rather than blank panels.
+
 ## Panel 1: Epic sidebar
 
 The leftmost bar lists epics available in the current project.
@@ -59,18 +79,18 @@ Recommended default:
 
 Rationale: the dashboard should emphasize active decision-making. Completed work should be available but not consume default scan space.
 
-### Required toggle
+### Planned completed visibility control
 
-Provide a hotkey or command to switch completed visibility on and off.
+The pure dashboard state supports completed visibility, but the live TUI does not yet expose a normal-mode completed-toggle hotkey. Until that key exists, do not document `c` or any other completed-toggle shortcut as implemented.
 
-Suggested behavior:
+Suggested future behavior:
 
 | Mode | Epic visibility | Ticket visibility |
 | --- | --- | --- |
 | Default | Hide epics where all tickets are terminal | Hide terminal tickets inside visible epics |
 | Show completed | Show all epics | Show all tickets |
 
-Suggested hotkey: `c` or `C` for `show completed`.
+Possible future hotkey: `c` or `C` for `show completed`.
 
 ### Epic row content
 

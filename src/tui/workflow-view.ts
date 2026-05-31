@@ -35,6 +35,7 @@ export interface DashboardRenderInput {
   mcpByTicketId?: ResolveDashboardViewOptions["mcpByTicketId"];
   footer?: DashboardFooterMode;
   picker?: DashboardPickerMode;
+  help?: boolean;
   styles?: DashboardStyles;
 }
 
@@ -66,12 +67,15 @@ export function renderWorkflowDashboardLines(input: DashboardRenderInput): strin
     mcpByTicketId: input.mcpByTicketId,
   });
   const top = renderTopStrip({ ...input, columns: layout.columns }, view, styles);
-  const footer = renderFooter(layout.columns, styles, input.footer ?? { type: "normal" });
+  const unsupported = !("epicWidth" in layout);
+  const footer = renderFooter(layout.columns, styles, input.footer ?? { type: "normal" }, { help: input.help === true && !unsupported && !input.picker, unsupported });
   const body = input.picker
     ? renderPickerBody(input.picker, layout.columns, layout.rows - 2, styles)
-    : "epicWidth" in layout
-      ? renderThreePaneBody(view, layout, styles)
-      : renderResizeBody(layout.columns, layout.rows - 2, layout.reason);
+    : unsupported
+      ? renderResizeBody(layout.columns, layout.rows - 2, layout.reason)
+      : input.help
+        ? renderHelpBody(layout.columns, layout.rows - 2, styles)
+        : renderThreePaneBody(view, layout, styles);
   const lines = [top, ...body, footer];
 
   return normalizeLines(lines, layout.columns, layout.rows);
@@ -101,15 +105,19 @@ function renderTopStrip(input: DashboardRenderInput, view: DashboardView, styles
   return styles.statusLineBg(fit(line, input.columns));
 }
 
-function renderFooter(columns: number, styles: DashboardStyles, footer: DashboardFooterMode): string {
+function renderFooter(columns: number, styles: DashboardStyles, footer: DashboardFooterMode, state: { help: boolean; unsupported: boolean }): string {
   if (footer.type === "message") return styles.statusLineBg(fit(` ${footer.message}`, columns));
   if (footer.type === "send") {
     const error = footer.error ? `  • ${footer.error}` : "  • esc cancel  • enter send";
     return styles.statusLineBg(fit(` send to ${footer.target}: ${footer.value}█${error}`, columns));
   }
 
-  const hints = columns >= 96 ? ["p send", "CLI open-ticket", "CLI restart-ticket", "CLI dispatch"] : ["p send", "CLI open", "CLI restart", "CLI dispatch"];
-  return styles.statusLineBg(fit(` ${hints.join("      ")}`, columns));
+  if (state.help) return styles.statusLineBg(fit(" ? close help      Esc close      Ctrl-C quit", columns));
+  if (state.unsupported) return styles.statusLineBg(fit(" Resize to at least 96 cols × 12 rows      Ctrl-C quit", columns));
+
+  const gap = columns >= 120 ? "      " : "   ";
+  const hints = ["? help", "p send", "s skills", "m mcp", "Ctrl-C quit", "CLI open-ticket/restart-ticket/dispatch"];
+  return styles.statusLineBg(fit(` ${hints.join(gap)}`, columns));
 }
 
 function renderPickerBody(picker: DashboardPickerMode, columns: number, rows: number, styles: DashboardStyles): string[] {
@@ -122,6 +130,43 @@ function renderPickerBody(picker: DashboardPickerMode, columns: number, rows: nu
   const lines = [
     ...Array.from({ length: topPad }, () => blank(columns)),
     ...content.map((line) => fit(`${" ".repeat(leftPad)}${line}`, columns)),
+  ];
+  while (lines.length < rows) lines.push(blank(columns));
+  return lines.slice(0, rows);
+}
+
+function renderHelpBody(columns: number, rows: number, styles: DashboardStyles): string[] {
+  const width = Math.min(columns, 96);
+  const leftPad = Math.max(0, Math.floor((columns - width) / 2));
+  const content = [
+    styles.accent(" WF DASHBOARD HELP"),
+    "",
+    " KEYS",
+    " ? help     p send selected live session     s skills     m mcp     Ctrl-C quit",
+    " Send: enter send · esc cancel · one-line prompt only",
+    " Picker: ↑/↓ or j/k move · ←/→ or tab column · space toggle · type filter",
+    "         enter apply · esc cancel",
+    " CLI: wf-pi open-ticket · restart-ticket · dispatch · open-plan · open-archive",
+    "",
+    " STATUS LEGEND",
+    " PENDING ready or waiting to start",
+    " ACTIVE in progress",
+    " BLOCKED incomplete dependencies",
+    " COMMITTED done and archived/committed",
+    " ABANDONED terminal but not successful",
+    " SUPERSEDED terminal but not successful",
+    "",
+    " TIMELINE LEGEND",
+    " I→P→E→R→F→C = init/prime → plan → execute → review → reflect → commit",
+    " [E] current slot · uppercase completed · lowercase future",
+    " ✓ committed · × abandoned/superseded · ! blocked before next phase",
+    "",
+    " Only listed single-letter keys are interactive in this TUI.",
+  ];
+  const topPad = Math.max(0, Math.floor((rows - content.length) / 2));
+  const lines = [
+    ...Array.from({ length: topPad }, () => blank(columns)),
+    ...content.map((line) => fit(`${" ".repeat(leftPad)}${fit(line, width)}`, columns)),
   ];
   while (lines.length < rows) lines.push(blank(columns));
   return lines.slice(0, rows);

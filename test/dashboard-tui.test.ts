@@ -283,6 +283,85 @@ test("dashboard TUI send prompt validates blank, escape cancels, and blocks unav
   blank.stop();
 });
 
+test("dashboard TUI toggles dashboard help and suppresses normal actions while open", async () => {
+  const chunks: string[] = [];
+  const input = new FakeInput();
+  const controller = startDashboardTui({
+    cwd: "/repo",
+    columns: 120,
+    rows: 30,
+    input,
+    output: { write: (chunk) => chunks.push(chunk) },
+    readData: async () =>
+      data(
+        "Prompt target",
+        new Map([["flow-007", [{ id: "session-1", status: "waiting", tmuxSession: "wf-pi-ticket-session-1" }]]]),
+      ),
+    createWatcher: () => ({ async start() {}, stop() {} }),
+  });
+
+  await controller.ready;
+  assert.doesNotMatch(chunks.at(-1) ?? "", /WF DASHBOARD HELP/);
+
+  input.send("?");
+  assert.match(chunks.at(-1) ?? "", /WF DASHBOARD HELP/);
+  input.send("p");
+  assert.match(chunks.at(-1) ?? "", /WF DASHBOARD HELP/);
+  assert.doesNotMatch(chunks.at(-1) ?? "", /send to flow-007/);
+
+  input.send("?");
+  assert.doesNotMatch(chunks.at(-1) ?? "", /WF DASHBOARD HELP/);
+  input.send("?");
+  assert.match(chunks.at(-1) ?? "", /WF DASHBOARD HELP/);
+  input.send("\u001b");
+  assert.doesNotMatch(chunks.at(-1) ?? "", /WF DASHBOARD HELP/);
+  controller.stop();
+});
+
+test("dashboard TUI keeps question mark scoped to send prompt and picker filters", async () => {
+  const chunks: string[] = [];
+  const input = new FakeInput();
+  const controller = startDashboardTui({
+    cwd: "/repo",
+    columns: 120,
+    rows: 30,
+    input,
+    output: { write: (chunk) => chunks.push(chunk) },
+    readData: async () =>
+      data(
+        "Prompt target",
+        new Map([["flow-007", [{ id: "session-1", status: "waiting", tmuxSession: "wf-pi-ticket-session-1" }]]]),
+      ),
+    createWatcher: () => ({ async start() {}, stop() {} }),
+    skills: {
+      async listSkillPool() {
+        return [{ name: "docs", path: "/pool/docs" }];
+      },
+      async loadProjectSkillsState() {
+        return { version: 1, attached: [] };
+      },
+      async setProjectSkills() {
+        throw new Error("should not apply skills");
+      },
+    },
+  });
+
+  await controller.ready;
+  input.send("p");
+  input.send("?");
+  assert.match(chunks.at(-1) ?? "", /send to flow-007: \?█/);
+  assert.doesNotMatch(chunks.at(-1) ?? "", /WF DASHBOARD HELP/);
+  input.send("\u001b");
+
+  input.send("s");
+  await new Promise((resolve) => setImmediate(resolve));
+  input.send("?");
+  assert.match(chunks.at(-1) ?? "", /search: \?█/);
+  assert.doesNotMatch(chunks.at(-1) ?? "", /WF DASHBOARD HELP/);
+  input.send("\u001b");
+  controller.stop();
+});
+
 test("dashboard TUI ignores arrow escape sequences without printing them into the prompt", async () => {
   const chunks: string[] = [];
   const input = new FakeInput();
