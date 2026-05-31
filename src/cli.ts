@@ -3,7 +3,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openDashboard, dashboardEnv, type OpenDashboardOptions } from "./app/dashboard.js";
 import { runDashboardTui, type RunDashboardTuiInput as DashboardTuiInput } from "./app/dashboard-tui.js";
-import { openTicketSession, type OpenTicketSessionOptions } from "./app/ticket-session.js";
+import { openTicketSession, restartTicketSession, type OpenTicketSessionOptions, type RestartTicketSessionOptions } from "./app/ticket-session.js";
 import {
   dispatchWorkflowAction,
   type DispatchWorkflowActionOptions,
@@ -19,6 +19,7 @@ import { isWorkflowActionId } from "./core/workflow-actions.js";
 export type OpenDashboardInput = OpenDashboardOptions;
 export type RunDashboardTuiInput = DashboardTuiInput;
 export type OpenTicketSessionInput = OpenTicketSessionOptions;
+export type RestartTicketSessionInput = RestartTicketSessionOptions;
 export type DispatchWorkflowActionInput = DispatchWorkflowActionOptions;
 
 export interface CliInput {
@@ -34,6 +35,7 @@ export interface CliDeps {
   openDashboard(input: OpenDashboardInput): Promise<void>;
   runDashboardTui(input: RunDashboardTuiInput): Promise<void>;
   openTicketSession(input: OpenTicketSessionInput): Promise<unknown>;
+  restartTicketSession(input: RestartTicketSessionInput): Promise<unknown>;
   dispatchWorkflowAction(input: DispatchWorkflowActionInput): Promise<DispatchWorkflowActionResult>;
   readFeaturesFile(path: string): Promise<FeatureTicket[]>;
   readTicketArtifactInventory(cwd: string, ticket: Pick<FeatureTicket, "id" | "plan_file">): Promise<TicketArtifactInventory>;
@@ -45,6 +47,7 @@ const realCliDeps: CliDeps = {
   openDashboard,
   runDashboardTui,
   openTicketSession,
+  restartTicketSession,
   dispatchWorkflowAction,
   readFeaturesFile,
   readTicketArtifactInventory,
@@ -71,6 +74,9 @@ export async function runCli(input: CliInput, deps: CliDeps = realCliDeps): Prom
       return;
     case "open-ticket":
       await runOpenTicket(input, deps);
+      return;
+    case "restart-ticket":
+      await runRestartTicket(input, deps);
       return;
     case "dispatch":
       await runDispatch(input, deps);
@@ -120,6 +126,22 @@ async function runOpenTicket(input: CliInput, deps: CliDeps): Promise<void> {
   });
 }
 
+async function runRestartTicket(input: CliInput, deps: CliDeps): Promise<void> {
+  const ticketId = input.argv[1];
+  const mode = restartTicketMode(input.argv[2]);
+  if (!ticketId || !mode) throw new Error("restart-ticket requires a ticket id and mode: resume or new");
+  if (!(await deps.hasTmux())) throw new Error(`tmux is required for ticket sessions; use \`${CLI_COMMAND} tui\` to run the dashboard directly`);
+
+  await deps.restartTicketSession({
+    cwd: input.cwd,
+    ticketId,
+    mode,
+    insideTmux: Boolean(input.env.TMUX),
+    dashboardCommand: cliTuiCommand({ nodePath: input.nodePath, cliPath: input.cliFile }),
+    env: input.env,
+  });
+}
+
 async function runDispatch(input: CliInput, deps: CliDeps): Promise<void> {
   const ticketId = input.argv[1];
   const action = input.argv[2];
@@ -155,6 +177,13 @@ async function runOpenArtifactPath(
   deps.print(action.path);
 }
 
+function restartTicketMode(value: string | undefined): RestartTicketSessionOptions["mode"] | undefined {
+  if (value === "resume") return "resume";
+  if (value === "new" || value === "new-conversation") return "new-conversation";
+  if (value === undefined) return undefined;
+  throw new Error(`Unknown restart-ticket mode: ${value}`);
+}
+
 function printHelp(deps: CliDeps): void {
   deps.print(`${CLI_COMMAND}
 
@@ -163,6 +192,7 @@ Usage:
   ${CLI_COMMAND} dashboard    open dashboard tmux session
   ${CLI_COMMAND} tui          run dashboard directly in this terminal
   ${CLI_COMMAND} open-ticket <ticket-id>    open or attach the ticket Pi tmux session
+  ${CLI_COMMAND} restart-ticket <ticket-id> <resume|new>  restart a ticket session, resuming or starting a new conversation
   ${CLI_COMMAND} dispatch <ticket-id> <action> [--yes]  send workflow action to a live ticket session
   ${CLI_COMMAND} open-plan <ticket-id>      print resolved active plan path
   ${CLI_COMMAND} open-archive <ticket-id>   print resolved archive path

@@ -64,6 +64,10 @@ export async function newSession(
   await exec.exec("tmux", ["new-session", "-d", "-s", options.name, "-c", options.cwd, command]);
 }
 
+export async function killSession(name: string, exec: TmuxExec = realTmuxExec): Promise<void> {
+  await exec.exec("tmux", ["kill-session", "-t", name]);
+}
+
 export async function switchClient(name: string, exec: TmuxExec = realTmuxExec): Promise<void> {
   await exec.exec("tmux", ["switch-client", "-t", name]);
 }

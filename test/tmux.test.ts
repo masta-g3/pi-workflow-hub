@@ -12,6 +12,7 @@ import {
   currentTmuxSession,
   hasTmux,
   inspectSwitchReturnBinding,
+  killSession,
   newSession,
   restoreSwitchReturnBinding,
   sessionExists,
@@ -103,6 +104,14 @@ test("switchClient switches to the target session", async () => {
 
 test("attachSessionArgs centralizes outside-tmux attach arguments", () => {
   assert.deepEqual(attachSessionArgs("wf-pi"), ["attach-session", "-t", "wf-pi"]);
+});
+
+test("killSession stops the target tmux session", async () => {
+  const exec = fakeTmux(() => ({ stdout: "", stderr: "" }));
+
+  await killSession("wf-pi-ticket-session-1", exec);
+
+  assert.deepEqual(exec.calls, [{ command: "tmux", args: ["kill-session", "-t", "wf-pi-ticket-session-1"] }]);
 });
 
 test("configureDashboardStatusBar sets dashboard chrome", async () => {

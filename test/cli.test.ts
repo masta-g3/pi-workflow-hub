@@ -10,6 +10,7 @@ import {
   type DispatchWorkflowActionInput,
   type OpenDashboardInput,
   type OpenTicketSessionInput,
+  type RestartTicketSessionInput,
   type RunDashboardTuiInput,
 } from "../src/cli.js";
 import { readTicketArtifactInventory } from "../src/core/artifacts.js";
@@ -28,16 +29,18 @@ async function tempProject(features = `- id: infra-004
   return dir;
 }
 
-function deps(overrides: Partial<CliDeps> = {}): CliDeps & { dashboards: OpenDashboardInput[]; tuiRuns: RunDashboardTuiInput[]; ticketSessions: OpenTicketSessionInput[]; dispatches: DispatchWorkflowActionInput[]; output: string[] } {
+function deps(overrides: Partial<CliDeps> = {}): CliDeps & { dashboards: OpenDashboardInput[]; tuiRuns: RunDashboardTuiInput[]; ticketSessions: OpenTicketSessionInput[]; restarts: RestartTicketSessionInput[]; dispatches: DispatchWorkflowActionInput[]; output: string[] } {
   const dashboards: OpenDashboardInput[] = [];
   const tuiRuns: RunDashboardTuiInput[] = [];
   const ticketSessions: OpenTicketSessionInput[] = [];
+  const restarts: RestartTicketSessionInput[] = [];
   const dispatches: DispatchWorkflowActionInput[] = [];
   const output: string[] = [];
   return {
     dashboards,
     tuiRuns,
     ticketSessions,
+    restarts,
     dispatches,
     output,
     async hasTmux() {
@@ -51,6 +54,9 @@ function deps(overrides: Partial<CliDeps> = {}): CliDeps & { dashboards: OpenDas
     },
     async openTicketSession(input) {
       ticketSessions.push(input);
+    },
+    async restartTicketSession(input) {
+      restarts.push(input);
     },
     async dispatchWorkflowAction(input) {
       dispatches.push(input);
@@ -117,6 +123,7 @@ test("help prints usage without tmux", async () => {
   assert.match(fake.output.join("\n"), /wf-pi open-plan <ticket-id>/);
   assert.match(fake.output.join("\n"), /wf-pi open-archive <ticket-id>/);
   assert.match(fake.output.join("\n"), /wf-pi open-ticket <ticket-id>/);
+  assert.match(fake.output.join("\n"), /wf-pi restart-ticket <ticket-id> <resume\|new>/);
   assert.match(fake.output.join("\n"), /wf-pi dispatch <ticket-id> <action> \[--yes\]/);
 });
 
@@ -227,6 +234,67 @@ test("open-ticket command validates args and tmux availability", async () => {
     /tmux is required.*wf-pi tui/,
   );
   assert.deepEqual(fake.ticketSessions, []);
+});
+
+test("restart-ticket command restarts a ticket session with an explicit mode", async () => {
+  const project = await tempProject();
+  const fake = deps();
+
+  await runCli(
+    { argv: ["restart-ticket", "infra-004", "resume"], cwd: project, env: { PI_CODING_AGENT_DIR: "/tmp/pi" }, nodePath: "/node", cliFile: "/cli.js" },
+    fake,
+  );
+  await runCli({ argv: ["restart-ticket", "infra-004", "new"], cwd: project, env: { TMUX: "/tmp/tmux" }, nodePath: "/node", cliFile: "/cli.js" }, fake);
+  await runCli({ argv: ["restart-ticket", "infra-004", "new-conversation"], cwd: project, env: {}, nodePath: "/node", cliFile: "/cli.js" }, fake);
+
+  assert.deepEqual(fake.restarts, [
+    {
+      cwd: project,
+      ticketId: "infra-004",
+      mode: "resume",
+      insideTmux: false,
+      dashboardCommand: "'/node' '/cli.js' tui",
+      env: { PI_CODING_AGENT_DIR: "/tmp/pi" },
+    },
+    {
+      cwd: project,
+      ticketId: "infra-004",
+      mode: "new-conversation",
+      insideTmux: true,
+      dashboardCommand: "'/node' '/cli.js' tui",
+      env: { TMUX: "/tmp/tmux" },
+    },
+    {
+      cwd: project,
+      ticketId: "infra-004",
+      mode: "new-conversation",
+      insideTmux: false,
+      dashboardCommand: "'/node' '/cli.js' tui",
+      env: {},
+    },
+  ]);
+});
+
+test("restart-ticket command validates args, mode, and tmux availability", async () => {
+  const fake = deps({
+    async hasTmux() {
+      return false;
+    },
+  });
+
+  await assert.rejects(
+    () => runCli({ argv: ["restart-ticket"], cwd: "/repo", env: {}, nodePath: "/node", cliFile: "/cli.js" }, fake),
+    /restart-ticket requires a ticket id and mode/,
+  );
+  await assert.rejects(
+    () => runCli({ argv: ["restart-ticket", "sess-003", "unknown"], cwd: "/repo", env: {}, nodePath: "/node", cliFile: "/cli.js" }, fake),
+    /Unknown restart-ticket mode: unknown/,
+  );
+  await assert.rejects(
+    () => runCli({ argv: ["restart-ticket", "sess-003", "resume"], cwd: "/repo", env: {}, nodePath: "/node", cliFile: "/cli.js" }, fake),
+    /tmux is required.*wf-pi tui/,
+  );
+  assert.deepEqual(fake.restarts, []);
 });
 
 

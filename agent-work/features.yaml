@@ -545,13 +545,13 @@
     Pi tmux session and Ctrl+Q returns to the workflow dashboard.
   plan_file: agent-work/history/20260531_sess-002_ticket_sessions.md
 - id: sess-003
-  status: pending
+  status: done
   description: Implement restart, resume, and new-conversation choices.
   priority: 2
   depends_on:
   - sess-002
   created_at: '2026-05-30'
-  completed_at: null
+  completed_at: '2026-05-31'
   epic: sess
   references:
   - agent-work/plans/sess-000.md
@@ -564,6 +564,7 @@
   it_works_when: It works when users can restart a ticket session, resume its saved
     Pi conversation, or start a new conversation without losing the dashboard registry
     row.
+  plan_file: agent-work/history/20260531_sess-003_restart_resume_choices.md
 - id: sess-004
   status: pending
   description: Implement direct prompt/send-to-agent from the dashboard.

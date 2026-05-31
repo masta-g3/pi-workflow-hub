@@ -285,7 +285,7 @@ The v1 registry supports one active session per ticket. `createWorkflowSessionRe
 
 `ResolveDashboardViewOptions` keeps runtime labels and detail data injectable. `modelByTicketId` supplies model labels used by ticket cards and model/text filters. `artifactsByTicketId`, `outcomeByTicketId`, `previewLinesByTicketId`, and `sessionsByTicketId` supply selected-ticket detail data; `actionsByTicketId` can override artifact-derived actions for callers that already resolved them. Dashboard view totals include workflow-scope active/ready/blocked counts and state-scope hidden-completed/filter counts; epic rows keep workflow-scope ready/blocked counts alongside visible/hidden/filtered row counts. Selected ticket cards expose direct blocker reasons, parsed outcome data, and pure artifact action descriptors for detail panes. Session rows use `WorkflowSessionStatus` values and render their injected `modelLabel`, falling back to the ticket model label and then `—`. Preview, outcome, action, and session text is shown in the selected-ticket detail pane but does not affect dashboard filtering.
 
-The renderer consumes the resolved dashboard view plus injected chrome values such as source path, sync label, and live count. It targets large terminals with a top status strip, responsive `xl`/`lg` three-pane body, compact epic rows, dense ticket cards, filter/completed affordances, footer hints, and resize banners for unsupported or too-short sizes. The selected-ticket detail pane is a compact stack: ticket summary, current artifact/outcome, compact artifact actions, workflow explanation, injected preview lines, artifact inventory summary, injected agent session rows, and metadata. Width-sensitive code is centralized through Pi TUI helpers (`visibleWidth`, `truncateToWidth`, `wrapTextWithAnsi`) and is tested with structural invariants instead of a live terminal.
+The renderer consumes the resolved dashboard view plus injected chrome values such as source path, sync label, and live count. It targets large terminals with a top status strip, responsive `xl`/`lg` three-pane body, compact epic rows, dense ticket cards, filter/completed affordances, CLI-oriented footer hints, and resize banners for unsupported or too-short sizes. The selected-ticket detail pane is a compact stack: ticket summary, current artifact/outcome, compact artifact actions, workflow explanation, injected preview lines, artifact inventory summary, injected agent session rows, and metadata. Footer/session restart labels point to current CLI seams such as `open-ticket` and `restart-ticket`; they are not keyboard handlers because `wf-pi tui` is still render-only. Width-sensitive code is centralized through Pi TUI helpers (`visibleWidth`, `truncateToWidth`, `wrapTextWithAnsi`) and is tested with structural invariants instead of a live terminal.
 
 ### Dashboard refresh loop
 
@@ -303,16 +303,16 @@ The renderer consumes the resolved dashboard view plus injected chrome values su
 
 - `cliTuiCommand({ nodePath, cliPath })` builds a quoted `node <current-cli> tui` command so dashboard creation does not recurse through a stale global `wf-pi` binary.
 - `extensionDashboardCommand({ nodePath, extensionUrl })` derives `dist/cli.js` from the packaged extension path for the `/wf` command.
-- `TmuxExec` is the injectable boundary for non-interactive tmux calls such as `hasTmux`, `sessionExists`, `newSession`, `switchClient`, return-key binding, chrome configuration, and workflow prompt delivery.
+- `TmuxExec` is the injectable boundary for non-interactive tmux calls such as `hasTmux`, `sessionExists`, `newSession`, `killSession`, `switchClient`, return-key binding, chrome configuration, and workflow prompt delivery.
 - `attachSessionArgs(name)` centralizes outside-tmux attach arguments; `src/app/dashboard.ts` and `src/app/ticket-session.ts` own interactive spawn boundaries so tests can fake them.
 - `sendTextToSession(name, text)` sends multiline workflow prompts through a tmux buffer (`set-buffer`, `paste-buffer`, `send-keys Enter`) so prompts are not shell-quoted.
 - Dashboard and ticket chrome use tmux-safe labels and escape `#` format markers before placing project/ticket names in the status bar.
-- `buildPiArgs({ extensionPath })` intentionally launches ticket sessions with only `pi --extension <path>` in v1; workflow prompts, saved-session resume, fork, Skills, and MCP setup are separate flows.
+- `buildPiArgs({ extensionPath, sessionFile })` launches ticket sessions with `pi --extension <path>` and adds `--session <file>` only for explicit saved-conversation resume restarts; workflow prompts, fork, Skills, and MCP setup are separate flows.
 - `extensionPath(importMetaUrl)` resolves the built/linked workflow extension path used by ticket Pi launches.
 
 `src/app/dashboard.ts` opens the stable dashboard session. If the session is missing, it creates a detached tmux session in the project checkout running the current CLI file in `tui` mode. From inside tmux it switches clients to `wf-pi`; outside tmux it runs `tmux attach-session -t wf-pi`. `dashboardEnv()` preserves `PI_CODING_AGENT_DIR` and sets `WF_PI_PROJECT_ROOT` for the dashboard process.
 
-`src/app/ticket-session.ts` opens ticket-scoped Pi sessions. It reads the selected ticket from `agent-work/features.yaml`, creates or reuses the one active `session.json` record for that ticket, ensures the recorded `wf-pi-ticket-<workflow-session-id>` tmux session exists, and launches Pi in the project root with:
+`src/app/ticket-session.ts` opens and restarts ticket-scoped Pi sessions. `openTicketSession()` reads the selected ticket from `agent-work/features.yaml`, creates the first active `session.json` record for that ticket when missing, attaches to a live recorded `wf-pi-ticket-<workflow-session-id>` tmux session, and launches first-time Pi sessions in the project root with:
 
 ```text
 WF_PI_PROJECT_ROOT=<project root>
@@ -322,7 +322,9 @@ PI_CODING_AGENT_DIR=<preserved when present>
 pi --extension <resolved extension path>
 ```
 
-Outside tmux it attaches with `tmux attach-session -t <ticket session>`. Inside tmux it installs a guarded root `C-q` binding only for `wf-pi-ticket-*` sessions, switches the current client to the ticket session, and returns explicitly to the stable `wf-pi` dashboard session, recreating it with the current CLI `tui` command if needed. The binding stores and restores any previous `C-q` binding and refuses to replace a live foreign owner.
+If a registry row exists but its tmux session is missing, `openTicketSession()` does not silently relaunch it; users must choose an explicit restart mode. `restartTicketSession()` keeps the existing registry row id/tmux name, stops any live tmux session, clears stale heartbeat data, marks the row `starting`, and relaunches. Resume mode requires a readable saved Pi session file and runs `pi --extension <resolved extension path> --session <saved file>` while keeping Pi metadata. New-conversation mode clears `piSessionFile`, `piSessionId`, `acknowledgedAt`, model/provider, error, and pending dispatch metadata, then runs without `--session`. Launch failures mark the retained row `error` and keep the row available for the next explicit restart.
+
+Outside tmux ticket-session open/restart attaches with `tmux attach-session -t <ticket session>`. Inside tmux it installs a guarded root `C-q` binding only for `wf-pi-ticket-*` sessions, switches the current client to the ticket session, and returns explicitly to the stable `wf-pi` dashboard session, recreating it with the current CLI `tui` command if needed. The binding stores and restores any previous `C-q` binding and refuses to replace a live foreign owner.
 
 `src/core/workflow-actions.ts` defines the six user-driven workflow actions (`prime`, `plan-md`, `execute`, `review`, `reflect`, `commit`) and builds phase-limited prompts that tell the receiving Pi session which skill to run, including explicit guards against non-selected phases, unsafe status completion, and unintended archive/commit work. `src/app/workflow-dispatch.ts` is the app seam for selected-ticket workflow actions: it reads the ticket, requires an existing registry row and live tmux session, gates confirmation-required actions such as `commit`, sends the prompt, and records `lastDispatch` as pending. It deliberately does not start/restart sessions, select skills/MCP, or auto-advance workflow phases.
 
@@ -333,13 +335,14 @@ wf-pi              open/switch/attach the stable dashboard tmux session
 wf-pi dashboard    same as default
 wf-pi tui          run the direct dashboard renderer in this terminal
 wf-pi open-ticket <ticket-id>    open or attach the ticket Pi tmux session
+wf-pi restart-ticket <ticket-id> <resume|new>  restart a ticket session with saved history or a new conversation
 wf-pi dispatch <ticket-id> <action> [--yes]  send a workflow prompt to a live ticket session
 wf-pi open-plan <ticket-id>      print the resolved active plan path
 wf-pi open-archive <ticket-id>   print the resolved history/archive path
 wf-pi help         print usage
 ```
 
-The built package binary at `dist/cli.js` is a tiny ESM wrapper generated by `scripts/link-cli.mjs`; it imports `dist/src/cli.js` and calls `main()`. Running `wf-pi dashboard`, `wf-pi open-ticket`, and `wf-pi dispatch` requires tmux and reports a clear `wf-pi tui` alternative when tmux is unavailable. `wf-pi tui` runs without tmux and reads `agent-work/features.yaml` from the project checkout.
+The built package binary at `dist/cli.js` is a tiny ESM wrapper generated by `scripts/link-cli.mjs`; it imports `dist/src/cli.js` and calls `main()`. Running `wf-pi dashboard`, `wf-pi open-ticket`, `wf-pi restart-ticket`, and `wf-pi dispatch` requires tmux and reports a clear `wf-pi tui` alternative when tmux is unavailable. `wf-pi tui` runs without tmux and reads `agent-work/features.yaml` from the project checkout.
 
 ## Navigation and flows
 

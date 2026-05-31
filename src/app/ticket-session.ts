@@ -1,8 +1,10 @@
+import { constants } from "node:fs";
+import { access, rm, stat } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { join, resolve } from "node:path";
 import { dashboardEnv } from "./dashboard.js";
 import { extensionPath } from "../core/extension-path.js";
-import { DEFAULT_FEATURES_PATH, readFeaturesFile } from "../core/features.js";
+import { DEFAULT_FEATURES_PATH, readFeaturesFile, type FeatureTicket } from "../core/features.js";
 import {
   DASHBOARD_SESSION_NAME,
   PROJECT_ROOT_ENV,
@@ -11,12 +13,18 @@ import {
   WORKFLOW_TICKET_ID_ENV,
   ticketSessionDisplayTitle,
 } from "../core/names.js";
-import { workflowReturnKeyStateDir } from "../core/paths.js";
+import { ticketHeartbeatPath, workflowReturnKeyStateDir } from "../core/paths.js";
 import { buildPiArgs } from "../core/pi-process.js";
-import { createWorkflowSessionRecord, updateTicketSessionRegistry, type WorkflowSessionRecord } from "../core/registry.js";
+import {
+  createWorkflowSessionRecord,
+  loadTicketSessionRegistry,
+  updateTicketSessionRegistry,
+  type WorkflowSessionRecord,
+} from "../core/registry.js";
 import {
   attachSessionArgs,
   configureTicketSessionStatusBar,
+  killSession,
   newSession,
   realTmuxExec,
   sessionExists,
@@ -31,6 +39,12 @@ export interface OpenTicketSessionOptions {
   dashboardCommand: string;
   env?: Record<string, string | undefined>;
   now?: () => number;
+}
+
+export type RestartTicketSessionMode = "resume" | "new-conversation";
+
+export interface RestartTicketSessionOptions extends OpenTicketSessionOptions {
+  mode: RestartTicketSessionMode;
 }
 
 export interface TicketSessionRunner {
@@ -57,35 +71,169 @@ export async function openTicketSession(
 ): Promise<WorkflowSessionRecord> {
   const projectRoot = resolve(options.cwd);
   const now = options.now ?? Date.now;
-  const features = await readFeaturesFile(join(projectRoot, DEFAULT_FEATURES_PATH));
-  const ticket = features.find((item) => item.id === options.ticketId);
-  if (!ticket) throw new Error(`Unknown ticket: ${options.ticketId}`);
+  const ticket = await findTicket(projectRoot, options.ticketId);
 
-  let record = await ensureRegistryRecord(projectRoot, ticket.id, ticket.plan_file, now);
+  const ensured = await ensureRegistryRecord(projectRoot, ticket.id, ticket.plan_file, now);
+  let record = ensured.record;
   const exists = await sessionExists(record.tmuxSession, exec);
 
   if (!exists) {
-    record = await updateSessionStatus(projectRoot, ticket.id, record.id, { status: "starting", error: undefined, updatedAt: now() });
+    if (!ensured.created) throw new Error(sessionNotRunningMessage(ticket.id));
+    record = await markSessionStarting(projectRoot, ticket.id, record.id, { now });
     try {
-      await newSession(
-        {
-          name: record.tmuxSession,
-          cwd: projectRoot,
-          command: piShellCommand(buildPiArgs({ extensionPath: extensionPath() })),
-          env: ticketSessionEnv(projectRoot, record, options.env),
-        },
-        exec,
-      );
+      await launchTicketSession(projectRoot, record, undefined, options.env, exec);
     } catch (error) {
-      record = await updateSessionStatus(projectRoot, ticket.id, record.id, {
-        status: "error",
-        error: errorMessage(error),
-        updatedAt: now(),
-      });
+      record = await markSessionError(projectRoot, ticket.id, record.id, error, now);
       throw error;
     }
   }
 
+  await configureAndOpenTicketSession(projectRoot, ticket, record, options, exec, runner);
+  return record;
+}
+
+export async function restartTicketSession(
+  options: RestartTicketSessionOptions,
+  exec: TmuxExec = realTmuxExec,
+  runner: TicketSessionRunner = realTicketSessionRunner,
+): Promise<WorkflowSessionRecord> {
+  const projectRoot = resolve(options.cwd);
+  const now = options.now ?? Date.now;
+  const ticket = await findTicket(projectRoot, options.ticketId);
+  const current = await requireExistingRegistryRecord(projectRoot, ticket.id);
+  const sessionFile = options.mode === "resume" ? await savedPiSessionFile(current) : undefined;
+
+  if (await sessionExists(current.tmuxSession, exec)) await killSession(current.tmuxSession, exec);
+  await rm(ticketHeartbeatPath(projectRoot, ticket.id), { force: true });
+
+  let record = await markSessionStarting(projectRoot, ticket.id, current.id, {
+    now,
+    clearPiMetadata: options.mode === "new-conversation",
+  });
+
+  try {
+    await launchTicketSession(projectRoot, record, sessionFile, options.env, exec);
+  } catch (error) {
+    record = await markSessionError(projectRoot, ticket.id, record.id, error, now);
+    throw error;
+  }
+
+  await configureAndOpenTicketSession(projectRoot, ticket, record, options, exec, runner);
+  return record;
+}
+
+async function findTicket(projectRoot: string, ticketId: string): Promise<FeatureTicket> {
+  const features = await readFeaturesFile(join(projectRoot, DEFAULT_FEATURES_PATH));
+  const ticket = features.find((item) => item.id === ticketId);
+  if (!ticket) throw new Error(`Unknown ticket: ${ticketId}`);
+  return ticket;
+}
+
+async function ensureRegistryRecord(
+  projectRoot: string,
+  ticketId: string,
+  planFile: string | undefined,
+  now: () => number,
+): Promise<{ record: WorkflowSessionRecord; created: boolean }> {
+  let created = false;
+  const next = await updateTicketSessionRegistry(projectRoot, ticketId, (registry) => {
+    if (!registry.session) {
+      created = true;
+      return { version: 1, session: createWorkflowSessionRecord({ ticketId, projectCwd: projectRoot, planFile, now: now() }) };
+    }
+    const session = {
+      ...registry.session,
+      ...(planFile !== registry.session.planFile ? { planFile } : {}),
+    };
+    return { ...registry, session };
+  });
+  if (!next.session) throw new Error(`Failed to create session for ticket ${ticketId}`);
+  return { record: next.session, created };
+}
+
+async function requireExistingRegistryRecord(projectRoot: string, ticketId: string): Promise<WorkflowSessionRecord> {
+  const registry = await loadTicketSessionRegistry(projectRoot, ticketId);
+  if (!registry.session) throw new Error(`no existing session; use open-ticket first`);
+  return registry.session;
+}
+
+async function markSessionStarting(
+  projectRoot: string,
+  ticketId: string,
+  sessionId: string,
+  options: { now: () => number; clearPiMetadata?: boolean },
+): Promise<WorkflowSessionRecord> {
+  const next = await updateTicketSessionRegistry(projectRoot, ticketId, (registry) => {
+    if (!registry.session || registry.session.id !== sessionId) throw new Error(`Unknown session: ${sessionId}`);
+    const session: WorkflowSessionRecord = {
+      ...registry.session,
+      status: "starting",
+      updatedAt: options.now(),
+    };
+    delete session.error;
+    if (options.clearPiMetadata) {
+      delete session.piSessionFile;
+      delete session.piSessionId;
+      delete session.acknowledgedAt;
+      delete session.model;
+      delete session.provider;
+      delete session.lastDispatch;
+    }
+    return { ...registry, session };
+  });
+  if (!next.session) throw new Error(`Unknown session: ${sessionId}`);
+  return next.session;
+}
+
+async function markSessionError(
+  projectRoot: string,
+  ticketId: string,
+  sessionId: string,
+  error: unknown,
+  now: () => number,
+): Promise<WorkflowSessionRecord> {
+  const next = await updateTicketSessionRegistry(projectRoot, ticketId, (registry) => {
+    if (!registry.session || registry.session.id !== sessionId) throw new Error(`Unknown session: ${sessionId}`);
+    return {
+      ...registry,
+      session: {
+        ...registry.session,
+        status: "error",
+        error: errorMessage(error),
+        updatedAt: now(),
+      },
+    };
+  });
+  if (!next.session) throw new Error(`Unknown session: ${sessionId}`);
+  return next.session;
+}
+
+async function launchTicketSession(
+  projectRoot: string,
+  record: WorkflowSessionRecord,
+  sessionFile: string | undefined,
+  env: Record<string, string | undefined> | undefined,
+  exec: TmuxExec,
+): Promise<void> {
+  await newSession(
+    {
+      name: record.tmuxSession,
+      cwd: projectRoot,
+      command: piShellCommand(buildPiArgs({ extensionPath: extensionPath(), sessionFile })),
+      env: ticketSessionEnv(projectRoot, record, env),
+    },
+    exec,
+  );
+}
+
+async function configureAndOpenTicketSession(
+  projectRoot: string,
+  ticket: FeatureTicket,
+  record: WorkflowSessionRecord,
+  options: OpenTicketSessionOptions,
+  exec: TmuxExec,
+  runner: TicketSessionRunner,
+): Promise<void> {
   await configureTicketSessionStatusBar(
     {
       name: record.tmuxSession,
@@ -113,47 +261,21 @@ export async function openTicketSession(
   } else {
     await runner.run("tmux", attachSessionArgs(record.tmuxSession));
   }
-
-  return record;
 }
 
-async function ensureRegistryRecord(
-  projectRoot: string,
-  ticketId: string,
-  planFile: string | undefined,
-  now: () => number,
-): Promise<WorkflowSessionRecord> {
-  const next = await updateTicketSessionRegistry(projectRoot, ticketId, (registry) => {
-    if (!registry.session) {
-      return { version: 1, session: createWorkflowSessionRecord({ ticketId, projectCwd: projectRoot, planFile, now: now() }) };
-    }
-    const session = {
-      ...registry.session,
-      ...(planFile !== registry.session.planFile ? { planFile } : {}),
-    };
-    return { ...registry, session };
-  });
-  if (!next.session) throw new Error(`Failed to create session for ticket ${ticketId}`);
-  return next.session;
+async function savedPiSessionFile(record: WorkflowSessionRecord): Promise<string> {
+  if (!record.piSessionFile) throw new Error(`Pi session history is not saved yet`);
+  try {
+    await access(record.piSessionFile, constants.R_OK);
+    if ((await stat(record.piSessionFile)).size <= 0) throw new Error("empty");
+    return record.piSessionFile;
+  } catch {
+    throw new Error(`Pi session history is not saved yet`);
+  }
 }
 
-async function updateSessionStatus(
-  projectRoot: string,
-  ticketId: string,
-  sessionId: string,
-  patch: Pick<WorkflowSessionRecord, "status" | "updatedAt"> & { error?: string },
-): Promise<WorkflowSessionRecord> {
-  const next = await updateTicketSessionRegistry(projectRoot, ticketId, (registry) => {
-    if (!registry.session || registry.session.id !== sessionId) throw new Error(`Unknown session: ${sessionId}`);
-    const session: WorkflowSessionRecord = { ...registry.session, status: patch.status, updatedAt: patch.updatedAt };
-    if ("error" in patch) {
-      if (patch.error === undefined) delete session.error;
-      else session.error = patch.error;
-    }
-    return { ...registry, session };
-  });
-  if (!next.session) throw new Error(`Unknown session: ${sessionId}`);
-  return next.session;
+function sessionNotRunningMessage(ticketId: string): string {
+  return `ticket session is not running; choose \`wf-pi restart-ticket ${ticketId} resume\` or \`wf-pi restart-ticket ${ticketId} new\``;
 }
 
 function ticketSessionEnv(

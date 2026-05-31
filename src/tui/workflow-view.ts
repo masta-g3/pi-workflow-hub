@@ -7,6 +7,7 @@ import {
   type DashboardState,
   type DashboardStatusFilter,
   type DashboardTicketCard,
+  type DashboardTicketSessionRow,
   type DashboardView,
   type ResolveDashboardViewOptions,
 } from "./dashboard-state.js";
@@ -79,7 +80,7 @@ function renderTopStrip(input: DashboardRenderInput, view: DashboardView, styles
 }
 
 function renderFooter(columns: number, styles: DashboardStyles): string {
-  const hints = columns >= 96 ? ["↑/↓ move", "c completed", "/ filter"] : ["↑/↓", "c", "/"];
+  const hints = columns >= 96 ? ["↑/↓ move", "CLI open-ticket", "CLI restart-ticket", "c completed", "/ filter"] : ["↑/↓", "CLI open", "CLI restart", "c", "/"];
   return styles.statusLineBg(fit(` ${hints.join("      ")}`, columns));
 }
 
@@ -270,10 +271,16 @@ function renderSessions(card: DashboardTicketCard): string[] {
     ...lines,
     ...card.sessions.slice(0, 3).map((session) => {
       const model = session.modelLabel?.trim() || (card.modelLabel !== "—" ? card.modelLabel : "—");
+      const restart = restartChoices(session);
       const message = session.message?.trim() ? `  ${session.message.trim()}` : "";
-      return ` ${session.status}  ${model}  ${session.tmuxSession}${message}`;
+      return ` ${session.status}  ${model}${restart}  ${session.tmuxSession}${message}`;
     }),
   ];
+}
+
+function restartChoices(session: DashboardTicketSessionRow): string {
+  if (session.status !== "stopped" && session.status !== "error") return "";
+  return session.piSessionFile ? "  restart: resume/new" : "  restart: new";
 }
 
 function renderMetadata(card: DashboardTicketCard): string[] {

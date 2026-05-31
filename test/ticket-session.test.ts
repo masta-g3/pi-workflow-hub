@@ -4,10 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mkdtemp } from "node:fs/promises";
 import { test } from "node:test";
-import { openTicketSession, type TicketSessionRunner } from "../src/app/ticket-session.js";
+import { openTicketSession, restartTicketSession, type TicketSessionRunner } from "../src/app/ticket-session.js";
 import { PROJECT_ROOT_ENV, WORKFLOW_SESSION_ID_ENV, WORKFLOW_TICKET_ID_ENV, ticketTmuxSessionName } from "../src/core/names.js";
-import { ticketSessionPath } from "../src/core/paths.js";
-import { createWorkflowSessionRecord, loadTicketSessionRegistry, saveTicketSessionRegistry } from "../src/core/registry.js";
+import { ticketHeartbeatPath, ticketSessionPath } from "../src/core/paths.js";
+import { createWorkflowSessionRecord, loadTicketSessionRegistry, saveTicketSessionRegistry, writeWorkflowHeartbeat } from "../src/core/registry.js";
 import type { CommandResult, TmuxExec } from "../src/core/tmux.js";
 
 interface Call {
@@ -119,7 +119,7 @@ test("openTicketSession reuses existing live registry session without creating a
   assert.deepEqual(runner.calls, [{ command: "tmux", args: ["attach-session", "-t", record.tmuxSession] }]);
 });
 
-test("openTicketSession restarts missing tmux with the existing workflow session id", async () => {
+test("openTicketSession reports restart choices when an existing registry session is not running", async () => {
   const project = await tempProject();
   const record = createWorkflowSessionRecord({ ticketId: "sess-002", projectCwd: project, sessionId: "session-1", now: 10 });
   await saveTicketSessionRegistry(project, "sess-002", { version: 1, session: { ...record, status: "waiting", updatedAt: 20 } });
@@ -128,10 +128,12 @@ test("openTicketSession restarts missing tmux with the existing workflow session
     return { stdout: "", stderr: "" };
   });
 
-  const opened = await openTicketSession({ cwd: project, ticketId: "sess-002", insideTmux: false, dashboardCommand: "dashboard", now: () => 50 }, tmux, fakeRunner());
+  await assert.rejects(
+    () => openTicketSession({ cwd: project, ticketId: "sess-002", insideTmux: false, dashboardCommand: "dashboard", now: () => 50 }, tmux, fakeRunner()),
+    /not running.*restart-ticket sess-002 resume.*restart-ticket sess-002 new/s,
+  );
 
-  assert.equal(opened.id, record.id);
-  assert.equal(tmux.calls.find((call) => call.args[0] === "new-session")?.args[3], record.tmuxSession);
+  assert.equal(tmux.calls.filter((call) => call.args[0] === "new-session").length, 0);
   assert.equal((await loadTicketSessionRegistry(project, "sess-002")).session?.id, record.id);
 });
 
@@ -180,4 +182,205 @@ test("openTicketSession marks registry error when tmux creation fails", async ()
   const registry = await loadTicketSessionRegistry(project, "sess-002");
   assert.equal(registry.session?.status, "error");
   assert.equal(registry.session?.error, "tmux create failed");
+});
+
+test("restartTicketSession resumes a saved Pi conversation with the existing registry row", async () => {
+  const project = await tempProject();
+  const savedSession = join(project, "saved pi session.jsonl");
+  await writeFile(savedSession, "{}\n", "utf8");
+  const record = createWorkflowSessionRecord({
+    ticketId: "sess-002",
+    projectCwd: project,
+    sessionId: "session-1",
+    piSessionFile: savedSession,
+    piSessionId: "pi-session-1",
+    now: 10,
+  });
+  await saveTicketSessionRegistry(project, "sess-002", {
+    version: 1,
+    session: { ...record, status: "stopped", model: "opus", provider: "anthropic", error: "old error", updatedAt: 20 },
+  });
+  await writeWorkflowHeartbeat(project, "sess-002", {
+    version: 1,
+    workflowSessionId: record.id,
+    ticketId: "sess-002",
+    projectCwd: project,
+    state: "shutdown",
+    stateSince: 20,
+    updatedAt: 20,
+  });
+  const tmux = fakeTmux(() => ({ stdout: "", stderr: "" }));
+  const runner = fakeRunner();
+
+  const restarted = await restartTicketSession(
+    { cwd: project, ticketId: "sess-002", mode: "resume", insideTmux: false, dashboardCommand: "dashboard", now: () => 50 },
+    tmux,
+    runner,
+  );
+
+  assert.equal(restarted.id, record.id);
+  assert.equal(restarted.tmuxSession, record.tmuxSession);
+  assert.equal(restarted.status, "starting");
+  assert.equal(restarted.piSessionFile, savedSession);
+  assert.equal(restarted.piSessionId, "pi-session-1");
+  assert.equal(restarted.model, "opus");
+  assert.equal(restarted.provider, "anthropic");
+  assert.equal(restarted.error, undefined);
+  await assert.rejects(() => stat(ticketHeartbeatPath(project, "sess-002")), /ENOENT/);
+  assert.ok(tmux.calls.some((call) => call.args[0] === "kill-session" && call.args[2] === record.tmuxSession));
+  const command = tmux.calls.find((call) => call.args[0] === "new-session")?.args[6] ?? "";
+  assert.match(command, /--session/);
+  assert.match(command, /saved pi session\.jsonl/);
+  assert.deepEqual(runner.calls, [{ command: "tmux", args: ["attach-session", "-t", record.tmuxSession] }]);
+});
+
+test("restartTicketSession starts a new conversation without replacing the registry row", async () => {
+  const project = await tempProject();
+  const savedSession = join(project, "saved.jsonl");
+  await writeFile(savedSession, "{}\n", "utf8");
+  const record = createWorkflowSessionRecord({
+    ticketId: "sess-002",
+    projectCwd: project,
+    sessionId: "session-1",
+    piSessionFile: savedSession,
+    piSessionId: "pi-session-1",
+    now: 10,
+  });
+  await saveTicketSessionRegistry(project, "sess-002", {
+    version: 1,
+    session: {
+      ...record,
+      status: "error",
+      acknowledgedAt: 11,
+      model: "opus",
+      provider: "anthropic",
+      error: "old error",
+      lastDispatch: { action: "execute", status: "pending", dispatchedAt: 12, promptSummary: "sent execute; awaiting response" },
+      updatedAt: 20,
+    },
+  });
+  await writeWorkflowHeartbeat(project, "sess-002", {
+    version: 1,
+    workflowSessionId: record.id,
+    ticketId: "sess-002",
+    projectCwd: project,
+    state: "error",
+    stateSince: 20,
+    updatedAt: 20,
+  });
+  const tmux = fakeTmux(() => ({ stdout: "", stderr: "" }));
+
+  const restarted = await restartTicketSession(
+    { cwd: project, ticketId: "sess-002", mode: "new-conversation", insideTmux: false, dashboardCommand: "dashboard", now: () => 50 },
+    tmux,
+    fakeRunner(),
+  );
+
+  assert.equal(restarted.id, record.id);
+  assert.equal(restarted.status, "starting");
+  assert.equal(restarted.piSessionFile, undefined);
+  assert.equal(restarted.piSessionId, undefined);
+  assert.equal(restarted.acknowledgedAt, undefined);
+  assert.equal(restarted.model, undefined);
+  assert.equal(restarted.provider, undefined);
+  assert.equal(restarted.error, undefined);
+  assert.equal(restarted.lastDispatch, undefined);
+  await assert.rejects(() => stat(ticketHeartbeatPath(project, "sess-002")), /ENOENT/);
+  const command = tmux.calls.find((call) => call.args[0] === "new-session")?.args[6] ?? "";
+  assert.doesNotMatch(command, /--session/);
+});
+
+test("restartTicketSession resume requires saved Pi history before tmux mutation", async () => {
+  const project = await tempProject();
+  const record = createWorkflowSessionRecord({ ticketId: "sess-002", projectCwd: project, sessionId: "session-1", now: 10 });
+  await saveTicketSessionRegistry(project, "sess-002", { version: 1, session: { ...record, status: "stopped", updatedAt: 20 } });
+  const tmux = fakeTmux(() => ({ stdout: "", stderr: "" }));
+
+  await assert.rejects(
+    () => restartTicketSession({ cwd: project, ticketId: "sess-002", mode: "resume", insideTmux: false, dashboardCommand: "dashboard" }, tmux, fakeRunner()),
+    /Pi session history is not saved yet/,
+  );
+
+  assert.deepEqual(tmux.calls, []);
+});
+
+test("restartTicketSession resume rejects empty saved Pi history before tmux mutation", async () => {
+  const project = await tempProject();
+  const savedSession = join(project, "empty.jsonl");
+  await writeFile(savedSession, "", "utf8");
+  const record = createWorkflowSessionRecord({ ticketId: "sess-002", projectCwd: project, sessionId: "session-1", piSessionFile: savedSession, now: 10 });
+  await saveTicketSessionRegistry(project, "sess-002", { version: 1, session: { ...record, status: "stopped", updatedAt: 20 } });
+  const tmux = fakeTmux(() => ({ stdout: "", stderr: "" }));
+
+  await assert.rejects(
+    () => restartTicketSession({ cwd: project, ticketId: "sess-002", mode: "resume", insideTmux: false, dashboardCommand: "dashboard" }, tmux, fakeRunner()),
+    /Pi session history is not saved yet/,
+  );
+
+  assert.deepEqual(tmux.calls, []);
+});
+
+test("restartTicketSession reports missing registry rows", async () => {
+  const project = await tempProject();
+
+  await assert.rejects(
+    () => restartTicketSession({ cwd: project, ticketId: "sess-002", mode: "new-conversation", insideTmux: false, dashboardCommand: "dashboard" }, fakeTmux(() => ({ stdout: "", stderr: "" })), fakeRunner()),
+    /no existing session; use open-ticket first/,
+  );
+});
+
+test("restartTicketSession marks registry error when relaunch fails", async () => {
+  const project = await tempProject();
+  const record = createWorkflowSessionRecord({ ticketId: "sess-002", projectCwd: project, sessionId: "session-1", now: 10 });
+  await saveTicketSessionRegistry(project, "sess-002", { version: 1, session: { ...record, status: "stopped", updatedAt: 20 } });
+  const tmux = fakeTmux((call) => {
+    if (call.args[0] === "has-session") throw new Error("missing");
+    if (call.args[0] === "new-session") throw new Error("tmux create failed");
+    return { stdout: "", stderr: "" };
+  });
+
+  await assert.rejects(
+    () => restartTicketSession({ cwd: project, ticketId: "sess-002", mode: "new-conversation", insideTmux: false, dashboardCommand: "dashboard", now: () => 50 }, tmux, fakeRunner()),
+    /tmux create failed/,
+  );
+
+  const registry = await loadTicketSessionRegistry(project, "sess-002");
+  assert.equal(registry.session?.id, record.id);
+  assert.equal(registry.session?.status, "error");
+  assert.equal(registry.session?.error, "tmux create failed");
+});
+
+test("restartTicketSession switches inside tmux with dashboard return binding", async () => {
+  const project = await tempProject();
+  const savedSession = join(project, "saved.jsonl");
+  await writeFile(savedSession, "{}\n", "utf8");
+  const piDir = await mkdtemp(join(tmpdir(), "wf-pi-state-"));
+  const record = createWorkflowSessionRecord({ ticketId: "sess-002", projectCwd: project, sessionId: "session-1", piSessionFile: savedSession, now: 10 });
+  await saveTicketSessionRegistry(project, "sess-002", { version: 1, session: { ...record, status: "stopped", updatedAt: 20 } });
+  const tmux = fakeTmux((call) => {
+    if (call.args[0] === "display-message" && call.args.at(-1) === "#{session_name}") return { stdout: "other\n", stderr: "" };
+    if (call.args[0] === "display-message" && call.args.at(-1) === "#{client_name}") return { stdout: "client-1\n", stderr: "" };
+    if (call.args[0] === "list-keys") return { stdout: "", stderr: "" };
+    return { stdout: "", stderr: "" };
+  });
+  const runner = fakeRunner();
+
+  await restartTicketSession(
+    {
+      cwd: project,
+      ticketId: "sess-002",
+      mode: "resume",
+      insideTmux: true,
+      dashboardCommand: "'/node' '/pkg/cli.js' tui",
+      env: { PI_CODING_AGENT_DIR: piDir },
+    },
+    tmux,
+    runner,
+  );
+
+  const bind = tmux.calls.find((call) => call.args[0] === "bind-key");
+  assert.ok(bind);
+  assert.match(bind.args[4] ?? "", /tmux switch-client -t 'wf-pi'/);
+  assert.deepEqual(tmux.calls.at(-1), { command: "tmux", args: ["switch-client", "-c", "client-1", "-t", record.tmuxSession] });
+  assert.deepEqual(runner.calls, []);
 });

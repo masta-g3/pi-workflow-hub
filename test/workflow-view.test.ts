@@ -227,6 +227,8 @@ test("workflow dashboard render includes top strip, footer, and resize banners",
   assert.match(renderWorkflowDashboard({ snapshot, columns: 150, rows: 45, syncLabel: "error: invalid YAML" }).split("\n")[0] ?? "", /sync: error: invalid YAML/);
   assert.match(large.split("\n")[0] ?? "", /live: 3/);
   assert.match(large.split("\n").at(-1) ?? "", /↑\/↓ move/);
+  assert.match(large.split("\n").at(-1) ?? "", /CLI open-ticket/);
+  assert.match(large.split("\n").at(-1) ?? "", /CLI restart-ticket/);
   assert.match(large.split("\n").at(-1) ?? "", /c completed/);
   assert.match(large.split("\n").at(-1) ?? "", /\/ filter/);
   assert.doesNotMatch(large.split("\n").at(-1) ?? "", /spawn agent/);
@@ -307,7 +309,7 @@ test("workflow dashboard render shows injected selected-ticket detail boxes", ()
   assert.match(output, /missing agent-work\/plans\/missing-dash-002\.md/);
   assert.match(output, /AGENT SESSIONS \(tmux\)/);
   assert.match(output, /running\s+opus\s+wf-pi-ticket-running-session/);
-  assert.match(output, /stopped\s+gpt-5\.5\s+wf-pi-ticket-stopped-session/);
+  assert.match(output, /stopped\s+gpt-5\.5\s+restart: resume\/new/);
   assert.match(output, /METADATA/);
   assert.match(output, /Dependencies dash-001/);
   assert.match(output, /References 2\s+Plan file agent-work\/plans\/dash-002\.md/);
@@ -329,6 +331,31 @@ test("workflow dashboard render shows injected selected-ticket detail boxes", ()
   assert.match(compact, /stopped\s+gpt-5\.5/);
   assert.match(compact, /METADATA/);
   assert.match(compact, /References 2/);
+});
+
+test("workflow dashboard render shows new-conversation restart choice for errored sessions without saved Pi history", () => {
+  const snapshot = buildWorkflowSnapshot(fixtureTickets, { showCompleted: true });
+  const output = renderWorkflowDashboard({
+    snapshot,
+    columns: 150,
+    rows: 45,
+    selectedEpicId: "dash",
+    selectedTicketId: "dash-002",
+    modelByTicketId: { "dash-002": "sonnet" },
+    sessionsByTicketId: {
+      "dash-002": [
+        {
+          id: "session-error",
+          status: "error",
+          tmuxSession: "wf-pi-ticket-error-session",
+          message: "tmux create failed",
+        },
+      ],
+    },
+  });
+
+  assert.match(output, /error\s+sonnet\s+restart: new/);
+  assert.doesNotMatch(output, /restart: resume\/new/);
 });
 
 test("workflow dashboard render shows parsed archive outcomes and compact archive actions", () => {
