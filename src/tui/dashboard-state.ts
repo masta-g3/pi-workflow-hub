@@ -1,5 +1,6 @@
 import type { TicketArtifactInventory } from "../core/artifacts.js";
 import type { FeatureStatus, WorkflowEpic, WorkflowSnapshot, WorkflowTicket } from "../core/features.js";
+import type { WorkflowSessionStatus } from "../core/registry.js";
 import type { WorkflowStage } from "../core/workflow-stage.js";
 
 export type DashboardStatusFilter = FeatureStatus | WorkflowStage;
@@ -28,9 +29,21 @@ export type DashboardAction =
   | { type: "moveEpic"; delta: -1 | 1 }
   | { type: "moveTicket"; delta: -1 | 1 };
 
+export interface DashboardTicketSessionRow {
+  id: string;
+  status: WorkflowSessionStatus;
+  tmuxSession: string;
+  modelLabel?: string;
+  piSessionFile?: string;
+  updatedAt?: number;
+  message?: string;
+}
+
 export interface ResolveDashboardViewOptions {
   modelByTicketId?: ReadonlyMap<string, string> | Record<string, string>;
   artifactsByTicketId?: ReadonlyMap<string, TicketArtifactInventory> | Record<string, TicketArtifactInventory>;
+  previewLinesByTicketId?: ReadonlyMap<string, readonly string[]> | Record<string, readonly string[]>;
+  sessionsByTicketId?: ReadonlyMap<string, readonly DashboardTicketSessionRow[]> | Record<string, readonly DashboardTicketSessionRow[]>;
 }
 
 export interface DashboardView {
@@ -77,6 +90,8 @@ export interface DashboardTicketCard {
   terminal: boolean;
   artifactLabel: string;
   artifacts?: TicketArtifactInventory;
+  previewLines: string[];
+  sessions: DashboardTicketSessionRow[];
   modelLabel: string;
   ticket: WorkflowTicket;
 }
@@ -235,6 +250,8 @@ function toTicketCard(ticket: WorkflowTicket, index: number, selected: boolean, 
     terminal: ticket.terminal,
     artifactLabel: ticket.artifact.kind,
     artifacts: ticketArtifacts(options, ticket.ticket.id),
+    previewLines: injectedArray(options.previewLinesByTicketId, ticket.ticket.id),
+    sessions: injectedArray(options.sessionsByTicketId, ticket.ticket.id),
     modelLabel: modelLabel(options, ticket.ticket.id),
     ticket,
   };
@@ -365,6 +382,12 @@ function ticketArtifacts(options: ResolveDashboardViewOptions, ticketId: string)
   const artifacts = options.artifactsByTicketId;
   if (!artifacts) return undefined;
   return isMap(artifacts) ? artifacts.get(ticketId) : artifacts[ticketId];
+}
+
+function injectedArray<T>(values: ReadonlyMap<string, readonly T[]> | Record<string, readonly T[]> | undefined, ticketId: string): T[] {
+  if (!values) return [];
+  const raw = isMap(values) ? values.get(ticketId) : values[ticketId];
+  return raw ? [...raw] : [];
 }
 
 function injectedModelLabel(options: ResolveDashboardViewOptions, ticketId: string): string | undefined {

@@ -7,6 +7,7 @@ import {
   reduceDashboardState,
   resolveDashboardView,
   type DashboardState,
+  type DashboardTicketSessionRow,
 } from "../src/tui/dashboard-state.js";
 
 const modelByTicketId = {
@@ -25,6 +26,24 @@ const artifactsByTicketId: Record<string, TicketArtifactInventory> = {
     missing: [],
     unsupported: [],
   },
+};
+
+const previewLinesByTicketId = {
+  "dash-active": ["**Feature:** dash-active", "Implement active dashboard work"],
+};
+
+const sessionsByTicketId: Record<string, DashboardTicketSessionRow[]> = {
+  "dash-active": [
+    {
+      id: "session-1",
+      status: "running",
+      tmuxSession: "wf-pi-ticket-session-1",
+      modelLabel: "opus",
+      piSessionFile: ".pi/sessions/session-1.json",
+      updatedAt: 1_764_000_000_000,
+      message: "executing plan",
+    },
+  ],
 };
 
 function snapshot() {
@@ -108,6 +127,24 @@ test("dashboard view hides completed work by default and preserves core ticket s
   assert.equal(view.selectedEpic?.id, "dash");
   assert.equal(view.selectedTicket?.id, "dash-active");
   assert.deepEqual(view.selectedTicket?.artifacts, artifactsByTicketId["dash-active"]);
+});
+
+test("dashboard view exposes injected preview lines and session rows without inferring models", () => {
+  const view = resolveDashboardView(snapshot(), defaultDashboardState, {
+    modelByTicketId,
+    artifactsByTicketId,
+    previewLinesByTicketId,
+    sessionsByTicketId,
+  });
+
+  assert.deepEqual(view.selectedTicket?.previewLines, previewLinesByTicketId["dash-active"]);
+  assert.deepEqual(view.selectedTicket?.sessions, sessionsByTicketId["dash-active"]);
+  assert.equal(view.selectedTicket?.modelLabel, "opus");
+
+  const missing = resolveDashboardView(snapshot(), { ...defaultDashboardState, selectedEpicId: "dash", selectedTicketId: "dash-ready" }, { modelByTicketId });
+  assert.deepEqual(missing.selectedTicket?.previewLines, []);
+  assert.deepEqual(missing.selectedTicket?.sessions, []);
+  assert.equal(missing.selectedTicket?.modelLabel, "—");
 });
 
 test("dashboard completed toggle shows terminal tickets and recovers hidden selections", () => {

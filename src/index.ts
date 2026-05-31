@@ -31,6 +31,7 @@ export type {
   DashboardState,
   DashboardStatusFilter,
   DashboardTicketCard,
+  DashboardTicketSessionRow,
   DashboardView,
   ResolveDashboardViewOptions,
 } from "./tui/dashboard-state.js";

@@ -24,6 +24,9 @@ export interface DashboardRenderInput {
   selectedTicketId?: string;
   state?: DashboardState;
   modelByTicketId?: ResolveDashboardViewOptions["modelByTicketId"];
+  artifactsByTicketId?: ResolveDashboardViewOptions["artifactsByTicketId"];
+  previewLinesByTicketId?: ResolveDashboardViewOptions["previewLinesByTicketId"];
+  sessionsByTicketId?: ResolveDashboardViewOptions["sessionsByTicketId"];
   styles?: DashboardStyles;
 }
 
@@ -34,7 +37,12 @@ export function renderWorkflowDashboard(input: DashboardRenderInput): string {
 export function renderWorkflowDashboardLines(input: DashboardRenderInput): string[] {
   const styles = input.styles ?? plainStyles();
   const layout = solveDashboardLayout({ columns: input.columns, rows: input.rows });
-  const view = resolveDashboardView(input.snapshot, renderState(input), { modelByTicketId: input.modelByTicketId });
+  const view = resolveDashboardView(input.snapshot, renderState(input), {
+    modelByTicketId: input.modelByTicketId,
+    artifactsByTicketId: input.artifactsByTicketId,
+    previewLinesByTicketId: input.previewLinesByTicketId,
+    sessionsByTicketId: input.sessionsByTicketId,
+  });
   const top = renderTopStrip({ ...input, columns: layout.columns }, view, styles);
   const footer = renderFooter(layout.columns, styles);
   const lines = "epicWidth" in layout ? [top, ...renderThreePaneBody(view, layout, styles), footer] : [top, ...renderResizeBody(layout.columns, layout.rows - 2, layout.reason), footer];
@@ -160,34 +168,107 @@ function renderTicketCard(ticket: DashboardTicketCard, tier: ThreePaneLayout["ti
 }
 
 function renderDetailPane(view: DashboardView, styles: DashboardStyles): string[] {
-  const ticket = view.selectedTicket?.ticket;
-  if (!ticket) {
-    return [
-      "",
-      " TICKET —",
-      " No visible tickets",
-      "",
-      " SUMMARY",
-      " No artifact selected",
-      "",
-      " AGENT SESSIONS (tmux)",
-      " No live session data in render model",
-      "",
-      " METADATA",
-      " —",
-    ];
-  }
+  const card = view.selectedTicket;
+  if (!card) return renderEmptyDetailPane();
 
-  const lines = ["", ` TICKET ${ticket.ticket.id} ${workflowStatusLabel(ticket, styles)}`];
-  lines.push(...wrapTextWithAnsi(` ${ticket.ticket.description}`, 80).slice(0, 2));
-  lines.push("", " SUMMARY", ` ${ticket.artifact.kind}: ${ticket.artifact.path}`);
-  lines.push("", ...workflowExplanationLines(ticket, styles));
-  lines.push("", " AGENT SESSIONS (tmux)", " No live session data in render model");
-  lines.push("", " METADATA", ` Priority P${ticket.ticket.priority}  Created ${ticket.ticket.created_at ?? "—"}  Completed ${ticket.ticket.completed_at ?? "—"}`);
-  lines.push(` Dependencies ${ticket.ticket.depends_on.length > 0 ? ticket.ticket.depends_on.join(", ") : "—"}`);
-  lines.push(` References ${ticket.ticket.references?.length ?? 0}`);
-  if (ticket.ticket.plan_file) lines.push(` Plan file ${ticket.ticket.plan_file}`);
+  return [
+    ...renderTicketSummary(card, styles),
+    ...renderSummaryOutcome(card),
+    ...workflowExplanationLines(card.ticket, styles),
+    ...renderPreview(card),
+    ...renderArtifacts(card),
+    ...renderSessions(card),
+    ...renderMetadata(card),
+  ];
+}
+
+function renderEmptyDetailPane(): string[] {
+  return [
+    "",
+    " TICKET —",
+    " No visible tickets",
+    " SUMMARY",
+    " No artifact selected",
+    " PREVIEW",
+    " No preview available",
+    " ARTIFACTS",
+    " No workflow artifacts linked",
+    " AGENT SESSIONS (tmux)",
+    " No active session",
+    " METADATA",
+    " —",
+  ];
+}
+
+function renderTicketSummary(card: DashboardTicketCard, styles: DashboardStyles): string[] {
+  const lines = ["", ` TICKET ${card.id} ${workflowStatusLabel(card.ticket, styles)}`];
+  lines.push(...wrapTextWithAnsi(` ${card.description}`, 80).slice(0, 2));
+  lines.push(` model: ${card.modelLabel}  stage: ${card.stage}  artifact: ${currentArtifactKind(card)}`);
   return lines;
+}
+
+function renderSummaryOutcome(card: DashboardTicketCard): string[] {
+  return [" SUMMARY", ` Current artifact ${currentArtifactPath(card)}`, ` Outcome: ${artifactOutcome(card)}`];
+}
+
+function renderPreview(card: DashboardTicketCard): string[] {
+  const lines = [" PREVIEW"];
+  const preview = card.previewLines.map((line) => line.trim()).filter(Boolean).slice(0, 3);
+  if (preview.length === 0) return [...lines, " No preview available"];
+  return [...lines, ...preview.map((line, index) => ` ${index + 1}. ${line}`)];
+}
+
+function renderArtifacts(card: DashboardTicketCard): string[] {
+  const lines = [" ARTIFACTS"];
+  if (!card.artifacts) return [...lines, " No workflow artifacts linked"];
+
+  lines.push(` ${card.artifacts.current.kind} ${card.artifacts.current.path}`);
+  lines.push(...card.artifacts.missing.slice(0, 2).map((issue) => ` missing ${issue.path}`));
+  lines.push(...card.artifacts.unsupported.slice(0, 2).map((issue) => ` unsupported ${issue.path}`));
+
+  const current = card.artifacts.current;
+  const extraLinks = card.artifacts.links.filter((link) => link.kind !== current.kind || link.path !== current.path).slice(0, 3);
+  lines.push(...extraLinks.map((link) => ` ${link.kind} ${link.path}`));
+  return lines;
+}
+
+function renderSessions(card: DashboardTicketCard): string[] {
+  const lines = [" AGENT SESSIONS (tmux)"];
+  if (card.sessions.length === 0) return [...lines, " No active session"];
+
+  return [
+    ...lines,
+    ...card.sessions.slice(0, 3).map((session) => {
+      const model = session.modelLabel?.trim() || (card.modelLabel !== "—" ? card.modelLabel : "—");
+      const message = session.message?.trim() ? `  ${session.message.trim()}` : "";
+      return ` ${session.status}  ${model}  ${session.tmuxSession}${message}`;
+    }),
+  ];
+}
+
+function renderMetadata(card: DashboardTicketCard): string[] {
+  const ticket = card.ticket.ticket;
+  const lines = [
+    " METADATA",
+    ` Priority P${ticket.priority}  Created ${ticket.created_at ?? "—"}  Completed ${ticket.completed_at ?? "—"}`,
+    ` Dependencies ${ticket.depends_on.length > 0 ? ticket.depends_on.join(", ") : "—"}`,
+    ` References ${ticket.references?.length ?? 0}${ticket.plan_file ? `  Plan file ${ticket.plan_file}` : ""}`,
+  ];
+  return lines;
+}
+
+function currentArtifactKind(card: DashboardTicketCard): string {
+  return card.artifacts?.current.kind ?? card.ticket.artifact.kind;
+}
+
+function currentArtifactPath(card: DashboardTicketCard): string {
+  return card.artifacts?.current.path ?? card.ticket.artifact.path;
+}
+
+function artifactOutcome(card: DashboardTicketCard): string {
+  if (card.artifacts?.current.exists === false || card.ticket.artifact.missing) return `${currentArtifactKind(card).replaceAll("_", " ")} file is missing`;
+  if (card.artifacts?.current.exists) return `${currentArtifactKind(card).replaceAll("_", " ")} file exists`;
+  return card.ticket.stage.evidence[0]?.detail ?? "no durable workflow artifacts found";
 }
 
 function emptyMessage(view: DashboardView): string {

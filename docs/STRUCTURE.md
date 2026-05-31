@@ -179,7 +179,7 @@ The resolver scans only direct convention locations:
 - direct files in `agent-work/history/` whose basename contains the ticket id as a token
 - direct children of `agent-work/tickets/<ticket-id>/`
 
-Ticket scratch inventory excludes reserved operational entries (`session.json`, `heartbeat.json`, `session.lock`, `logs`). Summary files (`summary.md`, `summary.json`, `summary.log`) appear both as ticket scratch links and as summary links. The pure dashboard view model can receive inventories through `ResolveDashboardViewOptions.artifactsByTicketId`; rendering, previews, session actions, and workflow mutations are separate concerns.
+Ticket scratch inventory excludes reserved operational entries (`session.json`, `heartbeat.json`, `session.lock`, `logs`). Summary files (`summary.md`, `summary.json`, `summary.log`) appear both as ticket scratch links and as summary links. The pure dashboard view model can receive inventories through `ResolveDashboardViewOptions.artifactsByTicketId`; artifact content previews, session discovery, session actions, and workflow mutations are separate concerns.
 
 ### Project-local session persistence
 
@@ -259,9 +259,11 @@ The v1 registry supports one active session per ticket. `createWorkflowSessionRe
 
 ### Terminal dashboard rendering
 
-`src/tui/layout.ts`, `src/tui/theme.ts`, `src/tui/dashboard-state.ts`, and `src/tui/workflow-view.ts` contain the pure terminal dashboard model and renderer. `dashboard-state.ts` is the home for UI-only dashboard state: completed visibility, text/status/model filters, selected epic/ticket ids, semantic navigation reducers, and resolved epic/ticket card rows. It consumes an existing `WorkflowSnapshot` and optional injected model labels; it does not read files, inspect tmux, discover sessions, handle keyboard input, or run a live TUI loop.
+`src/tui/layout.ts`, `src/tui/theme.ts`, `src/tui/dashboard-state.ts`, and `src/tui/workflow-view.ts` contain the pure terminal dashboard model and renderer. `dashboard-state.ts` is the home for UI-only dashboard state: completed visibility, text/status/model filters, selected epic/ticket ids, semantic navigation reducers, and resolved epic/ticket card rows. It consumes an existing `WorkflowSnapshot` plus optional injected model labels, artifact inventories, preview lines, and ticket session rows; it does not read files, inspect tmux, discover sessions, handle keyboard input, or run a live TUI loop.
 
-The renderer consumes the resolved dashboard view plus injected chrome values such as source path, sync label, and live count. It targets large terminals with a top status strip, responsive `xl`/`lg` three-pane body, compact epic rows, dense ticket cards, filter/completed affordances, detail panel, footer hints, and resize banners for unsupported or too-short sizes. Width-sensitive code is centralized through Pi TUI helpers (`visibleWidth`, `truncateToWidth`, `wrapTextWithAnsi`) and is tested with structural invariants instead of a live terminal.
+`ResolveDashboardViewOptions` keeps runtime labels and detail data injectable. `modelByTicketId` supplies model labels used by ticket cards and model/text filters. `artifactsByTicketId`, `previewLinesByTicketId`, and `sessionsByTicketId` supply selected-ticket detail data. Session rows use `WorkflowSessionStatus` values and render their injected `modelLabel`, falling back to the ticket model label and then `—`. Preview and session text is shown in the selected-ticket detail pane but does not affect dashboard filtering.
+
+The renderer consumes the resolved dashboard view plus injected chrome values such as source path, sync label, and live count. It targets large terminals with a top status strip, responsive `xl`/`lg` three-pane body, compact epic rows, dense ticket cards, filter/completed affordances, footer hints, and resize banners for unsupported or too-short sizes. The selected-ticket detail pane is a compact stack: ticket summary, current artifact/outcome, workflow explanation, injected preview lines, artifact inventory summary, injected agent session rows, and metadata. Width-sensitive code is centralized through Pi TUI helpers (`visibleWidth`, `truncateToWidth`, `wrapTextWithAnsi`) and is tested with structural invariants instead of a live terminal.
 
 ### Tmux command substrate and dashboard launcher
 

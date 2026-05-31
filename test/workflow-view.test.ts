@@ -1,10 +1,59 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { visibleWidth } from "@earendil-works/pi-tui";
+import type { TicketArtifactInventory } from "../src/core/artifacts.js";
 import { buildWorkflowSnapshot, type FeatureTicket } from "../src/core/features.js";
-import { defaultDashboardState } from "../src/tui/dashboard-state.js";
+import { defaultDashboardState, type DashboardTicketSessionRow } from "../src/tui/dashboard-state.js";
 import { classifyDashboardTier, fit, solveDashboardLayout } from "../src/tui/layout.js";
 import { renderWorkflowDashboard, renderWorkflowDashboardLines } from "../src/tui/workflow-view.js";
+
+const detailArtifactsByTicketId: Record<string, TicketArtifactInventory> = {
+  "dash-002": {
+    ticketId: "dash-002",
+    current: { kind: "active_plan", path: "agent-work/plans/dash-002.md", exists: true, source: "plan_file" },
+    links: [
+      { kind: "features", path: "agent-work/features.yaml", exists: true, source: "features" },
+      { kind: "active_plan", path: "agent-work/plans/dash-002.md", exists: true, source: "plan_file" },
+      { kind: "summary", path: "agent-work/tickets/dash-002/summary.md", exists: true, source: "ticket_scratch" },
+    ],
+    missing: [
+      {
+        path: "agent-work/plans/missing-dash-002.md",
+        reason: "missing",
+        detail: "expected active_plan artifact is missing",
+      },
+    ],
+    unsupported: [],
+  },
+};
+
+const detailPreviewLinesByTicketId = {
+  "dash-002": [
+    "**Feature:** dash-002 → Implement the three-pane dashboard render model",
+    "## Goal",
+    "Render selected-ticket detail boxes without live reads",
+    "This fourth line should be clipped by the detail preview",
+  ],
+};
+
+const detailSessionsByTicketId: Record<string, DashboardTicketSessionRow[]> = {
+  "dash-002": [
+    {
+      id: "session-running",
+      status: "running",
+      tmuxSession: "wf-pi-ticket-running-session",
+      modelLabel: "opus",
+      message: "executing plan",
+    },
+    {
+      id: "session-stopped",
+      status: "stopped",
+      tmuxSession: "wf-pi-ticket-stopped-session",
+      modelLabel: "gpt-5.5",
+      piSessionFile: ".pi/sessions/stopped.json",
+    },
+  ],
+};
 
 const fixtureTickets: FeatureTicket[] = [
   {
@@ -167,7 +216,7 @@ test("workflow dashboard render creates xl and lg three-pane dashboard cards", (
   assert.match(xl, /TICKET dash-002/);
   assert.match(xl, /SUMMARY/);
   assert.match(xl, /AGENT SESSIONS \(tmux\)/);
-  assert.match(xl, /No live session data in render model/);
+  assert.match(xl, /No active session/);
   assert.match(xl, /METADATA/);
   assert.match(xl, /2 tickets • 1 blocked • 1 hidden/);
   assert.match(xl, /▶ dash\s+2v\s+1a\s+1h/);
@@ -182,6 +231,80 @@ test("workflow dashboard render creates xl and lg three-pane dashboard cards", (
   assert.match(lg, /TICKET dash-002/);
   assert.match(lg, /> dash-002 P2 I→\[P\]→e→r→f→c ACTIVE/);
   assert.match(lg, /AGENT SESSIONS/);
+});
+
+test("workflow dashboard render shows injected selected-ticket detail boxes", () => {
+  const snapshot = buildWorkflowSnapshot(fixtureTickets, { showCompleted: true });
+
+  const output = renderWorkflowDashboard({
+    snapshot,
+    columns: 150,
+    rows: 45,
+    selectedEpicId: "dash",
+    selectedTicketId: "dash-002",
+    modelByTicketId: { "dash-002": "sonnet" },
+    artifactsByTicketId: detailArtifactsByTicketId,
+    previewLinesByTicketId: detailPreviewLinesByTicketId,
+    sessionsByTicketId: detailSessionsByTicketId,
+  });
+
+  assert.match(output, /TICKET dash-002/);
+  assert.match(output, /model: sonnet\s+stage: plan\s+artifact: active_plan/);
+  assert.match(output, /SUMMARY/);
+  assert.match(output, /Current artifact agent-work\/plans\/dash-002\.md/);
+  assert.match(output, /Outcome: active plan file exists/);
+  assert.match(output, /PREVIEW/);
+  assert.match(output, /1\. \*\*Feature:\*\* dash-002/);
+  assert.match(output, /2\. ## Goal/);
+  assert.match(output, /3\. Render selected-ticket detail boxes without live/);
+  assert.doesNotMatch(output, /This fourth line should be clipped/);
+  assert.match(output, /ARTIFACTS/);
+  assert.match(output, /active_plan agent-work\/plans\/dash-002\.md/);
+  assert.match(output, /summary agent-work\/tickets\/dash-002\/summary\.md/);
+  assert.match(output, /missing agent-work\/plans\/missing-dash-002\.md/);
+  assert.match(output, /AGENT SESSIONS \(tmux\)/);
+  assert.match(output, /running\s+opus\s+wf-pi-ticket-running-session/);
+  assert.match(output, /stopped\s+gpt-5\.5\s+wf-pi-ticket-stopped-session/);
+  assert.match(output, /METADATA/);
+  assert.match(output, /Dependencies dash-001/);
+  assert.match(output, /References 2\s+Plan file agent-work\/plans\/dash-002\.md/);
+  assert.doesNotMatch(output, /codex|claude/);
+
+  const lines = renderWorkflowDashboardLines({
+    snapshot,
+    columns: 100,
+    rows: 30,
+    selectedEpicId: "dash",
+    selectedTicketId: "dash-002",
+    modelByTicketId: { "dash-002": "sonnet" },
+    artifactsByTicketId: detailArtifactsByTicketId,
+    previewLinesByTicketId: detailPreviewLinesByTicketId,
+    sessionsByTicketId: detailSessionsByTicketId,
+  });
+  assert.equal(lines.every((line) => visibleWidth(line) === 100), true);
+  const compact = lines.join("\n");
+  assert.match(compact, /stopped\s+gpt-5\.5/);
+  assert.match(compact, /METADATA/);
+  assert.match(compact, /References 2/);
+});
+
+test("workflow dashboard render shows distinct empty detail states", () => {
+  const snapshot = buildWorkflowSnapshot(fixtureTickets, { showCompleted: true });
+  const output = renderWorkflowDashboard({
+    snapshot,
+    columns: 150,
+    rows: 45,
+    selectedEpicId: "dash",
+    selectedTicketId: "dash-003",
+  });
+
+  assert.match(output, /TICKET dash-003/);
+  assert.match(output, /PREVIEW/);
+  assert.match(output, /No preview available/);
+  assert.match(output, /ARTIFACTS/);
+  assert.match(output, /No workflow artifacts linked/);
+  assert.match(output, /AGENT SESSIONS \(tmux\)/);
+  assert.match(output, /No active session/);
 });
 
 test("workflow dashboard render shows workflow timeline and status grammar", () => {
