@@ -62,17 +62,19 @@ export type {
   WorkflowStageState,
 } from "./core/workflow-stage.js";
 export type { DashboardRunner, OpenDashboardOptions } from "./app/dashboard.js";
-export type { DashboardTuiController, DashboardTuiOutput, DashboardTuiWatcher, RunDashboardTuiInput, StartDashboardTuiOptions } from "./app/dashboard-tui.js";
+export type { DashboardTuiController, DashboardTuiInputStream, DashboardTuiOutput, DashboardTuiWatcher, RunDashboardTuiInput, StartDashboardTuiOptions } from "./app/dashboard-tui.js";
 export type { DashboardRefreshData, ReadDashboardRefreshDataInput } from "./app/dashboard-refresh.js";
 export type { CreateDashboardRefreshWatcherOptions, DashboardRefreshWatcher, DebouncedCallback, RefreshTimerApi } from "./app/refresh-watch.js";
 export type { OpenTicketSessionOptions, TicketSessionRunner } from "./app/ticket-session.js";
 export type { DispatchWorkflowActionOptions, DispatchWorkflowActionResult } from "./app/workflow-dispatch.js";
+export type { SendPromptToTicketSessionOptions, SendPromptToTicketSessionResult } from "./app/session-send.js";
 export type { BuildWorkflowActionPromptInput, WorkflowActionDefinition, WorkflowActionId } from "./core/workflow-actions.js";
 export type { WorkflowDashboardExtensionDeps } from "./extension/index.js";
 export type { ChromeThemeTokens, TmuxChrome } from "./core/chrome.js";
 export type { CommandResult, SwitchClientOptions, SwitchReturnBindingStatus, TmuxExec } from "./core/tmux.js";
 export type { RefreshAction, RefreshState, RefreshStatus } from "./core/refresh.js";
 export type { TicketSessionDisplayTitleInput } from "./core/names.js";
+export type { DashboardFooterMode } from "./tui/workflow-view.js";
 export type { TicketSessionPaths } from "./core/paths.js";
 export { DASHBOARD_SESSION, dashboardEnv, openDashboard } from "./app/dashboard.js";
 export { runDashboardTui, startDashboardTui } from "./app/dashboard-tui.js";
@@ -86,6 +88,7 @@ export {
 } from "./app/refresh-watch.js";
 export { openTicketSession, realTicketSessionRunner } from "./app/ticket-session.js";
 export { dispatchWorkflowAction } from "./app/workflow-dispatch.js";
+export { isSendableSessionStatus, sendPromptToTicketSession } from "./app/session-send.js";
 export { readJson, readJsonOr, writeJsonAtomic } from "./core/atomic-json.js";
 export { readTicketArtifactInventory, resolveTicketArtifactActions } from "./core/artifacts.js";
 export { extensionPath } from "./core/extension-path.js";

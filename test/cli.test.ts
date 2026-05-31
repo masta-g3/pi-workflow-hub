@@ -8,6 +8,7 @@ import {
   runCli,
   type CliDeps,
   type DispatchWorkflowActionInput,
+  type SendPromptToTicketSessionInput,
   type OpenDashboardInput,
   type OpenTicketSessionInput,
   type RestartTicketSessionInput,
@@ -29,12 +30,13 @@ async function tempProject(features = `- id: infra-004
   return dir;
 }
 
-function deps(overrides: Partial<CliDeps> = {}): CliDeps & { dashboards: OpenDashboardInput[]; tuiRuns: RunDashboardTuiInput[]; ticketSessions: OpenTicketSessionInput[]; restarts: RestartTicketSessionInput[]; dispatches: DispatchWorkflowActionInput[]; output: string[] } {
+function deps(overrides: Partial<CliDeps> = {}): CliDeps & { dashboards: OpenDashboardInput[]; tuiRuns: RunDashboardTuiInput[]; ticketSessions: OpenTicketSessionInput[]; restarts: RestartTicketSessionInput[]; dispatches: DispatchWorkflowActionInput[]; sends: SendPromptToTicketSessionInput[]; output: string[] } {
   const dashboards: OpenDashboardInput[] = [];
   const tuiRuns: RunDashboardTuiInput[] = [];
   const ticketSessions: OpenTicketSessionInput[] = [];
   const restarts: RestartTicketSessionInput[] = [];
   const dispatches: DispatchWorkflowActionInput[] = [];
+  const sends: SendPromptToTicketSessionInput[] = [];
   const output: string[] = [];
   return {
     dashboards,
@@ -42,6 +44,7 @@ function deps(overrides: Partial<CliDeps> = {}): CliDeps & { dashboards: OpenDas
     ticketSessions,
     restarts,
     dispatches,
+    sends,
     output,
     async hasTmux() {
       return true;
@@ -61,6 +64,10 @@ function deps(overrides: Partial<CliDeps> = {}): CliDeps & { dashboards: OpenDas
     async dispatchWorkflowAction(input) {
       dispatches.push(input);
       return { sent: true, ticketId: input.ticketId, action: input.action, tmuxSession: "wf-pi-ticket-session-1", prompt: "prompt" };
+    },
+    async sendPromptToTicketSession(input) {
+      sends.push(input);
+      return { sent: true, ticketId: input.ticketId, tmuxSession: "wf-pi-ticket-session-1", prompt: input.prompt.trim() };
     },
     readFeaturesFile,
     readTicketArtifactInventory,
@@ -125,6 +132,7 @@ test("help prints usage without tmux", async () => {
   assert.match(fake.output.join("\n"), /wf-pi open-ticket <ticket-id>/);
   assert.match(fake.output.join("\n"), /wf-pi restart-ticket <ticket-id> <resume\|new>/);
   assert.match(fake.output.join("\n"), /wf-pi dispatch <ticket-id> <action> \[--yes\]/);
+  assert.match(fake.output.join("\n"), /wf-pi send <ticket-id> <prompt\.\.\.>/);
 });
 
 test("open-plan and open-archive print resolved artifact paths without opening anything", async () => {
@@ -349,4 +357,61 @@ test("dispatch command requires tmux", async () => {
     /tmux is required.*wf-pi tui/,
   );
   assert.deepEqual(fake.dispatches, []);
+});
+
+test("send command sends a direct prompt to a ticket session", async () => {
+  const project = await tempProject();
+  const fake = deps();
+
+  await runCli({ argv: ["send", "infra-004", "fix", "the", "bug"], cwd: project, env: {}, nodePath: "/node", cliFile: "/cli.js" }, fake);
+
+  assert.deepEqual(fake.sends, [{ cwd: project, ticketId: "infra-004", prompt: "fix the bug" }]);
+  assert.deepEqual(fake.output, ["sent prompt to wf-pi-ticket-session-1"]);
+});
+
+test("send command reports not-sent reasons and validates args before tmux checks", async () => {
+  const fake = deps({
+    async hasTmux() {
+      throw new Error("should not check tmux for invalid args");
+    },
+    async sendPromptToTicketSession(input) {
+      return { sent: false, ticketId: input.ticketId, reason: "session-not-live", status: "stopped" };
+    },
+  });
+
+  await assert.rejects(
+    () => runCli({ argv: ["send"], cwd: "/repo", env: {}, nodePath: "/node", cliFile: "/cli.js" }, fake),
+    /send requires a ticket id and prompt/,
+  );
+  await assert.rejects(
+    () => runCli({ argv: ["send", "infra-004", "  "], cwd: "/repo", env: {}, nodePath: "/node", cliFile: "/cli.js" }, fake),
+    /send requires a non-empty prompt/,
+  );
+  await assert.rejects(
+    () => runCli({ argv: ["send", "infra-004", "hello\nthere"], cwd: "/repo", env: {}, nodePath: "/node", cliFile: "/cli.js" }, fake),
+    /send requires a one-line prompt/,
+  );
+  assert.deepEqual(fake.sends, []);
+
+  const sendableFake = deps({
+    async sendPromptToTicketSession(input) {
+      return { sent: false, ticketId: input.ticketId, reason: "session-not-live", status: "stopped" };
+    },
+  });
+  await runCli({ argv: ["send", "infra-004", "hello"], cwd: "/repo", env: {}, nodePath: "/node", cliFile: "/cli.js" }, sendableFake);
+  assert.deepEqual(sendableFake.output, ["not sent: session-not-live (stopped)"]);
+});
+
+test("send command requires tmux", async () => {
+  const fake = deps({
+    async hasTmux() {
+      return false;
+    },
+  });
+
+  await assert.rejects(
+    () => runCli({ argv: ["send", "infra-004", "hello"], cwd: "/repo", env: {}, nodePath: "/node", cliFile: "/cli.js" }, fake),
+    /tmux is required.*wf-pi tui/,
+  );
+  assert.deepEqual(fake.sends, []);
 });

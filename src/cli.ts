@@ -9,6 +9,11 @@ import {
   type DispatchWorkflowActionOptions,
   type DispatchWorkflowActionResult,
 } from "./app/workflow-dispatch.js";
+import {
+  sendPromptToTicketSession,
+  type SendPromptToTicketSessionOptions,
+  type SendPromptToTicketSessionResult,
+} from "./app/session-send.js";
 import { cliTuiCommand } from "./core/cli-command.js";
 import { readTicketArtifactInventory, resolveTicketArtifactActions, type TicketArtifactInventory } from "./core/artifacts.js";
 import { DEFAULT_FEATURES_PATH, readFeaturesFile, type FeatureTicket } from "./core/features.js";
@@ -21,6 +26,7 @@ export type RunDashboardTuiInput = DashboardTuiInput;
 export type OpenTicketSessionInput = OpenTicketSessionOptions;
 export type RestartTicketSessionInput = RestartTicketSessionOptions;
 export type DispatchWorkflowActionInput = DispatchWorkflowActionOptions;
+export type SendPromptToTicketSessionInput = SendPromptToTicketSessionOptions;
 
 export interface CliInput {
   argv: string[];
@@ -37,6 +43,7 @@ export interface CliDeps {
   openTicketSession(input: OpenTicketSessionInput): Promise<unknown>;
   restartTicketSession(input: RestartTicketSessionInput): Promise<unknown>;
   dispatchWorkflowAction(input: DispatchWorkflowActionInput): Promise<DispatchWorkflowActionResult>;
+  sendPromptToTicketSession(input: SendPromptToTicketSessionInput): Promise<SendPromptToTicketSessionResult>;
   readFeaturesFile(path: string): Promise<FeatureTicket[]>;
   readTicketArtifactInventory(cwd: string, ticket: Pick<FeatureTicket, "id" | "plan_file">): Promise<TicketArtifactInventory>;
   print(line: string): void;
@@ -49,6 +56,7 @@ const realCliDeps: CliDeps = {
   openTicketSession,
   restartTicketSession,
   dispatchWorkflowAction,
+  sendPromptToTicketSession,
   readFeaturesFile,
   readTicketArtifactInventory,
   print(line) {
@@ -80,6 +88,9 @@ export async function runCli(input: CliInput, deps: CliDeps = realCliDeps): Prom
       return;
     case "dispatch":
       await runDispatch(input, deps);
+      return;
+    case "send":
+      await runSend(input, deps);
       return;
     case "help":
     case "--help":
@@ -142,6 +153,18 @@ async function runRestartTicket(input: CliInput, deps: CliDeps): Promise<void> {
   });
 }
 
+async function runSend(input: CliInput, deps: CliDeps): Promise<void> {
+  const ticketId = input.argv[1];
+  const prompt = input.argv.slice(2).join(" ").trim();
+  if (!ticketId || input.argv.length < 3) throw new Error("send requires a ticket id and prompt");
+  if (!prompt) throw new Error("send requires a non-empty prompt");
+  if (/[\r\n]/.test(prompt)) throw new Error("send requires a one-line prompt");
+  if (!(await deps.hasTmux())) throw new Error(`tmux is required for ticket sessions; use \`${CLI_COMMAND} tui\` to run the dashboard directly`);
+
+  const result = await deps.sendPromptToTicketSession({ cwd: input.cwd, ticketId, prompt });
+  deps.print(result.sent ? `sent prompt to ${result.tmuxSession}` : `not sent: ${result.reason}${result.status ? ` (${result.status})` : ""}`);
+}
+
 async function runDispatch(input: CliInput, deps: CliDeps): Promise<void> {
   const ticketId = input.argv[1];
   const action = input.argv[2];
@@ -194,6 +217,7 @@ Usage:
   ${CLI_COMMAND} open-ticket <ticket-id>    open or attach the ticket Pi tmux session
   ${CLI_COMMAND} restart-ticket <ticket-id> <resume|new>  restart a ticket session, resuming or starting a new conversation
   ${CLI_COMMAND} dispatch <ticket-id> <action> [--yes]  send workflow action to a live ticket session
+  ${CLI_COMMAND} send <ticket-id> <prompt...>  send a one-line prompt to a live ticket session
   ${CLI_COMMAND} open-plan <ticket-id>      print resolved active plan path
   ${CLI_COMMAND} open-archive <ticket-id>   print resolved archive path
   ${CLI_COMMAND} help         show this help

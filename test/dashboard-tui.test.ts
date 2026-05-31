@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import type { DashboardRefreshData } from "../src/app/dashboard-refresh.js";
-import { startDashboardTui, type DashboardTuiWatcherInput } from "../src/app/dashboard-tui.js";
+import { startDashboardTui, type DashboardTuiInputStream, type DashboardTuiWatcherInput } from "../src/app/dashboard-tui.js";
 import { buildWorkflowSnapshot, parseFeaturesYaml } from "../src/core/features.js";
 import { defaultDashboardState } from "../src/tui/dashboard-state.js";
 
@@ -13,7 +14,30 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-function data(description = "Refresh dashboard files"): DashboardRefreshData {
+class FakeInput extends EventEmitter implements DashboardTuiInputStream {
+  isTTY = true;
+  rawModes: boolean[] = [];
+  resumed = false;
+  paused = false;
+
+  setRawMode(enabled: boolean): void {
+    this.rawModes.push(enabled);
+  }
+
+  resume(): void {
+    this.resumed = true;
+  }
+
+  pause(): void {
+    this.paused = true;
+  }
+
+  send(value: string): void {
+    this.emit("data", value);
+  }
+}
+
+function data(description = "Refresh dashboard files", sessions: DashboardRefreshData["sessionsByTicketId"] = new Map()): DashboardRefreshData {
   return {
     snapshot: buildWorkflowSnapshot(
       parseFeaturesYaml(`- id: flow-007
@@ -30,7 +54,7 @@ function data(description = "Refresh dashboard files"): DashboardRefreshData {
     artifactsByTicketId: new Map(),
     outcomeByTicketId: new Map(),
     actionsByTicketId: new Map(),
-    sessionsByTicketId: new Map(),
+    sessionsByTicketId: sessions,
     modelByTicketId: new Map(),
     liveSessionCount: 0,
   };
@@ -117,6 +141,206 @@ test("dashboard TUI serializes refresh loads", async () => {
   await controller.ready;
   assert.equal(calls, 2);
   controller.stop();
+});
+
+test("dashboard TUI cleans up raw mode when watcher startup fails", async () => {
+  const input = new FakeInput();
+  const controller = startDashboardTui({
+    cwd: "/repo",
+    input,
+    output: { write: () => undefined },
+    createWatcher: () => ({
+      async start() {
+        throw new Error("watch failed");
+      },
+      stop() {},
+    }),
+  });
+
+  await assert.rejects(() => controller.ready, /watch failed/);
+  assert.deepEqual(input.rawModes, [true, false]);
+  assert.equal(input.paused, true);
+});
+
+test("dashboard TUI sends a prompt from raw footer input and cleans up raw mode", async () => {
+  const chunks: string[] = [];
+  const input = new FakeInput();
+  const sent: Array<{ ticketId: string; prompt: string }> = [];
+  const controller = startDashboardTui({
+    cwd: "/repo",
+    columns: 120,
+    rows: 30,
+    input,
+    output: { write: (chunk) => chunks.push(chunk) },
+    readData: async () =>
+      data(
+        "Prompt target",
+        new Map([
+          [
+            "flow-007",
+            [
+              {
+                id: "session-1",
+                status: "waiting",
+                tmuxSession: "wf-pi-ticket-session-1",
+              },
+            ],
+          ],
+        ]),
+      ),
+    createWatcher: () => ({ async start() {}, stop() {} }),
+    async sendPromptToTicketSession(options) {
+      sent.push({ ticketId: options.ticketId, prompt: options.prompt });
+      return { sent: true, ticketId: options.ticketId, tmuxSession: "wf-pi-ticket-session-1", prompt: options.prompt };
+    },
+  });
+
+  await controller.ready;
+  input.send("p");
+  assert.match(chunks.at(-1) ?? "", /send to flow-007: █/);
+  input.send("fix it");
+  assert.match(chunks.at(-1) ?? "", /send to flow-007: fix it█/);
+  input.send("\r");
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.deepEqual(sent, [{ ticketId: "flow-007", prompt: "fix it" }]);
+  assert.match(chunks.at(-1) ?? "", /sent → flow-007/);
+  assert.deepEqual(input.rawModes, [true]);
+  assert.equal(input.resumed, true);
+
+  controller.stop();
+  assert.deepEqual(input.rawModes, [true, false]);
+  assert.equal(input.paused, true);
+});
+
+test("dashboard TUI send prompt validates blank, escape cancels, and blocks unavailable sessions", async () => {
+  const chunks: string[] = [];
+  const input = new FakeInput();
+  const controller = startDashboardTui({
+    cwd: "/repo",
+    columns: 120,
+    rows: 30,
+    input,
+    output: { write: (chunk) => chunks.push(chunk) },
+    readData: async () => data("No session"),
+    createWatcher: () => ({ async start() {}, stop() {} }),
+    async sendPromptToTicketSession() {
+      throw new Error("should not send");
+    },
+  });
+
+  await controller.ready;
+  input.send("p");
+  assert.match(chunks.at(-1) ?? "", /send unavailable: no session/);
+
+  controller.stop();
+
+  const stoppedChunks: string[] = [];
+  const stoppedInput = new FakeInput();
+  const stopped = startDashboardTui({
+    cwd: "/repo",
+    columns: 120,
+    rows: 30,
+    input: stoppedInput,
+    output: { write: (chunk) => stoppedChunks.push(chunk) },
+    readData: async () =>
+      data(
+        "Stopped session",
+        new Map([["flow-007", [{ id: "session-1", status: "stopped", tmuxSession: "wf-pi-ticket-session-1" }]]]),
+      ),
+    createWatcher: () => ({ async start() {}, stop() {} }),
+  });
+
+  await stopped.ready;
+  stoppedInput.send("p");
+  assert.match(stoppedChunks.at(-1) ?? "", /send unavailable: session is stopped/);
+  stopped.stop();
+
+  const blankChunks: string[] = [];
+  const blankInput = new FakeInput();
+  const blank = startDashboardTui({
+    cwd: "/repo",
+    columns: 120,
+    rows: 30,
+    input: blankInput,
+    output: { write: (chunk) => blankChunks.push(chunk) },
+    readData: async () =>
+      data(
+        "Prompt target",
+        new Map([["flow-007", [{ id: "session-1", status: "idle", tmuxSession: "wf-pi-ticket-session-1" }]]]),
+      ),
+    createWatcher: () => ({ async start() {}, stop() {} }),
+  });
+
+  await blank.ready;
+  blankInput.send("p");
+  blankInput.send("\r");
+  assert.match(blankChunks.at(-1) ?? "", /message is required/);
+  blankInput.send("\u001b");
+  assert.doesNotMatch(blankChunks.at(-1) ?? "", /send to flow-007/);
+  blank.stop();
+});
+
+test("dashboard TUI ignores arrow escape sequences without printing them into the prompt", async () => {
+  const chunks: string[] = [];
+  const input = new FakeInput();
+  const controller = startDashboardTui({
+    cwd: "/repo",
+    columns: 120,
+    rows: 30,
+    input,
+    output: { write: (chunk) => chunks.push(chunk) },
+    readData: async () =>
+      data(
+        "Prompt target",
+        new Map([["flow-007", [{ id: "session-1", status: "waiting", tmuxSession: "wf-pi-ticket-session-1" }]]]),
+      ),
+    createWatcher: () => ({ async start() {}, stop() {} }),
+  });
+
+  await controller.ready;
+  input.send("\u001b[A");
+  assert.doesNotMatch(chunks.at(-1) ?? "", /\[A/);
+  input.send("p");
+  input.send("fix");
+  input.send("\u001b[A");
+
+  const rendered = chunks.at(-1) ?? "";
+  assert.doesNotMatch(rendered, /\[A/);
+  assert.doesNotMatch(rendered, /send to flow-007/);
+  controller.stop();
+});
+
+test("dashboard TUI shows send failure and exits on raw ctrl-c", async () => {
+  const chunks: string[] = [];
+  const input = new FakeInput();
+  const controller = startDashboardTui({
+    cwd: "/repo",
+    columns: 120,
+    rows: 30,
+    input,
+    output: { write: (chunk) => chunks.push(chunk) },
+    readData: async () =>
+      data(
+        "Prompt target",
+        new Map([["flow-007", [{ id: "session-1", status: "running", tmuxSession: "wf-pi-ticket-session-1" }]]]),
+      ),
+    createWatcher: () => ({ async start() {}, stop() {} }),
+    async sendPromptToTicketSession() {
+      return { sent: false, ticketId: "flow-007", reason: "session-not-running", status: "running" };
+    },
+  });
+
+  await controller.ready;
+  input.send("p");
+  input.send("hello");
+  input.send("\r");
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.match(chunks.at(-1) ?? "", /not sent: session-not-running/);
+
+  input.send("\u0003");
+  await controller.done;
+  assert.deepEqual(input.rawModes, [true, false]);
 });
 
 test("dashboard TUI renders stale before reload and keeps last data on errors", async () => {

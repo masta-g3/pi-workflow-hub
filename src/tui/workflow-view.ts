@@ -30,8 +30,14 @@ export interface DashboardRenderInput {
   outcomeByTicketId?: ResolveDashboardViewOptions["outcomeByTicketId"];
   actionsByTicketId?: ResolveDashboardViewOptions["actionsByTicketId"];
   sessionsByTicketId?: ResolveDashboardViewOptions["sessionsByTicketId"];
+  footer?: DashboardFooterMode;
   styles?: DashboardStyles;
 }
+
+export type DashboardFooterMode =
+  | { type: "normal" }
+  | { type: "message"; message: string }
+  | { type: "send"; target: string; value: string; error?: string };
 
 export function renderWorkflowDashboard(input: DashboardRenderInput): string {
   return renderWorkflowDashboardLines(input).join("\n");
@@ -49,7 +55,7 @@ export function renderWorkflowDashboardLines(input: DashboardRenderInput): strin
     sessionsByTicketId: input.sessionsByTicketId,
   });
   const top = renderTopStrip({ ...input, columns: layout.columns }, view, styles);
-  const footer = renderFooter(layout.columns, styles);
+  const footer = renderFooter(layout.columns, styles, input.footer ?? { type: "normal" });
   const lines = "epicWidth" in layout ? [top, ...renderThreePaneBody(view, layout, styles), footer] : [top, ...renderResizeBody(layout.columns, layout.rows - 2, layout.reason), footer];
 
   return normalizeLines(lines, layout.columns, layout.rows);
@@ -79,8 +85,14 @@ function renderTopStrip(input: DashboardRenderInput, view: DashboardView, styles
   return styles.statusLineBg(fit(line, input.columns));
 }
 
-function renderFooter(columns: number, styles: DashboardStyles): string {
-  const hints = columns >= 96 ? ["↑/↓ move", "CLI open-ticket", "CLI restart-ticket", "c completed", "/ filter"] : ["↑/↓", "CLI open", "CLI restart", "c", "/"];
+function renderFooter(columns: number, styles: DashboardStyles, footer: DashboardFooterMode): string {
+  if (footer.type === "message") return styles.statusLineBg(fit(` ${footer.message}`, columns));
+  if (footer.type === "send") {
+    const error = footer.error ? `  • ${footer.error}` : "  • esc cancel  • enter send";
+    return styles.statusLineBg(fit(` send to ${footer.target}: ${footer.value}█${error}`, columns));
+  }
+
+  const hints = columns >= 96 ? ["p send", "CLI open-ticket", "CLI restart-ticket", "CLI dispatch"] : ["p send", "CLI open", "CLI restart", "CLI dispatch"];
   return styles.statusLineBg(fit(` ${hints.join("      ")}`, columns));
 }
 
@@ -234,12 +246,12 @@ function renderActions(card: DashboardTicketCard, compact = false): string[] {
   return actions.map((action, index) => {
     const prefix = index === 0 ? " ACTIONS" : "        ";
     const target = action.enabled && action.path ? action.path : `unavailable: ${action.disabledReason ?? "no target"}`;
-    return `${prefix} ${actionKey(action.id)} ${action.label} ${target}`;
+    return `${prefix} ${actionCommand(action.id)} ${target}`;
   });
 }
 
-function actionKey(id: string): string {
-  return id === "open-plan" ? "p" : "a";
+function actionCommand(id: string): string {
+  return id === "open-plan" ? "CLI open-plan" : "CLI open-archive";
 }
 
 function renderPreview(card: DashboardTicketCard): string[] {
@@ -310,7 +322,7 @@ function artifactOutcome(card: DashboardTicketCard): string {
 }
 
 function emptyMessage(view: DashboardView): string {
-  if (view.emptyReason === "completed-hidden") return "All work is completed — press c to show";
+  if (view.emptyReason === "completed-hidden") return "All work is completed — completed tickets are hidden";
   if (view.emptyReason === "filter-no-epics" || view.emptyReason === "filter-no-tickets") return "No epics match filter";
   return "No epics in features.yaml";
 }

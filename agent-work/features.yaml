@@ -276,14 +276,15 @@
   - agent-work/plans/dash-000.md
   - docs/DASHBOARD_REFERENCE.md
   steps:
-  - It works when each ticket card shows a deterministic I→P→E→R→F→C workflow timeline
-    and the selected ticket panel explains active/completed/blocked stages.
+  - "It works when each ticket card shows a deterministic I\u2192P\u2192E\u2192R\u2192\
+    F\u2192C workflow timeline and the selected ticket panel explains active/completed/blocked\
+    \ stages."
   - Have frontend-designer specify glyphs, colors, labels, and compact/narrow variants,
     including derived blocked state and terminal-status dimming.
   - Cover pending, in-progress, committed, blocked, and abandoned examples.
-  it_works_when: It works when each ticket card shows a deterministic I→P→E→R→F→C
-    workflow timeline and the selected ticket panel explains active/completed/blocked
-    stages.
+  it_works_when: "It works when each ticket card shows a deterministic I\u2192P\u2192\
+    E\u2192R\u2192F\u2192C workflow timeline and the selected ticket panel explains\
+    \ active/completed/blocked stages."
   requires_subagent: frontend-designer
   planning_note: Before implementation, involve the frontend-designer sub-agent to
     produce a detailed terminal UI/UX plan and component-level implementation guidance;
@@ -566,14 +567,14 @@
     row.
   plan_file: agent-work/history/20260531_sess-003_restart_resume_choices.md
 - id: sess-004
-  status: pending
+  status: done
   description: Implement direct prompt/send-to-agent from the dashboard.
   priority: 2
   depends_on:
   - sess-002
   - flow-003
   created_at: '2026-05-30'
-  completed_at: null
+  completed_at: '2026-05-31'
   epic: sess
   references:
   - agent-work/plans/sess-000.md
@@ -585,6 +586,7 @@
   - Support idle, running, stopped, and missing-session outcomes.
   it_works_when: It works when a user can send a one-line prompt or workflow command
     to a live ticket session without opening it and see whether delivery succeeded.
+  plan_file: agent-work/history/20260531_sess-004_direct_prompt_send.md
 - id: sess-005
   status: pending
   description: Reuse/adapt Agent Hub project Skills picker for ticket sessions.

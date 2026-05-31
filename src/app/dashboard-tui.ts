@@ -2,7 +2,8 @@ import { DEFAULT_FEATURES_PATH } from "../core/features.js";
 import { formatSyncLabel, initialRefreshState, reduceRefreshState, type RefreshState } from "../core/refresh.js";
 import { blank, fit } from "../tui/layout.js";
 import { defaultDashboardState, type DashboardState } from "../tui/dashboard-state.js";
-import { renderWorkflowDashboard } from "../tui/workflow-view.js";
+import { sendPromptToTicketSession, isSendableSessionStatus, type SendPromptToTicketSessionResult } from "./session-send.js";
+import { renderWorkflowDashboard, type DashboardFooterMode } from "../tui/workflow-view.js";
 import { readDashboardRefreshData, type DashboardRefreshData, type ReadDashboardRefreshDataInput } from "./dashboard-refresh.js";
 import { createDashboardRefreshWatcher, type DashboardRefreshWatcher } from "./refresh-watch.js";
 
@@ -14,6 +15,15 @@ export interface DashboardTuiOutput {
   columns?: number;
   rows?: number;
   write(chunk: string): unknown;
+}
+
+export interface DashboardTuiInputStream {
+  isTTY?: boolean;
+  setRawMode?(enabled: boolean): void;
+  resume?(): void;
+  pause?(): void;
+  on(event: "data", listener: (chunk: Buffer | string) => void): unknown;
+  off(event: "data", listener: (chunk: Buffer | string) => void): unknown;
 }
 
 export interface DashboardTuiWatcherInput {
@@ -32,10 +42,13 @@ export interface StartDashboardTuiOptions {
   now?: () => number;
   readData?: (input: ReadDashboardRefreshDataInput) => Promise<DashboardRefreshData>;
   createWatcher?: (input: DashboardTuiWatcherInput) => DashboardTuiWatcher;
+  input?: DashboardTuiInputStream;
+  sendPromptToTicketSession?: typeof sendPromptToTicketSession;
 }
 
 export interface DashboardTuiController {
   ready: Promise<void>;
+  done: Promise<void>;
   stop(): void;
 }
 
@@ -43,12 +56,20 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
   const output = options.output ?? process.stdout;
   const now = options.now ?? Date.now;
   const readData = options.readData ?? readDashboardRefreshData;
+  const sendPrompt = options.sendPromptToTicketSession ?? sendPromptToTicketSession;
   let dashboardState: DashboardState = defaultDashboardState;
   let refreshState: RefreshState = initialRefreshState;
   let lastData: DashboardRefreshData | undefined;
   let stopped = false;
   let loading = false;
   let reloadRequested = false;
+  let footer: DashboardFooterMode = { type: "normal" };
+  let sending = false;
+  let sendTargetId: string | undefined;
+  let resolveDone!: () => void;
+  const done = new Promise<void>((resolve) => {
+    resolveDone = resolve;
+  });
 
   async function requestLoad(): Promise<void> {
     if (loading) {
@@ -99,9 +120,17 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
           actionsByTicketId: lastData.actionsByTicketId,
           sessionsByTicketId: lastData.sessionsByTicketId,
           modelByTicketId: lastData.modelByTicketId,
+          footer,
         })
       : renderDashboardError({ columns, rows, syncLabel, message: refreshState.error ?? "Dashboard has not loaded" });
     output.write(`\x1b[2J\x1b[H${body}`);
+  }
+
+  const onInput = (chunk: Buffer | string) => handleInput(String(chunk));
+  if (options.input) {
+    options.input.on("data", onInput);
+    options.input.resume?.();
+    if (options.input.isTTY && options.input.setRawMode) options.input.setRawMode(true);
   }
 
   const watcher = (options.createWatcher ?? defaultWatcherFactory(options.cwd))({
@@ -119,32 +148,162 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
   });
 
   const ready = (async () => {
-    await watcher.start();
-    if (!stopped) await requestLoad();
+    try {
+      await watcher.start();
+      if (!stopped) await requestLoad();
+    } catch (error) {
+      stop();
+      throw error;
+    }
   })();
 
   return {
     ready,
-    stop() {
-      stopped = true;
-      watcher.stop();
-    },
+    done,
+    stop,
   };
+
+  function handleInput(data: string): void {
+    for (const char of [...data]) {
+      if (char === "\u0003") {
+        stop();
+        return;
+      }
+      if (footer.type === "send") handleSendInput(char);
+      else handleNormalInput(char);
+    }
+  }
+
+  function handleNormalInput(char: string): void {
+    if (char !== "p") return;
+    const ticket = selectedTicket();
+    if (!ticket) {
+      showMessage("send unavailable: no selected ticket");
+      return;
+    }
+    const session = lastData?.sessionsByTicketId.get(ticket.id)?.[0];
+    if (!session) {
+      showMessage(`send unavailable: no session; run wf-pi open-ticket ${ticket.id}`);
+      return;
+    }
+    if (!isSendableSessionStatus(session.status)) {
+      const message = session.status === "starting"
+        ? "send unavailable: session is starting; wait for running/waiting/idle"
+        : `send unavailable: session is ${session.status}; run wf-pi restart-ticket ${ticket.id} <resume|new>`;
+      showMessage(message);
+      return;
+    }
+    sendTargetId = ticket.id;
+    footer = { type: "send", target: ticket.id, value: "" };
+    render();
+  }
+
+  function handleSendInput(char: string): void {
+    if (footer.type !== "send" || sending) return;
+    if (char === "\u001b") {
+      footer = { type: "normal" };
+      sendTargetId = undefined;
+      render();
+      return;
+    }
+    if (char === "\r" || char === "\n") {
+      submitSendPrompt();
+      return;
+    }
+    if (char === "\u007f" || char === "\b") {
+      footer = { ...footer, value: [...footer.value].slice(0, -1).join(""), error: undefined };
+      render();
+      return;
+    }
+    if (char >= " " && char !== "\u007f") {
+      footer = { ...footer, value: `${footer.value}${char}`, error: undefined };
+      render();
+    }
+  }
+
+  function submitSendPrompt(): void {
+    if (footer.type !== "send" || sending) return;
+    const prompt = footer.value.trim();
+    if (!prompt) {
+      footer = { ...footer, error: "message is required" };
+      render();
+      return;
+    }
+    if (/[\r\n]/.test(prompt)) {
+      footer = { ...footer, error: "message must be one line" };
+      render();
+      return;
+    }
+
+    const ticketId = sendTargetId;
+    if (!ticketId) {
+      showMessage("send unavailable: no selected ticket");
+      return;
+    }
+
+    sending = true;
+    footer = { type: "message", message: "sending message..." };
+    render();
+    void sendPrompt({ cwd: options.cwd, ticketId, prompt })
+      .then((result) => {
+        sending = false;
+        showMessage(sendResultMessage(result));
+      })
+      .catch((error: unknown) => {
+        sending = false;
+        showMessage(errorMessage(error));
+      });
+  }
+
+  function selectedTicket(): { id: string } | undefined {
+    const ticketId = dashboardState.selectedTicketId;
+    if (!ticketId) return undefined;
+    return lastData?.snapshot.tickets.find((ticket) => ticket.ticket.id === ticketId)?.ticket;
+  }
+
+  function showMessage(message: string): void {
+    footer = { type: "message", message };
+    render();
+  }
+
+  function stop(): void {
+    if (stopped) return;
+    stopped = true;
+    watcher.stop();
+    if (options.input) {
+      options.input.off("data", onInput);
+      if (options.input.isTTY && options.input.setRawMode) options.input.setRawMode(false);
+      options.input.pause?.();
+    }
+    resolveDone();
+  }
 }
 
 export async function runDashboardTui(input: RunDashboardTuiInput): Promise<void> {
-  const controller = startDashboardTui({ cwd: input.cwd });
-  await controller.ready;
-  await new Promise<void>((resolve) => {
-    const stop = () => {
-      controller.stop();
-      process.off("SIGINT", stop);
-      process.off("SIGTERM", stop);
+  const controller = startDashboardTui({ cwd: input.cwd, input: process.stdin });
+  let stopRequested = false;
+  let requestStop!: () => void;
+  const stopSignal = new Promise<void>((resolve) => {
+    requestStop = () => {
+      stopRequested = true;
       resolve();
     };
-    process.once("SIGINT", stop);
-    process.once("SIGTERM", stop);
   });
+  const ready = controller.ready.catch((error: unknown) => {
+    if (!stopRequested) throw error;
+  });
+
+  process.once("SIGINT", requestStop);
+  process.once("SIGTERM", requestStop);
+  try {
+    await Promise.race([ready, controller.done, stopSignal]);
+    await Promise.race([controller.done, stopSignal]);
+  } finally {
+    stopRequested = true;
+    controller.stop();
+    process.off("SIGINT", requestStop);
+    process.off("SIGTERM", requestStop);
+  }
 }
 
 function defaultWatcherFactory(projectRoot: string): (input: DashboardTuiWatcherInput) => DashboardTuiWatcher {
@@ -168,6 +327,10 @@ function renderDashboardError(input: { columns: number; rows: number; syncLabel:
   ];
   while (lines.length < input.rows) lines.push(blank(input.columns));
   return lines.slice(0, input.rows).join("\n");
+}
+
+function sendResultMessage(result: SendPromptToTicketSessionResult): string {
+  return result.sent ? `sent → ${result.ticketId}` : `not sent: ${result.reason}${result.status ? ` (${result.status})` : ""}`;
 }
 
 function errorMessage(error: unknown): string {

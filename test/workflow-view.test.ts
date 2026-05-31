@@ -226,17 +226,57 @@ test("workflow dashboard render includes top strip, footer, and resize banners",
   assert.match(renderWorkflowDashboard({ snapshot, columns: 150, rows: 45, syncLabel: "stale 1s" }).split("\n")[0] ?? "", /sync: stale 1s/);
   assert.match(renderWorkflowDashboard({ snapshot, columns: 150, rows: 45, syncLabel: "error: invalid YAML" }).split("\n")[0] ?? "", /sync: error: invalid YAML/);
   assert.match(large.split("\n")[0] ?? "", /live: 3/);
-  assert.match(large.split("\n").at(-1) ?? "", /↑\/↓ move/);
+  assert.match(large.split("\n").at(-1) ?? "", /p send/);
   assert.match(large.split("\n").at(-1) ?? "", /CLI open-ticket/);
   assert.match(large.split("\n").at(-1) ?? "", /CLI restart-ticket/);
-  assert.match(large.split("\n").at(-1) ?? "", /c completed/);
-  assert.match(large.split("\n").at(-1) ?? "", /\/ filter/);
+  assert.match(large.split("\n").at(-1) ?? "", /CLI dispatch/);
+  assert.doesNotMatch(large.split("\n").at(-1) ?? "", /↑\/↓ move/);
+  assert.doesNotMatch(large.split("\n").at(-1) ?? "", /c completed/);
+  assert.doesNotMatch(large.split("\n").at(-1) ?? "", /\/ filter/);
   assert.doesNotMatch(large.split("\n").at(-1) ?? "", /spawn agent/);
   assert.doesNotMatch(large.split("\n").at(-1) ?? "", /r refresh/);
 
   assert.match(renderWorkflowDashboard({ snapshot, columns: 44, rows: 10 }), /Resize wider/);
   assert.match(renderWorkflowDashboard({ snapshot, columns: 80, rows: 10 }), /Resize taller/);
   assert.match(renderWorkflowDashboard({ snapshot, columns: 150, rows: 10 }), /Resize taller/);
+});
+
+test("workflow dashboard render supports footer send prompt and messages", () => {
+  const snapshot = buildWorkflowSnapshot(fixtureTickets, { showCompleted: true });
+
+  const prompt = renderWorkflowDashboard({
+    snapshot,
+    columns: 80,
+    rows: 20,
+    footer: { type: "send", target: "dash-002", value: "fix it", error: "message is required" },
+  });
+  assert.match(prompt.split("\n").at(-1) ?? "", /send to dash-002: fix it█/);
+  assert.match(prompt.split("\n").at(-1) ?? "", /message is required/);
+
+  const cleanPrompt = renderWorkflowDashboard({
+    snapshot,
+    columns: 80,
+    rows: 20,
+    footer: { type: "send", target: "dash-002", value: "fix it" },
+  });
+  assert.match(cleanPrompt.split("\n").at(-1) ?? "", /esc cancel/);
+  assert.match(cleanPrompt.split("\n").at(-1) ?? "", /enter send/);
+
+  const longPrompt = renderWorkflowDashboard({
+    snapshot,
+    columns: 50,
+    rows: 20,
+    footer: { type: "send", target: "dash-002", value: "界".repeat(40) },
+  });
+  assert.equal(visibleWidth(longPrompt.split("\n").at(-1) ?? ""), 50);
+
+  const message = renderWorkflowDashboard({
+    snapshot,
+    columns: 80,
+    rows: 20,
+    footer: { type: "message", message: "sent → dash-002" },
+  });
+  assert.match(message.split("\n").at(-1) ?? "", /sent → dash-002/);
 });
 
 test("workflow dashboard render creates xl and lg three-pane dashboard cards", () => {
@@ -301,8 +341,9 @@ test("workflow dashboard render shows injected selected-ticket detail boxes", ()
   assert.match(output, /3\. Render selected-ticket detail boxes without live/);
   assert.doesNotMatch(output, /This fourth line should be clipped/);
   assert.match(output, /ACTIONS/);
-  assert.match(output, /p open plan agent-work\/plans\/dash-002\.md/);
-  assert.match(output, /a open archive unavailable: no archive linked/);
+  assert.match(output, /CLI open-plan agent-work\/plans\/dash-002\.md/);
+  assert.match(output, /CLI open-archive unavailable: no archive/);
+  assert.doesNotMatch(output, /p open plan/);
   assert.match(output, /ARTIFACTS/);
   assert.match(output, /active_plan agent-work\/plans\/dash-002\.md/);
   assert.match(output, /summary agent-work\/tickets\/dash-002\/summary\.md/);
@@ -377,8 +418,9 @@ test("workflow dashboard render shows parsed archive outcomes and compact archiv
   assert.match(output, /DEFERRED Keyboard loop remains future work/);
   assert.doesNotMatch(output, /This second outcome line should be capped out/);
   assert.match(output, /ACTIONS/);
-  assert.match(output, /p open plan unavailable: active plan file is/);
-  assert.match(output, /a open archive agent-work\/history\/dash-001\.md/);
+  assert.match(output, /CLI open-plan unavailable: active plan file/);
+  assert.match(output, /CLI open-archive agent-work\/history\/dash-001/);
+  assert.doesNotMatch(output, /p open plan|a open archive/);
 
   const compact = renderWorkflowDashboardLines({
     snapshot,
@@ -573,7 +615,8 @@ test("workflow dashboard render shows completed, filter, model, and no-match aff
     columns: 120,
     rows: 20,
   });
-  assert.match(completedOnly, /All work is completed — press c to show/);
+  assert.match(completedOnly, /All work is completed — completed tickets are/);
+  assert.doesNotMatch(completedOnly, /press c/);
 });
 
 test("workflow dashboard render handles empty and CJK snapshots safely", () => {
