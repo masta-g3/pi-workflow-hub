@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import { join, resolve } from "node:path";
+import { access, readFile } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openDashboard, dashboardEnv, type OpenDashboardOptions } from "./app/dashboard.js";
 import { runDashboardTui, type RunDashboardTuiInput as DashboardTuiInput } from "./app/dashboard-tui.js";
@@ -46,7 +47,13 @@ export interface CliDeps {
   sendPromptToTicketSession(input: SendPromptToTicketSessionInput): Promise<SendPromptToTicketSessionResult>;
   readFeaturesFile(path: string): Promise<FeatureTicket[]>;
   readTicketArtifactInventory(cwd: string, ticket: Pick<FeatureTicket, "id" | "plan_file">): Promise<TicketArtifactInventory>;
+  readPackageVersion(cliFile: string): Promise<string>;
   print(line: string): void;
+}
+
+export interface CliErrorReporter {
+  writeError(line: string): void;
+  setExitCode(code: number): void;
 }
 
 const realCliDeps: CliDeps = {
@@ -59,6 +66,7 @@ const realCliDeps: CliDeps = {
   sendPromptToTicketSession,
   readFeaturesFile,
   readTicketArtifactInventory,
+  readPackageVersion: readPackageVersionFromCliFile,
   print(line) {
     console.log(line);
   },
@@ -97,6 +105,10 @@ export async function runCli(input: CliInput, deps: CliDeps = realCliDeps): Prom
     case "-h":
       printHelp(deps);
       return;
+    case "--version":
+    case "-v":
+      deps.print(await deps.readPackageVersion(input.cliFile));
+      return;
     default:
       throw new Error(`Unknown command: ${command}`);
   }
@@ -110,6 +122,11 @@ export async function main(): Promise<void> {
     nodePath: process.execPath,
     cliFile: currentCliFile(),
   });
+}
+
+export function reportCliError(error: unknown, reporter: CliErrorReporter = realCliErrorReporter): void {
+  reporter.writeError(`${CLI_COMMAND}: ${errorMessage(error)}\n`);
+  reporter.setExitCode(1);
 }
 
 async function runDashboard(input: CliInput, deps: CliDeps): Promise<void> {
@@ -189,7 +206,8 @@ async function runOpenArtifactPath(
 ): Promise<void> {
   if (!ticketId) throw new Error(`${actionId} requires a ticket id`);
 
-  const features = await deps.readFeaturesFile(join(cwd, DEFAULT_FEATURES_PATH));
+  const featuresPath = join(cwd, DEFAULT_FEATURES_PATH);
+  const features = await readFeaturesWithProjectDiagnostic(featuresPath, deps);
   const ticket = features.find((item) => item.id === ticketId);
   if (!ticket) throw new Error(`Unknown ticket: ${ticketId}`);
 
@@ -220,9 +238,61 @@ Usage:
   ${CLI_COMMAND} send <ticket-id> <prompt...>  send a one-line prompt to a live ticket session
   ${CLI_COMMAND} open-plan <ticket-id>      print resolved active plan path
   ${CLI_COMMAND} open-archive <ticket-id>   print resolved archive path
+  ${CLI_COMMAND} --version    print version
   ${CLI_COMMAND} help         show this help
 `);
 }
+
+async function readFeaturesWithProjectDiagnostic(path: string, deps: CliDeps): Promise<FeatureTicket[]> {
+  try {
+    return await deps.readFeaturesFile(path);
+  } catch (error) {
+    if (isNodeError(error) && error.code === "ENOENT") {
+      throw new Error(`No ${DEFAULT_FEATURES_PATH} found; run ${CLI_COMMAND} from a project checkout with ${DEFAULT_FEATURES_PATH}`);
+    }
+    throw error;
+  }
+}
+
+async function readPackageVersionFromCliFile(cliFile: string): Promise<string> {
+  const packageJsonPath = await findPackageJson(dirname(resolve(cliFile)));
+  const json = JSON.parse(await readFile(packageJsonPath, "utf8")) as { version?: unknown };
+  if (typeof json.version !== "string" || json.version.trim() === "") throw new Error(`Invalid package version in ${packageJsonPath}`);
+  return json.version;
+}
+
+async function findPackageJson(startDir: string): Promise<string> {
+  let current = startDir;
+  while (true) {
+    const candidate = join(current, "package.json");
+    try {
+      await access(candidate);
+      return candidate;
+    } catch (error) {
+      if (!isNodeError(error) || error.code !== "ENOENT") throw error;
+    }
+    const parent = dirname(current);
+    if (parent === current) throw new Error(`Unable to find package.json from ${startDir}`);
+    current = parent;
+  }
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function isNodeError(error: unknown): error is NodeJS.ErrnoException {
+  return error instanceof Error && "code" in error;
+}
+
+const realCliErrorReporter: CliErrorReporter = {
+  writeError(line) {
+    process.stderr.write(line);
+  },
+  setExitCode(code) {
+    process.exitCode = code;
+  },
+};
 
 function currentCliFile(): string {
   return fileURLToPath(import.meta.url);
@@ -233,5 +303,5 @@ function isCliEntrypoint(metaUrl: string, argvFile: string | undefined): boolean
 }
 
 if (isCliEntrypoint(import.meta.url, process.argv[1])) {
-  await main();
+  await main().catch(reportCliError);
 }

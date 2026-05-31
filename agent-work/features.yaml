@@ -666,14 +666,14 @@
     produce a detailed terminal UI/UX plan and component-level implementation guidance;
     execute against that plan.
 - id: ship-001
-  status: pending
+  status: done
   description: Finish CLI commands and package manifest for local and Pi package installation.
   priority: 2
   depends_on:
   - infra-004
   - infra-005
   created_at: '2026-05-30'
-  completed_at: null
+  completed_at: '2026-05-31'
   epic: ship
   references:
   - agent-work/plans/ship-000.md
@@ -686,6 +686,7 @@
   - Ensure package files include docs and reference image but exclude build/test junk.
   it_works_when: It works when `wf-pi`, `wf-pi tui`, and Pi package loading all start
     the correct dashboard/extension entrypoints from source and built package installs.
+  plan_file: agent-work/history/20260531_ship-001_package_cli_install.md
 - id: ship-002
   status: pending
   description: Build fixture-driven tests for features, sessions, rendering, and dashboard

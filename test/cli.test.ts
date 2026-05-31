@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mkdtemp } from "node:fs/promises";
 import { test } from "node:test";
 import {
+  reportCliError,
   runCli,
   type CliDeps,
   type DispatchWorkflowActionInput,
@@ -17,6 +19,8 @@ import {
 import { readTicketArtifactInventory } from "../src/core/artifacts.js";
 import { readFeaturesFile } from "../src/core/features.js";
 import { PROJECT_ROOT_ENV } from "../src/core/names.js";
+
+const packageVersion = JSON.parse(readFileSync("package.json", "utf8")).version as string;
 
 async function tempProject(features = `- id: infra-004
   status: in_progress
@@ -71,6 +75,9 @@ function deps(overrides: Partial<CliDeps> = {}): CliDeps & { dashboards: OpenDas
     },
     readFeaturesFile,
     readTicketArtifactInventory,
+    async readPackageVersion() {
+      return packageVersion;
+    },
     print(line) {
       output.push(line);
     },
@@ -116,6 +123,19 @@ test("tui command runs the direct dashboard TUI against the provided cwd", async
   assert.deepEqual(fake.output, []);
 });
 
+test("version aliases print package version without tmux", async () => {
+  const fake = deps({
+    async hasTmux() {
+      throw new Error("should not check tmux");
+    },
+  });
+
+  await runCli({ argv: ["--version"], cwd: "/repo", env: {}, nodePath: "/node", cliFile: "/cli.js" }, fake);
+  await runCli({ argv: ["-v"], cwd: "/repo", env: {}, nodePath: "/node", cliFile: "/cli.js" }, fake);
+
+  assert.deepEqual(fake.output, [packageVersion, packageVersion]);
+});
+
 test("help prints usage without tmux", async () => {
   const fake = deps({
     async hasTmux() {
@@ -129,6 +149,7 @@ test("help prints usage without tmux", async () => {
   assert.match(fake.output.join("\n"), /wf-pi tui/);
   assert.match(fake.output.join("\n"), /wf-pi open-plan <ticket-id>/);
   assert.match(fake.output.join("\n"), /wf-pi open-archive <ticket-id>/);
+  assert.match(fake.output.join("\n"), /wf-pi --version/);
   assert.match(fake.output.join("\n"), /wf-pi open-ticket <ticket-id>/);
   assert.match(fake.output.join("\n"), /wf-pi restart-ticket <ticket-id> <resume\|new>/);
   assert.match(fake.output.join("\n"), /wf-pi dispatch <ticket-id> <action> \[--yes\]/);
@@ -158,6 +179,37 @@ test("open-plan and open-archive print resolved artifact paths without opening a
 
   assert.deepEqual(fake.dashboards, []);
   assert.deepEqual(fake.output, ["agent-work/plans/flow-006.md", "agent-work/history/20260531_flow-006.md"]);
+});
+
+test("open artifact commands report a clear missing project diagnostic", async () => {
+  const project = await mkdtemp(join(tmpdir(), "wf-pi-cli-empty-"));
+  const fake = deps();
+
+  await assert.rejects(
+    () => runCli({ argv: ["open-plan", "flow-006"], cwd: project, env: {}, nodePath: "/node", cliFile: "/cli.js" }, fake),
+    /No agent-work\/features\.yaml found.*run wf-pi from a project checkout/s,
+  );
+  await assert.rejects(
+    () => runCli({ argv: ["open-archive", "flow-006"], cwd: project, env: {}, nodePath: "/node", cliFile: "/cli.js" }, fake),
+    /No agent-work\/features\.yaml found.*run wf-pi from a project checkout/s,
+  );
+});
+
+test("CLI entrypoint error reporting is concise", () => {
+  const errors: string[] = [];
+  let exitCode = 0;
+
+  reportCliError(new Error("Unknown command: nope"), {
+    writeError(line) {
+      errors.push(line);
+    },
+    setExitCode(code) {
+      exitCode = code;
+    },
+  });
+
+  assert.equal(exitCode, 1);
+  assert.deepEqual(errors, ["wf-pi: Unknown command: nope\n"]);
 });
 
 test("open artifact commands report unknown tickets and disabled actions", async () => {

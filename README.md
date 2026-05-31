@@ -2,22 +2,53 @@
 
 Pi workflow dashboard for managing `agent-work/features.yaml` tickets and ticket-scoped Pi/tmux sessions.
 
-## Run
+## Install and smoke test
+
+From a source checkout:
 
 ```bash
 npm install
 npm test
 npm run build
+node dist/cli.js help
+node dist/cli.js --version
 pi -e ./dist/src/extension/index.js
 ```
+
+To smoke the packed npm package without a global install:
+
+```bash
+tmp=$(mktemp -d)
+npm pack --pack-destination "$tmp"
+mkdir "$tmp/project" && cd "$tmp/project"
+npm install "$tmp"/wf-pi-extension-*.tgz
+./node_modules/.bin/wf-pi help
+./node_modules/.bin/wf-pi --version
+```
+
+To smoke Pi package installation without global settings changes, run from the temporary project above:
+
+```bash
+PI_CODING_AGENT_DIR="$tmp/pi-home" pi install "$tmp"/wf-pi-extension-*.tgz --local
+PI_CODING_AGENT_DIR="$tmp/pi-home" pi list
+```
+
+`pi install --local` writes project-local Pi settings under the temp project's `.pi/` directory; `PI_CODING_AGENT_DIR="$tmp/pi-home"` keeps Pi agent config outside your real home directory for this smoke test. Pi records the package source path in `.pi/settings.json`, so use a stable checkout or tarball path for real project-local installs. Use `/wf` from Pi after loading the installed package, or use `pi -e ./dist/src/extension/index.js` while developing from source.
 
 The package provides a `wf-pi` CLI and a Pi `/wf` command that opens or refreshes the stable dashboard tmux session. Use the CLI for ticket/session actions:
 
 ```text
+wf-pi
+wf-pi dashboard
+wf-pi tui
 wf-pi open-ticket <ticket-id>
 wf-pi restart-ticket <ticket-id> <resume|new>
 wf-pi dispatch <ticket-id> <action> [--yes]
 wf-pi send <ticket-id> <prompt...>
+wf-pi open-plan <ticket-id>
+wf-pi open-archive <ticket-id>
+wf-pi --version
+wf-pi help
 ```
 
 `dispatch` sends a generated workflow-step prompt (`prime`, `plan-md`, `execute`, `review`, `reflect`, or `commit`) and records pending dispatch state. `send` sends a one-line ad hoc prompt exactly to an existing live ticket session; it does not create, restart, attach, or mutate workflow files.
