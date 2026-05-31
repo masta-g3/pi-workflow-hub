@@ -15,6 +15,12 @@ export type {
   TicketArtifactSource,
 } from "./core/artifacts.js";
 export type {
+  FeatureFileMutation,
+  FeatureFileMutationResult,
+  FeatureFileSnapshot,
+  MutateFeatureFileOptions,
+} from "./core/feature-mutations.js";
+export type {
   BuildWorkflowSnapshotOptions,
   FeatureStatus,
   FeatureTicket,
@@ -101,6 +107,7 @@ export {
   writeWorkflowHeartbeat,
 } from "./core/registry.js";
 export { STARTUP_HEARTBEAT_DELAYS_MS, WORKFLOW_HEARTBEAT_INTERVAL_MS, createWorkflowDashboardExtension } from "./extension/index.js";
+export { mutateFeatureFile, readFeatureFileSnapshot } from "./core/feature-mutations.js";
 export {
   DEFAULT_FEATURES_PATH,
   FEATURE_STATUSES,

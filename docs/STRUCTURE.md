@@ -169,6 +169,14 @@ Stage precedence is deterministic:
 
 The tiny artifact reader `readWorkflowStageArtifactState(projectRoot, ticket)` checks only the ticket's `plan_file` and direct children of `agent-work/tickets/<ticket-id>/`. Recognized hint filenames/directories are exact phase names (`init`, `prime`, `plan`, `execute`, `review`, `reflect`, `commit`) with `.md`, `.json`, or `.log` file extensions; `plan-md` maps to `plan`. Paths are resolved as project-relative and must stay inside the project root. Preview content and repair/discovery of alternate paths belong to later flow work.
 
+### Feature file mutation helpers
+
+`src/core/feature-mutations.ts` is the narrow TypeScript write boundary for `agent-work/features.yaml`. `readFeatureFileSnapshot(path)` returns parsed tickets plus a SHA-256 hash of the exact file contents. `mutateFeatureFile(path, ticketId, mutation, { expectedSourceHash })` edits one YAML row through the `yaml` AST, preserving unrelated rows, fields, and comments where practical.
+
+Supported mutations are intentionally limited to `status` and `plan_file`; `completed_at` is derived from status transitions and stamped as a local `YYYY-MM-DD` date. Plan files must be canonical forward-slash paths under `agent-work/plans/` or `agent-work/history/` with no empty, `.`, or `..` segments; `plan_file: null` removes the field. Writes are serialized with a same-directory `features.yaml.lock`, validate the file before and after mutation, and write through a temp-file rename. Passing a stale `expectedSourceHash` fails before writing.
+
+Dashboard UI actions and workflow dispatch do not live in this module; they should call these helpers after separately deciding which workflow operation is allowed.
+
 ### Ticket artifact inventory
 
 `src/core/artifacts.ts` resolves dashboard links for existing workflow artifacts without reading artifact contents. `readTicketArtifactInventory(projectRoot, ticket)` always includes `agent-work/features.yaml`, validates safe ticket ids, and accepts `plan_file` links only under `agent-work/plans/` or `agent-work/history/`; supported missing files are reported, while other project-relative `plan_file` values are reported as unsupported instead of linked.
