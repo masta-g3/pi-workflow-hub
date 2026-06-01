@@ -6,7 +6,7 @@ import { mkdtemp } from "node:fs/promises";
 import { test } from "node:test";
 import { dispatchWorkflowAction } from "../src/app/workflow-dispatch.js";
 import { ticketSessionPath } from "../src/core/paths.js";
-import { createWorkflowSessionRecord, loadTicketSessionRegistry, saveTicketSessionRegistry } from "../src/core/registry.js";
+import { createWorkflowSessionRecord, loadTicketSessionRegistry, saveTicketSessionRegistry, writeWorkflowHeartbeat } from "../src/core/registry.js";
 import type { CommandResult, TmuxExec } from "../src/core/tmux.js";
 import { successfulTmux } from "./fixtures/fakes.js";
 import { createWorkflowProjectFixture, writePlan, writeSession } from "./fixtures/project.js";
@@ -70,7 +70,7 @@ test("dispatchWorkflowAction returns no-session without sending", async () => {
 test("dispatchWorkflowAction returns session-not-running without starting or sending", async () => {
   const project = await tempProject();
   const record = createWorkflowSessionRecord({ ticketId: "flow-003", projectCwd: project, sessionId: "session-1", now: 10 });
-  await saveTicketSessionRegistry(project, "flow-003", { version: 1, session: record });
+  await saveTicketSessionRegistry(project, "flow-003", { version: 1, session: { ...record, status: "running" } });
   const tmux = fakeTmux((call) => {
     if (call.args[0] === "has-session") throw new Error("missing");
     return { stdout: "", stderr: "" };
@@ -107,10 +107,64 @@ test("dispatchWorkflowAction sends fixture plan-md prompt and records pending de
   });
 });
 
+test("dispatchWorkflowAction appends optional custom messages and ignores blank ones", async () => {
+  const project = await tempProject();
+  const record = createWorkflowSessionRecord({ ticketId: "flow-003", projectCwd: project, sessionId: "session-1", now: 10 });
+  await saveTicketSessionRegistry(project, "flow-003", { version: 1, session: { ...record, status: "running" } });
+  const tmux = fakeTmux(() => ({ stdout: "", stderr: "" }));
+
+  const result = await dispatchWorkflowAction({ cwd: project, ticketId: "flow-003", action: "review", customMessage: "Please check footer copy.", now: () => 100 }, tmux);
+
+  assert.equal(result.sent, true);
+  if (result.sent) {
+    assert.match(result.prompt, /Run ONLY the review workflow step/);
+    assert.match(result.prompt, /Additional caller message:\nPlease check footer copy\./);
+  }
+  assert.equal(tmux.calls.find((call) => call.args[0] === "set-buffer")?.args.at(-1)?.includes("Please check footer copy."), true);
+
+  const blank = await dispatchWorkflowAction({ cwd: project, ticketId: "flow-003", action: "review", customMessage: "   ", now: () => 200 }, tmux);
+  assert.equal(blank.sent, true);
+  if (blank.sent) assert.doesNotMatch(blank.prompt, /Additional caller message/);
+});
+
+test("dispatchWorkflowAction rejects multiline custom messages before sending", async () => {
+  const project = await tempProject();
+  const record = createWorkflowSessionRecord({ ticketId: "flow-003", projectCwd: project, sessionId: "session-1", now: 10 });
+  await saveTicketSessionRegistry(project, "flow-003", { version: 1, session: { ...record, status: "running" } });
+  const tmux = fakeTmux(() => ({ stdout: "", stderr: "" }));
+
+  assert.deepEqual(await dispatchWorkflowAction({ cwd: project, ticketId: "flow-003", action: "review", customMessage: "one\ntwo" }, tmux), {
+    sent: false,
+    ticketId: "flow-003",
+    action: "review",
+    reason: "multiline-custom-message",
+  });
+  assert.deepEqual(tmux.calls, []);
+  assert.equal((await loadTicketSessionRegistry(project, "flow-003")).session?.lastDispatch, undefined);
+});
+
+test("dispatchWorkflowAction requires live sendable session status", async () => {
+  const project = await tempProject();
+  const record = createWorkflowSessionRecord({ ticketId: "flow-003", projectCwd: project, sessionId: "session-1", now: 10 });
+  await saveTicketSessionRegistry(project, "flow-003", { version: 1, session: { ...record, status: "running" } });
+  await writeWorkflowHeartbeat(project, "flow-003", { version: 1, workflowSessionId: record.id, ticketId: "flow-003", projectCwd: project, state: "shutdown", stateSince: 20, updatedAt: 20 });
+  const tmux = fakeTmux(() => ({ stdout: "", stderr: "" }));
+
+  assert.deepEqual(await dispatchWorkflowAction({ cwd: project, ticketId: "flow-003", action: "execute" }, tmux), {
+    sent: false,
+    ticketId: "flow-003",
+    action: "execute",
+    reason: "session-not-live",
+    status: "stopped",
+  });
+  assert.deepEqual(tmux.calls, []);
+  assert.equal((await loadTicketSessionRegistry(project, "flow-003")).session?.lastDispatch, undefined);
+});
+
 test("dispatchWorkflowAction sends prompt to live tmux session and records pending delivery", async () => {
   const project = await tempProject();
   const record = createWorkflowSessionRecord({ ticketId: "flow-003", projectCwd: project, sessionId: "session-1", now: 10 });
-  await saveTicketSessionRegistry(project, "flow-003", { version: 1, session: record });
+  await saveTicketSessionRegistry(project, "flow-003", { version: 1, session: { ...record, status: "running" } });
   const tmux = fakeTmux(() => ({ stdout: "", stderr: "" }));
 
   const result = await dispatchWorkflowAction({ cwd: project, ticketId: "flow-003", action: "execute", now: () => 100 }, tmux);
@@ -135,10 +189,10 @@ test("dispatchWorkflowAction sends prompt to live tmux session and records pendi
 test("dispatchWorkflowAction gates commit until confirmation", async () => {
   const project = await tempProject();
   const record = createWorkflowSessionRecord({ ticketId: "flow-003", projectCwd: project, sessionId: "session-1", now: 10 });
-  await saveTicketSessionRegistry(project, "flow-003", { version: 1, session: record });
+  await saveTicketSessionRegistry(project, "flow-003", { version: 1, session: { ...record, status: "running" } });
   const tmux = fakeTmux(() => ({ stdout: "", stderr: "" }));
 
-  assert.deepEqual(await dispatchWorkflowAction({ cwd: project, ticketId: "flow-003", action: "commit" }, tmux), {
+  assert.deepEqual(await dispatchWorkflowAction({ cwd: project, ticketId: "flow-003", action: "commit", customMessage: "archive after visual QA" }, tmux), {
     sent: false,
     ticketId: "flow-003",
     action: "commit",
@@ -154,7 +208,7 @@ test("dispatchWorkflowAction gates commit until confirmation", async () => {
 test("dispatchWorkflowAction leaves registry unchanged when tmux send fails", async () => {
   const project = await tempProject();
   const record = createWorkflowSessionRecord({ ticketId: "flow-003", projectCwd: project, sessionId: "session-1", now: 10 });
-  await saveTicketSessionRegistry(project, "flow-003", { version: 1, session: record });
+  await saveTicketSessionRegistry(project, "flow-003", { version: 1, session: { ...record, status: "running" } });
   const tmux = fakeTmux((call) => {
     if (call.args[0] === "paste-buffer") throw new Error("paste failed");
     return { stdout: "", stderr: "" };

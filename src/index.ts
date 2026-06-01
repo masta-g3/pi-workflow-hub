@@ -200,6 +200,7 @@ export { WORKFLOW_STAGES, deriveWorkflowStage, readWorkflowStageArtifactState } 
 export {
   WORKFLOW_ACTIONS,
   buildWorkflowActionPrompt,
+  defaultWorkflowActionForStage,
   getWorkflowActionDefinition,
   isWorkflowActionId,
 } from "./core/workflow-actions.js";

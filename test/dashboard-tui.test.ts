@@ -108,6 +108,25 @@ function dataWithActions(actions: readonly TicketArtifactAction[]): DashboardRef
   return result;
 }
 
+function workflowDispatchData(sessions: DashboardRefreshData["sessionsByTicketId"], planFile = "agent-work/plans/flow-007.md"): DashboardRefreshData {
+  const state = { ...defaultDashboardState, selectedEpicId: "flow", selectedTicketId: "flow-007" };
+  const yaml = `- id: flow-007
+  status: in_progress
+  description: Workflow dispatch target
+  priority: 3
+  depends_on: []
+  epic: flow
+  plan_file: ${planFile}
+`;
+  return {
+    ...dashboardData(yaml, state, sessions),
+    snapshot: buildWorkflowSnapshot(parseFeaturesYaml(yaml), {
+      showCompleted: state.showCompleted,
+      stageArtifactsByTicketId: { "flow-007": { planFile: { path: planFile, exists: true, kind: "plan" } } },
+    }),
+  };
+}
+
 function navigationData(state: DashboardState, sessions: DashboardRefreshData["sessionsByTicketId"] = new Map()): DashboardRefreshData {
   return dashboardData(
     `- id: flow-007
@@ -542,6 +561,196 @@ test("dashboard TUI send prompt validates blank, escape cancels, and blocks unav
   blankInput.send("\u001b");
   assert.doesNotMatch(blankChunks.at(-1) ?? "", /send to flow-007/);
   blank.stop();
+});
+
+test("dashboard TUI dispatches the default workflow action with optional custom message", async () => {
+  const chunks: string[] = [];
+  const input = new FakeInput();
+  const dispatches: Array<{ ticketId: string; action: string; customMessage?: string; confirmed?: boolean }> = [];
+  let sendCalls = 0;
+  const controller = startDashboardTui({
+    cwd: "/repo",
+    columns: 150,
+    rows: 34,
+    input,
+    output: { write: (chunk) => chunks.push(chunk) },
+    readData: async () =>
+      workflowDispatchData(new Map([["flow-007", [{ id: "session-1", status: "waiting", tmuxSession: "wf-pi-ticket-session-1" }]]])),
+    createWatcher: () => ({ async start() {}, stop() {} }),
+    async dispatchWorkflowAction(options) {
+      dispatches.push({ ticketId: options.ticketId, action: options.action, customMessage: options.customMessage, confirmed: options.confirmed });
+      return { sent: true, ticketId: options.ticketId, action: options.action, tmuxSession: "wf-pi-ticket-session-1", prompt: "prompt" };
+    },
+    async sendPromptToTicketSession() {
+      sendCalls += 1;
+      throw new Error("should not use generic send");
+    },
+  });
+
+  await controller.ready;
+  input.send("w");
+  assert.match(stripAnsi(chunks.at(-1) ?? ""), /workflow flow-007: action review/);
+  input.send("please inspect footer");
+  assert.match(stripAnsi(chunks.at(-1) ?? ""), /msg: please inspect footer█/);
+  input.send("\r");
+  await waitUntil(() => dispatches.length === 1);
+
+  assert.deepEqual(dispatches, [{ ticketId: "flow-007", action: "review", customMessage: "please inspect footer", confirmed: undefined }]);
+  assert.equal(sendCalls, 0);
+  assert.match(stripAnsi(chunks.at(-1) ?? ""), /sent review → flow-007/);
+  controller.stop();
+});
+
+test("dashboard TUI cycles workflow action and preserves commit confirmation", async () => {
+  const chunks: string[] = [];
+  const input = new FakeInput();
+  const dispatches: Array<{ action: string; customMessage?: string; confirmed?: boolean }> = [];
+  const controller = startDashboardTui({
+    cwd: "/repo",
+    columns: 150,
+    rows: 34,
+    input,
+    output: { write: (chunk) => chunks.push(chunk) },
+    readData: async () =>
+      workflowDispatchData(new Map([["flow-007", [{ id: "session-1", status: "idle", tmuxSession: "wf-pi-ticket-session-1" }]]])),
+    createWatcher: () => ({ async start() {}, stop() {} }),
+    async dispatchWorkflowAction(options) {
+      dispatches.push({ action: options.action, customMessage: options.customMessage, confirmed: options.confirmed });
+      return { sent: true, ticketId: options.ticketId, action: options.action, tmuxSession: "wf-pi-ticket-session-1", prompt: "prompt" };
+    },
+  });
+
+  await controller.ready;
+  input.send("w");
+  input.send("\u001b[B");
+  assert.match(stripAnsi(chunks.at(-1) ?? ""), /action reflect/);
+  input.send("\t");
+  assert.match(stripAnsi(chunks.at(-1) ?? ""), /action commit/);
+  input.send("yes please");
+  assert.match(stripAnsi(chunks.at(-1) ?? ""), /msg: yes please█/);
+  input.send("\r");
+  assert.equal(dispatches.length, 0);
+  assert.match(stripAnsi(chunks.at(-1) ?? ""), /press y to confirm/);
+  input.send("y");
+  await waitUntil(() => dispatches.length === 1);
+
+  assert.deepEqual(dispatches, [{ action: "commit", customMessage: "yes please", confirmed: true }]);
+  controller.stop();
+});
+
+test("dashboard TUI blocks unavailable workflow dispatch and cancels workflow footer", async () => {
+  const chunks: string[] = [];
+  const input = new FakeInput();
+  let dispatches = 0;
+  const controller = startDashboardTui({
+    cwd: "/repo",
+    columns: 150,
+    rows: 34,
+    input,
+    output: { write: (chunk) => chunks.push(chunk) },
+    readData: async () => workflowDispatchData(new Map()),
+    createWatcher: () => ({ async start() {}, stop() {} }),
+    async dispatchWorkflowAction() {
+      dispatches += 1;
+      throw new Error("should not dispatch");
+    },
+  });
+
+  await controller.ready;
+  input.send("w");
+  assert.match(stripAnsi(chunks.at(-1) ?? ""), /workflow unavailable: no session; press Enter to open flow-007/);
+  assert.equal(dispatches, 0);
+  controller.stop();
+
+  const stoppedChunks: string[] = [];
+  const stoppedInput = new FakeInput();
+  const stopped = startDashboardTui({
+    cwd: "/repo",
+    columns: 150,
+    rows: 34,
+    input: stoppedInput,
+    output: { write: (chunk) => stoppedChunks.push(chunk) },
+    readData: async () => workflowDispatchData(new Map([["flow-007", [{ id: "session-1", status: "stopped", tmuxSession: "wf-pi-ticket-session-1" }]]])),
+    createWatcher: () => ({ async start() {}, stop() {} }),
+  });
+
+  await stopped.ready;
+  stoppedInput.send("w");
+  assert.match(stripAnsi(stoppedChunks.at(-1) ?? ""), /workflow unavailable: session is stopped; press r to restart flow-007/);
+  stopped.stop();
+
+  const cancelChunks: string[] = [];
+  const cancelInput = new FakeInput();
+  const cancel = startDashboardTui({
+    cwd: "/repo",
+    columns: 150,
+    rows: 34,
+    input: cancelInput,
+    output: { write: (chunk) => cancelChunks.push(chunk) },
+    readData: async () => workflowDispatchData(new Map([["flow-007", [{ id: "session-1", status: "waiting", tmuxSession: "wf-pi-ticket-session-1" }]]])),
+    createWatcher: () => ({ async start() {}, stop() {} }),
+    async dispatchWorkflowAction() {
+      dispatches += 1;
+      return { sent: true, ticketId: "flow-007", action: "review", tmuxSession: "wf-pi-ticket-session-1", prompt: "prompt" };
+    },
+  });
+
+  await cancel.ready;
+  cancelInput.send("w");
+  cancelInput.send("\u001b");
+  assert.doesNotMatch(stripAnsi(cancelChunks.at(-1) ?? ""), /workflow flow-007/);
+  assert.equal(dispatches, 0);
+  cancel.stop();
+});
+
+test("dashboard TUI reports workflow dispatch failures and suppresses other modes while workflow footer is open", async () => {
+  const chunks: string[] = [];
+  const input = new FakeInput();
+  let dispatches = 0;
+  let opens = 0;
+  let sends = 0;
+  let creates = 0;
+  const controller = startDashboardTui({
+    cwd: "/repo",
+    columns: 150,
+    rows: 34,
+    input,
+    output: { write: (chunk) => chunks.push(chunk) },
+    readData: async () => workflowDispatchData(new Map([["flow-007", [{ id: "session-1", status: "waiting", tmuxSession: "wf-pi-ticket-session-1" }]]])),
+    createWatcher: () => ({ async start() {}, stop() {} }),
+    async dispatchWorkflowAction(options) {
+      dispatches += 1;
+      if (dispatches === 1) return { sent: false, ticketId: options.ticketId, action: options.action, reason: "session-not-live", status: "stopped" };
+      throw new Error("paste failed");
+    },
+    async openTicketSession() {
+      opens += 1;
+    },
+    async sendPromptToTicketSession() {
+      sends += 1;
+      throw new Error("should not send");
+    },
+    async createFeatureTicket(request) {
+      creates += 1;
+      return { ticket: { id: "flow-008", epic: request.epic } };
+    },
+  });
+
+  await controller.ready;
+  input.send("w");
+  input.send("p");
+  input.send("n");
+  input.send("\r");
+  await waitUntil(() => dispatches === 1);
+  assert.equal(opens, 0);
+  assert.equal(sends, 0);
+  assert.equal(creates, 0);
+  assert.match(stripAnsi(chunks.at(-1) ?? ""), /workflow unavailable: session is stopped; press r to restart flow-007/);
+
+  input.send("w");
+  input.send("\r");
+  await waitUntil(() => /workflow send failed: paste failed/.test(stripAnsi(chunks.at(-1) ?? "")));
+  controller.stop();
 });
 
 test("dashboard TUI creates a ticket from the footer form", async () => {

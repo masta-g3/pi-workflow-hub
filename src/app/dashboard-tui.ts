@@ -8,7 +8,9 @@ import { createFeatureTicket } from "../core/feature-mutations.js";
 import type { TicketArtifactAction } from "../core/artifacts.js";
 import { UNGROUPED_EPIC } from "../core/features.js";
 import { sendPromptToTicketSession, isSendableSessionStatus, type SendPromptToTicketSessionResult } from "./session-send.js";
+import { dispatchWorkflowAction, type DispatchWorkflowActionResult } from "./workflow-dispatch.js";
 import { renderWorkflowDashboard, type DashboardFooterMode } from "../tui/workflow-view.js";
+import { WORKFLOW_ACTIONS, defaultWorkflowActionForStage, getWorkflowActionDefinition, type WorkflowActionId } from "../core/workflow-actions.js";
 import { dashboardStyles, dashboardThemeKey, loadEffectiveDashboardTheme, type DashboardStyles, type DashboardTheme } from "../tui/theme.js";
 import { listSkillPool, type SkillCatalogEntry } from "../skills/catalog.js";
 import { loadProjectSkillsState, setProjectSkills, type ProjectSkillSelection, type ProjectSkillsState } from "../skills/attach.js";
@@ -120,6 +122,7 @@ export interface StartDashboardTuiOptions {
   syncThemeChrome?: (input: DashboardThemeChromeSyncInput) => void | Promise<void>;
   input?: DashboardTuiInputStream;
   sendPromptToTicketSession?: typeof sendPromptToTicketSession;
+  dispatchWorkflowAction?: typeof dispatchWorkflowAction;
   createFeatureTicket?: (input: CreateDashboardTicketRequest) => Promise<CreateDashboardTicketResult>;
   openArtifactPath?: (input: OpenDashboardArtifactRequest) => Promise<void>;
   openTicketSession?: (input: OpenTicketSessionOptions) => Promise<unknown>;
@@ -152,6 +155,7 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
   const readData = options.readData ?? readDashboardRefreshData;
   const readActiveTheme = options.readActiveTheme ?? readSelectedDashboardActiveTheme;
   const sendPrompt = options.sendPromptToTicketSession ?? sendPromptToTicketSession;
+  const dispatchWorkflow = options.dispatchWorkflowAction ?? dispatchWorkflowAction;
   const createTicket = options.createFeatureTicket ?? defaultCreateFeatureTicket;
   const openArtifact = options.openArtifactPath ?? defaultOpenArtifactPath;
   const openTicket = options.openTicketSession ?? openTicketSession;
@@ -176,6 +180,7 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
   let footer: DashboardFooterMode = { type: "normal" };
   let helpOpen = false;
   let sending = false;
+  let workflowDispatching = false;
   let creating = false;
   let opening = false;
   let openingSession = false;
@@ -183,6 +188,7 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
   let forgettingSession = false;
   let createPriorityEdited = false;
   let sendTargetId: string | undefined;
+  let workflowTargetId: string | undefined;
   let restartTargetId: string | undefined;
   let forgetTargetId: string | undefined;
   let pickerTargetId: string | undefined;
@@ -381,6 +387,7 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
       }
       if (picker) handlePickerInput(token);
       else if (footer.type === "send") handleSendInput(token);
+      else if (footer.type === "workflow") handleWorkflowInput(token);
       else if (footer.type === "create") handleCreateInput(token);
       else if (footer.type === "restart") handleRestartInput(token);
       else if (footer.type === "forget") handleForgetInput(token);
@@ -453,6 +460,10 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
     }
     if (char === "o") {
       openSelectedArtifact();
+      return;
+    }
+    if (char === "w") {
+      openWorkflowDispatchFooter();
       return;
     }
     if (char !== "p") return;
@@ -569,6 +580,101 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
     forgetTargetId = ticket.id;
     footer = { type: "forget", target: ticket.id };
     render();
+  }
+
+  function openWorkflowDispatchFooter(): void {
+    helpOpen = false;
+    const ticket = selectedWorkflowTicket();
+    if (!ticket) {
+      showMessage("workflow unavailable: no selected ticket");
+      return;
+    }
+
+    const action = defaultWorkflowActionForStage(ticket.stage.stage);
+    if (!action) {
+      showMessage(`workflow unavailable: ticket is ${ticket.stage.stage}`);
+      return;
+    }
+
+    const session = lastData?.sessionsByTicketId.get(ticket.ticket.id)?.[0];
+    if (!session) {
+      showMessage(`workflow unavailable: no session; press Enter to open ${ticket.ticket.id}`);
+      return;
+    }
+    if (!isSendableSessionStatus(session.status)) {
+      const message = session.status === "starting"
+        ? "workflow unavailable: session is starting; wait for running/waiting/idle"
+        : `workflow unavailable: session is ${session.status}; press r to restart ${ticket.ticket.id}`;
+      showMessage(message);
+      return;
+    }
+
+    workflowTargetId = ticket.ticket.id;
+    footer = workflowFooter(ticket.ticket.id, action, "");
+    render();
+  }
+
+  function handleWorkflowInput(char: string): void {
+    if (footer.type !== "workflow" || workflowDispatching) return;
+    if (char === "\u001b") {
+      footer = { type: "normal" };
+      workflowTargetId = undefined;
+      render();
+      return;
+    }
+    if (char === "\t" || char === "\u001b[A" || char === "\u001b[B") {
+      footer = workflowFooter(footer.target, cycleWorkflowAction(footer.action, char === "\u001b[A" ? -1 : 1), footer.value);
+      render();
+      return;
+    }
+    if (char === "\r" || char === "\n") {
+      if (footer.requiresConfirmation) {
+        footer = { ...footer, error: "press y to confirm" };
+        render();
+        return;
+      }
+      submitWorkflowDispatch(false);
+      return;
+    }
+    if (char === "y" && footer.requiresConfirmation && footer.error) {
+      submitWorkflowDispatch(true);
+      return;
+    }
+    if (char === "\u007f" || char === "\b") {
+      footer = { ...footer, value: [...footer.value].slice(0, -1).join(""), error: undefined };
+      render();
+      return;
+    }
+    if (char >= " " && char !== "\u007f") {
+      footer = { ...footer, value: `${footer.value}${char}`, error: undefined };
+      render();
+    }
+  }
+
+  function submitWorkflowDispatch(confirmed: boolean): void {
+    if (footer.type !== "workflow" || workflowDispatching) return;
+    const ticketId = workflowTargetId;
+    if (!ticketId) {
+      showMessage("workflow unavailable: no selected ticket");
+      return;
+    }
+
+    workflowDispatching = true;
+    const action = footer.action;
+    const customMessage = footer.value.trim();
+    footer = { type: "message", message: `sending ${action} workflow step...` };
+    render();
+    void dispatchWorkflow({ cwd: options.cwd, ticketId, action, customMessage, ...(confirmed ? { confirmed } : {}) })
+      .then((result) => {
+        workflowDispatching = false;
+        workflowTargetId = undefined;
+        showMessage(workflowDispatchResultMessage(result));
+      })
+      .catch((error: unknown) => {
+        workflowDispatching = false;
+        workflowTargetId = undefined;
+        showMessage(`workflow send failed: ${errorMessage(error)}`);
+      });
   }
 
   function handleRestartInput(char: string): void {
@@ -1005,10 +1111,14 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
     return maxPriority + 1;
   }
 
-  function selectedTicket(): { id: string; description: string } | undefined {
+  function selectedWorkflowTicket() {
     const ticketId = dashboardState.selectedTicketId;
     if (!ticketId) return undefined;
-    return lastData?.snapshot.tickets.find((ticket) => ticket.ticket.id === ticketId)?.ticket;
+    return lastData?.snapshot.tickets.find((ticket) => ticket.ticket.id === ticketId);
+  }
+
+  function selectedTicket(): { id: string; description: string } | undefined {
+    return selectedWorkflowTicket()?.ticket;
   }
 
   function showMessage(message: string): void {
@@ -1077,6 +1187,15 @@ function updateCreateField(footer: Extract<DashboardFooterMode, { type: "create"
   if (footer.field === "epic") return { ...footer, epic: value, error: undefined };
   if (footer.field === "description") return { ...footer, description: value, error: undefined };
   return { ...footer, priority: value, error: undefined };
+}
+
+function workflowFooter(target: string, action: WorkflowActionId, value: string): Extract<DashboardFooterMode, { type: "workflow" }> {
+  return { type: "workflow", target, action, value, requiresConfirmation: getWorkflowActionDefinition(action).requiresConfirmation };
+}
+
+function cycleWorkflowAction(action: WorkflowActionId, delta: 1 | -1): WorkflowActionId {
+  const index = WORKFLOW_ACTIONS.indexOf(action);
+  return WORKFLOW_ACTIONS[(index + delta + WORKFLOW_ACTIONS.length) % WORKFLOW_ACTIONS.length] ?? action;
 }
 
 function lastRefreshHadSessionRows(data: DashboardRefreshData | undefined): boolean {
@@ -1183,6 +1302,19 @@ function projectName(cwd: string): string {
 
 function sendResultMessage(result: SendPromptToTicketSessionResult): string {
   return result.sent ? `sent → ${result.ticketId}` : `not sent: ${result.reason}${result.status ? ` (${result.status})` : ""}`;
+}
+
+function workflowDispatchResultMessage(result: DispatchWorkflowActionResult): string {
+  if (result.sent) return `sent ${result.action} → ${result.ticketId}`;
+  if (result.reason === "no-session") return `workflow unavailable: no session; press Enter to open ${result.ticketId}`;
+  if (result.reason === "session-not-live") {
+    return result.status === "starting"
+      ? "workflow unavailable: session is starting; wait for running/waiting/idle"
+      : `workflow unavailable: session is ${result.status ?? "not live"}; press r to restart ${result.ticketId}`;
+  }
+  if (result.reason === "session-not-running") return `workflow unavailable: tmux session is not running; press r to restart ${result.ticketId}`;
+  if (result.reason === "confirmation-required") return "workflow unavailable: confirmation required";
+  return "workflow unavailable: custom message must be one line";
 }
 
 function forgetResultMessage(result: ForgetTicketSessionResult): string {

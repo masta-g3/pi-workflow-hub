@@ -1044,7 +1044,7 @@
   completed_at: '2026-05-31'
 - id: flow-008
   epic: flow
-  status: pending
+  status: done
   title: Dashboard workflow transitions with custom message
   description: User can advance a live ticket from one workflow stage to the next
     from inside the dashboard, optionally adding a custom message alongside the skill
@@ -1069,7 +1069,7 @@
   discovered_from: User requested stage transitions from within a ticket, such as
     execute to review, with an optional custom message in addition to skill invocation
     and workflow status change.
-  plan_file: null
+  plan_file: agent-work/history/20260601_flow-008_dashboard_workflow_dispatch.md
   references:
   - src/app/workflow-dispatch.ts
   - src/app/session-send.ts
@@ -1078,6 +1078,7 @@
   - src/core/feature-mutations.ts
   - agent-work/features.yaml
   created_at: '2026-05-31'
+  completed_at: '2026-06-01'
 - id: dash-013
   epic: dash
   status: done

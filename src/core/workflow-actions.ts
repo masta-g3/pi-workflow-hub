@@ -1,4 +1,5 @@
 import type { FeatureTicket } from "./features.js";
+import type { WorkflowStage } from "./workflow-stage.js";
 
 export const WORKFLOW_ACTIONS = ["prime", "plan-md", "execute", "review", "reflect", "commit"] as const;
 export type WorkflowActionId = (typeof WORKFLOW_ACTIONS)[number];
@@ -18,6 +19,7 @@ export interface BuildWorkflowActionPromptInput {
   ticket: Pick<FeatureTicket, "id" | "description" | "plan_file" | "depends_on" | "references" | "steps" | "it_works_when">;
   projectRoot: string;
   planPath?: string;
+  customMessage?: string;
 }
 
 const DEFINITIONS: Record<WorkflowActionId, WorkflowActionDefinition> = {
@@ -43,6 +45,26 @@ export function getWorkflowActionDefinition(action: WorkflowActionId): WorkflowA
   return DEFINITIONS[action];
 }
 
+export function defaultWorkflowActionForStage(stage: WorkflowStage): WorkflowActionId | undefined {
+  switch (stage) {
+    case "init":
+      return "prime";
+    case "prime":
+    case "plan":
+      return "plan-md";
+    case "execute":
+      return "review";
+    case "review":
+      return "reflect";
+    case "reflect":
+    case "commit":
+      return "commit";
+    case "blocked":
+    case "done":
+      return undefined;
+  }
+}
+
 export function buildWorkflowActionPrompt(input: BuildWorkflowActionPromptInput): string {
   const definition = getWorkflowActionDefinition(input.action);
   const ticket = input.ticket;
@@ -58,6 +80,7 @@ export function buildWorkflowActionPrompt(input: BuildWorkflowActionPromptInput)
     "",
     visualQaGateLine(ticket.id),
     ...actionLines(input.action, planPath),
+    ...customMessageLines(input.customMessage),
   ];
 
   return lines.join("\n");
@@ -74,6 +97,11 @@ function contextLines(ticket: BuildWorkflowActionPromptInput["ticket"]): string[
   if (ticket.steps && ticket.steps.length > 0) lines.push("Acceptance hints:", ...ticket.steps.map((step) => `- ${step}`));
   if (ticket.it_works_when) lines.push(`It works when: ${ticket.it_works_when}`);
   return lines.length ? ["", ...lines] : [];
+}
+
+function customMessageLines(message: string | undefined): string[] {
+  const trimmed = message?.trim();
+  return trimmed ? ["", "Additional caller message:", trimmed] : [];
 }
 
 function actionLines(action: WorkflowActionId, planPath: string): string[] {

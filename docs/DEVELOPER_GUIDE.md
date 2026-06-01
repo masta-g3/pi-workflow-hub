@@ -110,7 +110,7 @@ sequenceDiagram
     Pi->>Ext: lifecycle events
     Ext->>Heartbeat: write runtime status
     Ext->>Registry: update matching session status
-    User->>CLI: wf-pi dispatch <id> execute
+    User->>CLI: dashboard w or wf-pi dispatch <id> execute
     CLI->>Tmux: send workflow prompt through tmux buffer
     CLI->>Registry: record lastDispatch pending
 ```
@@ -118,7 +118,8 @@ sequenceDiagram
 Important boundaries:
 
 - Dashboard Enter and `open-ticket` can create the first registry row and tmux session.
-- `dispatch` requires an existing live session and never starts/restarts sessions.
+- Dashboard `w` and CLI `dispatch` require an existing live/sendable session and never start/restart sessions.
+- Workflow dispatch sends generated prompts plus optional appended caller messages; it records `lastDispatch` in the session registry but does not mutate `features.yaml`, plan/history metadata, or terminal ticket statuses.
 - `send` is separate from workflow dispatch and never mutates `lastDispatch`.
 - Dashboard `r` and `restart-ticket resume|new` are explicit selected-ticket restarts; a missing tmux session is not silently relaunched by open.
 - Dashboard `f` is explicit selected-ticket stale-state cleanup; it is confirmation-gated and clears only operational `session.json`/`heartbeat.json`, preserving feature metadata, plans, history, and ticket scratch artifacts.

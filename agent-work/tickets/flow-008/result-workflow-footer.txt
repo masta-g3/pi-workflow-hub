@@ -1,0 +1,24 @@
+╭ wf dashboard                                             source: agent-work/features.yaml                                          sync: —  live: 0╮
+│────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│  EPICS                    │  EPIC: flow                                           [active]  │  TICKET flow-008                             ACTIVE  │
+│                           │                                                                 │  Dashboard workflow transitions with custom          │
+│  ▎flow                 1  │  1 tickets  •  0 blocked  •  0 committed                        │  message.                                            │
+│                           │                                                                 │                                                      │
+│                           │  TICKETS (1)                                                    │  ARTIFACTS                                           │
+│                           │  ─────────────────────────────────────────────────────────────  │  No workflow artifacts linked                        │
+│                           │                                                                 │  ──────────────────────────────────────────────────  │
+│                           │  ╭───────────────────────────────────────────────────────────╮  │                                                      │
+│                           │  │1   flow-008   │   P2                                      │  │  AGENT SESSIONS (TMUX)                               │
+│                           │  │    Dashboard workflow transitions with custom             │  │  No active session                                   │
+│                           │  │    message.                                               │  │  ──────────────────────────────────────────────────  │
+│                           │  │    ●────●────●────○────○────○                       ACTIVE│  │                                                      │
+│                           │  │    I    P    E    R    F    C                             │  │  METADATA                                            │
+│                           │  ╰───────────────────────────────────────────────────────────╯  │  Priority P2                                         │
+│                           │                                                                 │  Created —                              Completed —  │
+│                           │                                                                 │  Dependencies —                        References 0  │
+│                           │                                                                 │                                                      │
+│                           │                                                                 │                                                      │
+│                           │                                                                 │                                                      │
+│                           │                                                                 │                                                      │
+│                           │                                                                 │                                                      │
+╰ workflow flow-008: action review  msg: please inspect footer█  • tab action  • enter send  • esc cancel                                            ╯

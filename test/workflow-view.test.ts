@@ -249,6 +249,7 @@ test("workflow dashboard styled render paints dark chrome, surface, cards, and s
   assert.match(stripped, /Enter open/);
   assert.match(stripped, /r restart/);
   assert.match(stripped, /f forget/);
+  assert.match(stripped, /w workflow/);
   assert.doesNotMatch(stripped, /spawn agent|\/filter|r refresh/i);
 });
 
@@ -288,6 +289,7 @@ test("workflow dashboard render includes top strip, footer, and resize banners",
   assert.match(footer, /n new/);
   assert.match(footer, /o artifact/);
   assert.match(footer, /p send/);
+  assert.match(footer, /w workflow/);
   assert.match(footer, /s skills/);
   assert.match(footer, /m mcp/);
   assert.match(footer, /q\/Ctrl-C quit/);
@@ -303,13 +305,13 @@ test("workflow dashboard render includes top strip, footer, and resize banners",
   const resizeFooter = renderWorkflowDashboard({ snapshot, columns: 80, rows: 20 }).split("\n").at(-1) ?? "";
   assert.match(resizeFooter, /Resize to at least 96 cols/);
   assert.match(resizeFooter, /Ctrl-C quit/);
-  assert.doesNotMatch(resizeFooter, /\? help|f forget|p send|s skills|m mcp/);
+  assert.doesNotMatch(resizeFooter, /\? help|f forget|p send|w workflow|s skills|m mcp/);
 });
 
 function assertNoFalseDashboardKeyHints(output: string): void {
   assert.doesNotMatch(output, /\/ filter/);
   assert.doesNotMatch(output, /n create/);
-  assert.doesNotMatch(output, /workflow hotkey/i);
+
 }
 
 test("workflow dashboard render shows help and legends only on supported layouts", () => {
@@ -333,6 +335,8 @@ test("workflow dashboard render shows help and legends only on supported layouts
     assert.match(output, /o open selected plan\/archive artifact/);
     assert.match(output, /Session: Enter open\/switch · r restart\/resume\/new · f forget stale session/);
     assert.match(output, /p send live session/);
+    assert.match(output, /w workflow step/);
+    assert.match(output, /Workflow: w next · tab\/↑↓ action · optional msg · enter send · y confirm commit · esc cancel/);
     assert.match(output, /Forget: y confirm stop tmux \+ clear session state; artifacts preserved · n\/esc cancel/);
     assert.match(output, /s skills/);
     assert.match(output, /m mcp/);
@@ -360,7 +364,7 @@ test("workflow dashboard render shows help and legends only on supported layouts
     assert.match(helpFooter, /\? close help/);
     assert.match(helpFooter, /Esc close/);
     assert.match(helpFooter, /Ctrl-C quit/);
-    assert.doesNotMatch(helpFooter, /f forget|p send|s skills|m mcp/);
+    assert.doesNotMatch(helpFooter, /f forget|p send|w workflow|s skills|m mcp/);
   }
 
   const narrow = renderWorkflowDashboard({ snapshot, columns: 80, rows: 20, help: true });
@@ -559,6 +563,35 @@ test("workflow dashboard render supports footer forget confirmation", () => {
   assert.match(footer, /n cancel/);
   assert.match(footer, /esc cancel/);
   assert.doesNotMatch(footer, /enter/);
+});
+
+test("workflow dashboard render supports footer workflow dispatch", () => {
+  const snapshot = buildWorkflowSnapshot(fixtureTickets, { showCompleted: true });
+
+  const prompt = renderWorkflowDashboard({
+    snapshot,
+    columns: 120,
+    rows: 20,
+    footer: { type: "workflow", target: "dash-002", action: "review", value: "focus footer", requiresConfirmation: false },
+  });
+  const footer = stripAnsi(prompt.split("\n").at(-1) ?? "");
+  assert.match(footer, /workflow dash-002: action review/);
+  assert.match(footer, /msg: focus footer█/);
+  assert.match(footer, /tab action/);
+  assert.match(footer, /enter send/);
+  assert.match(footer, /esc cancel/);
+
+  const commit = renderWorkflowDashboard({
+    snapshot,
+    columns: 120,
+    rows: 20,
+    footer: { type: "workflow", target: "dash-002", action: "commit", value: "", requiresConfirmation: true, error: "confirmation required" },
+  });
+  const commitFooter = stripAnsi(commit.split("\n").at(-1) ?? "");
+  assert.match(commitFooter, /action commit/);
+  assert.match(commitFooter, /y confirm/);
+  assert.match(commitFooter, /confirmation required/);
+  assert.doesNotMatch(commitFooter, /enter send/);
 });
 
 test("workflow dashboard render supports footer send prompt and messages", () => {

@@ -68,11 +68,12 @@ pi -e ./dist/src/extension/index.js
 | `f` | Forget the selected ticket session after confirmation: stop live tmux when present and clear only operational session/heartbeat state. |
 | `o` | Open the selected ticket artifact, preferring an active plan and otherwise an archive/history artifact. |
 | `p` | Send a one-line prompt to the selected ticket's existing live session. |
+| `w` | Send the selected ticket's next workflow step to its existing live session, with an optional custom message. |
 | `s` / `m` | Open the project Skills or MCP picker. |
 | `?` | Show help and status legend. |
 | `q` / `Ctrl-C` | Quit the dashboard. |
 
-The CLI still supports ticket/session commands, but the dashboard is the primary open/resume/restart surface. Use CLI commands for workflow dispatch actions or non-interactive scripts.
+The CLI still supports ticket/session commands, but the dashboard is the primary open/resume/restart and workflow-dispatch surface. Use CLI commands for non-interactive scripts.
 
 ## Common commands
 
@@ -92,7 +93,7 @@ wf-pi --version
 wf-pi help
 ```
 
-Workflow actions are `prime`, `plan-md`, `execute`, `review`, `reflect`, and `commit`. `dispatch` requires an existing live ticket session; it does not create, attach, restart, or mark work complete. `send` is for one-line ad hoc prompts and does not mutate workflow dispatch state.
+Workflow actions are `prime`, `plan-md`, `execute`, `review`, `reflect`, and `commit`. Dashboard `w` defaults to the selected ticket's next action, shows the outgoing action/message before sending, and prompts you to press Enter to open or `r` to restart when no sendable session is available. Dashboard and CLI dispatch require an existing live ticket session; they do not create, attach, restart, mutate `features.yaml`, or mark work complete. `send` is for one-line ad hoc prompts and does not mutate workflow dispatch state.
 
 ## How sessions work
 

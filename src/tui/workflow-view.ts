@@ -15,6 +15,7 @@ import { blank, fit, solveDashboardLayout, type ThreePaneLayout } from "./layout
 import { box, bullets, checklist, keyValue, padInner, PaneBuilder, sessionTableWidths, splitRow, table, timelineBadge, timelineLabels, timelineNodes, wrapInner, type TimelineSpec } from "./compose.js";
 import { plainStyles, SPACING, stripAnsi, type DashboardStyles } from "./theme.js";
 import { renderTwoColumnPicker, type PickerState } from "./two-column-picker.js";
+import type { WorkflowActionId } from "../core/workflow-actions.js";
 
 export interface DashboardRenderInput {
   snapshot: Parameters<typeof resolveDashboardView>[0];
@@ -50,6 +51,7 @@ export type DashboardFooterMode =
   | { type: "normal" }
   | { type: "message"; message: string }
   | { type: "send"; target: string; value: string; error?: string }
+  | { type: "workflow"; target: string; action: WorkflowActionId; value: string; requiresConfirmation: boolean; error?: string }
   | { type: "restart"; target: string; error?: string }
   | { type: "forget"; target: string; error?: string }
   | { type: "create"; epic: string; description: string; priority: string; field: "epic" | "description" | "priority"; error?: string };
@@ -143,6 +145,15 @@ function renderFooter(columns: number, styles: DashboardStyles, footer: Dashboar
     const error = footer.error ? `  • ${styles.error(footer.error)}` : `  • ${styles.muted("esc cancel")}  • ${styles.muted("enter send")}`;
     return styles.statusLineBg(fit(` send to ${footer.target}: ${footer.value}█${error}`, columns));
   }
+  if (footer.type === "workflow") {
+    const message = `msg: ${footer.value}█`;
+    const tail = footer.error
+      ? `  • ${styles.error(footer.error)}${footer.requiresConfirmation ? `  • ${styles.accent("y confirm")}  • ${styles.muted("esc cancel")}` : ""}`
+      : footer.requiresConfirmation
+        ? `  • ${styles.accent("y confirm")}  • ${styles.muted("esc cancel")}`
+        : `  • ${styles.muted("tab action")}  • ${styles.muted("enter send")}  • ${styles.muted("esc cancel")}`;
+    return styles.statusLineBg(fit(` workflow ${footer.target}: action ${styles.accent(footer.action)}  ${message}${tail}`, columns));
+  }
   if (footer.type === "restart") {
     const tail = footer.error ? `  • ${styles.error(footer.error)}` : `  • ${styles.muted("n new conversation")}  • ${styles.muted("esc cancel")}`;
     return styles.statusLineBg(fit(` restart ${footer.target}: ${styles.accent("r/enter")} ${styles.muted("resume saved history")}${tail}`, columns));
@@ -173,6 +184,7 @@ function renderFooter(columns: number, styles: DashboardStyles, footer: Dashboar
     keyHint("n", "new", styles),
     keyHint("o", "artifact", styles),
     keyHint("p", "send", styles),
+    keyHint("w", "workflow", styles),
     keyHint("s", "skills", styles),
     keyHint("m", "mcp", styles),
     keyHint("q/Ctrl-C", "quit", styles),
@@ -238,9 +250,10 @@ function renderHelpBody(columns: number, rows: number, styles: DashboardStyles):
     " Normal: ↑/↓ or j/k move ticket · ←/→ move epic · c completed · q/Ctrl-C quit",
     " Global: ? help     n new ticket     o open selected plan/archive artifact",
     " Session: Enter open/switch · r restart/resume/new · f forget stale session",
-    "         p send live session     s skills     m mcp",
+    "         p send live session     w workflow step     s skills     m mcp",
     " Create: n new ticket · tab/↑↓ field · enter create · esc cancel",
     " Send: enter send · esc cancel · one-line prompt only",
+    " Workflow: w next · tab/↑↓ action · optional msg · enter send · y confirm commit · esc cancel",
     " Restart: r/enter resume saved history · n new conversation · esc cancel",
     " Forget: y confirm stop tmux + clear session state; artifacts preserved · n/esc cancel",
     " Picker: ↑/↓ or j/k move · ←/→ or tab column · space toggle · type filter",
@@ -258,7 +271,6 @@ function renderHelpBody(columns: number, rows: number, styles: DashboardStyles):
     " I P E R F C = init/prime · plan · execute · review · reflect · commit",
     " ● filled nodes show reached/current stages · ○ dim nodes show future or dropped stages",
     " ✓ committed · × abandoned/superseded · ! blocked before next phase",
-    "",
     " Only listed keys are interactive in this TUI.",
   ];
   const topPad = Math.max(0, Math.floor((rows - content.length) / 2));

@@ -122,6 +122,7 @@ Implemented normal-mode keys:
 | `n` | Open a footer form to create a new pending workflow ticket. |
 | `o` | Open the selected ticket's artifact in `$VISUAL` or `$EDITOR`, preferring an active plan and otherwise an archive/history artifact. |
 | `p` | Open a one-line prompt for the selected ticket's existing sendable live session. |
+| `w` | Open workflow dispatch for the selected ticket's existing sendable live session. |
 | `s` | Open the project Skills picker. |
 | `m` | Open the project MCP server picker. |
 | `q`, `Ctrl-C` | Exit and restore raw terminal mode. |
@@ -144,6 +145,18 @@ Prompt mode:
 | printable text / Backspace | Edit the one-line prompt. |
 | Enter | Send the prompt. |
 | Esc | Cancel. |
+
+Workflow dispatch mode:
+
+| Key | Action |
+| --- | --- |
+| printable text / Backspace | Edit the optional one-line custom message. |
+| Tab, `↑/↓` | Cycle the workflow action. |
+| Enter | Send non-confirmation actions, or arm confirmation for `commit`. |
+| `y` after Enter | Confirm and send `commit`. |
+| Esc | Cancel. |
+
+Dashboard `w` opens with the default next action for the selected ticket's durable workflow stage: `init → prime`, `prime/plan → plan-md`, `execute → review`, `review → reflect`, and `reflect/commit → commit`. The footer shows the ticket id, selected action, and optional message before sending. If the selected ticket has no sendable live session, the footer keeps the dashboard path primary by suggesting Enter to open or `r` to restart. The optional custom message is appended to the generated workflow prompt; it does not replace the standard workflow instructions. Dashboard dispatch records pending dispatch state in `session.json` only; it does not mutate `features.yaml`, update plan/history metadata, archive work, or mark tickets done.
 
 Restart choice mode:
 
@@ -172,7 +185,7 @@ Skills/MCP picker mode:
 | Enter | Apply the selection. |
 | Esc | Cancel. |
 
-The live TUI hides the terminal cursor while it owns the terminal and restores it on exit. Enter and `r` use the same safe session open/restart behavior as the CLI helpers, temporarily release raw terminal control when attaching outside tmux, and return from ticket sessions to the dashboard with `Ctrl-Q` inside tmux. The `f` forget action is deliberately confirmation-gated because it looks destructive: only `y` confirms, Enter does not, and the confirmed cleanup clears operational `session.json`/`heartbeat.json` state while preserving `features.yaml`, plans, history, and ticket scratch artifacts. The `o` artifact shortcut uses the same safe artifact action resolution as the CLI helpers and leaves artifact paths in the right-pane `ARTIFACTS` section rather than duplicating them in footer messages. Not implemented in the live TUI: text filtering and workflow dispatch hotkeys. Use the CLI commands below for those operations.
+The live TUI hides the terminal cursor while it owns the terminal and restores it on exit. Enter and `r` use the same safe session open/restart behavior as the CLI helpers, temporarily release raw terminal control when attaching outside tmux, and return from ticket sessions to the dashboard with `Ctrl-Q` inside tmux. The `f` forget action is deliberately confirmation-gated because it looks destructive: only `y` confirms, Enter does not, and the confirmed cleanup clears operational `session.json`/`heartbeat.json` state while preserving `features.yaml`, plans, history, and ticket scratch artifacts. The `o` artifact shortcut uses the same safe artifact action resolution as the CLI helpers and leaves artifact paths in the right-pane `ARTIFACTS` section rather than duplicating them in footer messages. Not implemented in the live TUI: text filtering.
 
 ## CLI command reference
 
@@ -204,7 +217,7 @@ wf-pi dispatch <ticket-id> reflect
 wf-pi dispatch <ticket-id> commit --yes
 ```
 
-`dispatch` requires an existing workflow session registry row and a live tmux session. It sends a generated prompt to that session and records the last pending dispatch in `session.json`. It does not start or restart sessions, select Skills/MCP, archive work, mark tickets done, or mutate plan/history metadata. `commit` requires `--yes` because it is confirmation-sensitive.
+Dashboard `w` is the primary interactive way to dispatch workflow actions. CLI `dispatch` is available for scripts and explicit shell use. Both require an existing workflow session registry row and a live/sendable tmux session. They send a generated prompt to that session and record the last pending dispatch in `session.json`. They do not start or restart sessions, select Skills/MCP, archive work, mark tickets done, mutate `features.yaml`, or mutate plan/history metadata. `commit` is confirmation-sensitive: dashboard dispatch requires Enter then `y`, and CLI dispatch requires `--yes`.
 
 ## Ticket session lifecycle
 

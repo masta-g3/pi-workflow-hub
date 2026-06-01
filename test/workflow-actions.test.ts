@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   WORKFLOW_ACTIONS,
   buildWorkflowActionPrompt,
+  defaultWorkflowActionForStage,
   getWorkflowActionDefinition,
   isWorkflowActionId,
 } from "../src/core/workflow-actions.js";
@@ -39,6 +40,18 @@ test("workflow action definitions expose the six user-driven workflow steps", ()
       },
     ],
   );
+});
+
+test("workflow action helpers select the default next stage action", () => {
+  assert.equal(defaultWorkflowActionForStage("init"), "prime");
+  assert.equal(defaultWorkflowActionForStage("prime"), "plan-md");
+  assert.equal(defaultWorkflowActionForStage("plan"), "plan-md");
+  assert.equal(defaultWorkflowActionForStage("execute"), "review");
+  assert.equal(defaultWorkflowActionForStage("review"), "reflect");
+  assert.equal(defaultWorkflowActionForStage("reflect"), "commit");
+  assert.equal(defaultWorkflowActionForStage("commit"), "commit");
+  assert.equal(defaultWorkflowActionForStage("blocked"), undefined);
+  assert.equal(defaultWorkflowActionForStage("done"), undefined);
 });
 
 test("plan-md prompt constrains planning to the tracked plan path", () => {
@@ -79,6 +92,17 @@ test("commit prompt is explicitly confirmation-worthy and keeps context", () => 
   assert.match(prompt, /Use the tracked plan or history context at agent-work\/plans\/flow-003\.md\./);
   assert.match(prompt, /Proceed only because the caller explicitly confirmed this action\./);
   assert.match(prompt, /Run only this commit phase\. Do not execute implementation, review, or reflect before committing\./);
+});
+
+test("workflow prompts include optional custom caller messages without replacing standard instructions", () => {
+  const prompt = buildWorkflowActionPrompt({ action: "review", ticket, projectRoot: "/repo/project", customMessage: "Please focus on footer copy." });
+
+  assert.match(prompt, /^Run ONLY the review workflow step/);
+  assert.match(prompt, /Use and follow: \$SKILLS_ROOT\/review\/SKILL\.md\./);
+  assert.match(prompt, /Additional caller message:\nPlease focus on footer copy\./);
+
+  const blank = buildWorkflowActionPrompt({ action: "review", ticket, projectRoot: "/repo/project", customMessage: "   " });
+  assert.doesNotMatch(blank, /Additional caller message/);
 });
 
 test("workflow prompts fail closed on missing visual QA for UI tickets", () => {

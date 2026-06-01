@@ -1,26 +1,39 @@
 import { join, resolve } from "node:path";
 import { DEFAULT_FEATURES_PATH, readFeaturesFile } from "../core/features.js";
 import { buildWorkflowActionPrompt, getWorkflowActionDefinition, type WorkflowActionId } from "../core/workflow-actions.js";
-import { loadTicketSessionRegistry, updateTicketSessionRegistry } from "../core/registry.js";
+import { loadTicketSessionRegistry, readWorkflowHeartbeat, updateTicketSessionRegistry, type WorkflowHeartbeat, type WorkflowSessionRecord, type WorkflowSessionStatus } from "../core/registry.js";
 import { realTmuxExec, sendTextToSession, sessionExists, type TmuxExec } from "../core/tmux.js";
+import { isSendableSessionStatus } from "./session-send.js";
 
 export interface DispatchWorkflowActionOptions {
   cwd: string;
   ticketId: string;
   action: WorkflowActionId;
   confirmed?: boolean;
+  customMessage?: string;
   now?: () => number;
 }
 
 export type DispatchWorkflowActionResult =
   | { sent: true; ticketId: string; action: WorkflowActionId; tmuxSession: string; prompt: string }
-  | { sent: false; ticketId: string; action: WorkflowActionId; reason: "no-session" | "session-not-running" | "confirmation-required" };
+  | {
+      sent: false;
+      ticketId: string;
+      action: WorkflowActionId;
+      reason: "no-session" | "session-not-live" | "session-not-running" | "confirmation-required" | "multiline-custom-message";
+      status?: WorkflowSessionStatus;
+    };
 
 export async function dispatchWorkflowAction(
   options: DispatchWorkflowActionOptions,
   exec: TmuxExec = realTmuxExec,
 ): Promise<DispatchWorkflowActionResult> {
   const projectRoot = resolve(options.cwd);
+  const customMessage = options.customMessage?.trim();
+  if (customMessage && /[\r\n]/.test(customMessage)) {
+    return { sent: false, ticketId: options.ticketId, action: options.action, reason: "multiline-custom-message" };
+  }
+
   const features = await readFeaturesFile(join(projectRoot, DEFAULT_FEATURES_PATH));
   const ticket = features.find((item) => item.id === options.ticketId);
   if (!ticket) throw new Error(`Unknown ticket: ${options.ticketId}`);
@@ -34,11 +47,16 @@ export async function dispatchWorkflowAction(
   if (!registry.session) return { sent: false, ticketId: ticket.id, action: options.action, reason: "no-session" };
 
   const record = registry.session;
+  const status = await currentDispatchStatus(projectRoot, ticket.id, record);
+  if (!isSendableSessionStatus(status)) {
+    return { sent: false, ticketId: ticket.id, action: options.action, reason: "session-not-live", status };
+  }
+
   if (!(await sessionExists(record.tmuxSession, exec))) {
     return { sent: false, ticketId: ticket.id, action: options.action, reason: "session-not-running" };
   }
 
-  const prompt = buildWorkflowActionPrompt({ action: options.action, ticket, projectRoot });
+  const prompt = buildWorkflowActionPrompt({ action: options.action, ticket, projectRoot, customMessage });
   await sendTextToSession(record.tmuxSession, prompt, exec);
 
   const timestamp = (options.now ?? Date.now)();
@@ -60,4 +78,15 @@ export async function dispatchWorkflowAction(
   });
 
   return { sent: true, ticketId: ticket.id, action: options.action, tmuxSession: record.tmuxSession, prompt };
+}
+
+async function currentDispatchStatus(projectRoot: string, ticketId: string, session: WorkflowSessionRecord): Promise<WorkflowSessionStatus> {
+  const heartbeat = await readWorkflowHeartbeat(projectRoot, ticketId);
+  if (heartbeat?.workflowSessionId !== session.id) return session.status;
+  return heartbeatStatus(heartbeat);
+}
+
+function heartbeatStatus(heartbeat: WorkflowHeartbeat): WorkflowSessionStatus {
+  if (heartbeat.state === "shutdown") return "stopped";
+  return heartbeat.state;
 }

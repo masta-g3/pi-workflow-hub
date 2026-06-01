@@ -1,0 +1,2 @@
+Target reference visual artifact: dashboard footer must expose the selected workflow action, target ticket, optional custom message, and send/confirmation/cancel hints before dispatch.
+Expected target state: normal footer includes `w workflow`; workflow footer reads similar to `workflow flow-008: action review  msg: please inspect footer█  • tab action  • enter send  • esc cancel`.
