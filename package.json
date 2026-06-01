@@ -14,6 +14,7 @@
     "scripts/check-visual-qa.mjs",
     "README.md",
     "docs/*.md",
+    "examples/demo-workflow/**",
     "agent-work/wf-pi-extension.png"
   ],
   "scripts": {
@@ -21,7 +22,8 @@
     "test": "npm run build && node --test dist/test/*.test.js",
     "test:tmux-smoke": "npm run build && WF_PI_TMUX_SMOKE=1 node --test dist/test/tmux-smoke.test.js",
     "visual:check": "node scripts/check-visual-qa.mjs",
-    "package:check": "npm run test && node scripts/package-check.mjs"
+    "package:smoke": "node scripts/package-smoke.mjs",
+    "package:check": "npm run test && node scripts/package-check.mjs && npm run package:smoke"
   },
   "keywords": [
     "pi-package",

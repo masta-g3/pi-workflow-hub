@@ -40,24 +40,26 @@ See [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) for setup, install, dashboard usa
 
 ## Package smoke tests
 
-Smoke the packed npm package without a global install:
+Smoke the packed npm package without a global install. The maintained demo workflow project lives at `examples/demo-workflow` and includes completed, active, ready, and blocked tickets:
 
 ```bash
 tmp=$(mktemp -d)
 npm pack --pack-destination "$tmp"
-mkdir "$tmp/project" && cd "$tmp/project"
-mkdir -p agent-work
-cat > agent-work/features.yaml <<'YAML'
-- id: smoke-001
-  status: pending
-  description: Smoke-test wf-pi
-  priority: 1
-  depends_on: []
-YAML
+cp -R examples/demo-workflow "$tmp/project"
+cd "$tmp/project"
 npm install "$tmp"/wf-pi-extension-*.tgz
 ./node_modules/.bin/wf-pi help
 ./node_modules/.bin/wf-pi --version
+./node_modules/.bin/wf-pi open-plan demo-002
 ./node_modules/.bin/wf-pi doctor
+```
+
+From the repository root, run either deterministic check. `package:check` includes `package:smoke`.
+
+```bash
+npm run package:smoke
+# or
+npm run package:check
 ```
 
 From the same temp project, smoke Pi package installation without changing global Pi settings:
@@ -65,9 +67,10 @@ From the same temp project, smoke Pi package installation without changing globa
 ```bash
 PI_CODING_AGENT_DIR="$tmp/pi-home" pi install "$tmp"/wf-pi-extension-*.tgz --local
 PI_CODING_AGENT_DIR="$tmp/pi-home" pi list
+PI_CODING_AGENT_DIR="$tmp/pi-home" pi uninstall "$tmp"/wf-pi-extension-*.tgz --local
 ```
 
-`pi install --local` writes project-local Pi settings under the temp project's `.pi/` directory; `PI_CODING_AGENT_DIR="$tmp/pi-home"` keeps Pi agent config outside your real home directory. Pi records the package source path in `.pi/settings.json`, so use a stable checkout or tarball path for real project-local installs. Use `/wf` from Pi after loading the installed package, or `pi -e ./dist/src/extension/index.js` while developing from source.
+`pi install --local` writes project-local Pi settings under the temp project's `.pi/` directory; `PI_CODING_AGENT_DIR="$tmp/pi-home"` keeps Pi agent config outside your real home directory. `pi uninstall` is the cleanup alias for `pi remove`. Pi records the package source path in `.pi/settings.json`, so use a stable checkout or tarball path for real project-local installs. Use `/wf` from Pi after loading the installed package, or `pi -e ./dist/src/extension/index.js` while developing from source.
 
 ## CLI cheat sheet
 

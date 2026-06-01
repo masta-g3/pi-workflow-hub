@@ -53,34 +53,39 @@ During source development, run commands through `node dist/cli.js ...` or link/u
 
 ## Smoke a packed package
 
-Use a temp project so the smoke test does not depend on global state:
+Use a temp project so the smoke test does not depend on global state. The maintained demo workflow project lives at `examples/demo-workflow` and includes completed, active, ready, and blocked tickets:
 
 ```bash
 tmp=$(mktemp -d)
 npm pack --pack-destination "$tmp"
-mkdir "$tmp/project" && cd "$tmp/project"
-mkdir -p agent-work
-cat > agent-work/features.yaml <<'YAML'
-- id: smoke-001
-  status: pending
-  description: Smoke-test wf-pi
-  priority: 1
-  depends_on: []
-YAML
+cp -R examples/demo-workflow "$tmp/project"
+cd "$tmp/project"
 npm install "$tmp"/wf-pi-extension-*.tgz
 ./node_modules/.bin/wf-pi help
 ./node_modules/.bin/wf-pi --version
+./node_modules/.bin/wf-pi open-plan demo-002
 ./node_modules/.bin/wf-pi doctor
 ```
+
+From the repository root, run either deterministic check with fake `tmux`/`pi` commands for `doctor`. `package:check` includes `package:smoke`.
+
+```bash
+npm run package:smoke
+# or
+npm run package:check
+```
+
+`wf-pi tui` is interactive, so automated package smoke uses parser/render tests plus non-interactive CLI commands such as `doctor` and `open-plan`.
 
 From the same temp project, smoke Pi local package install with isolated Pi agent config:
 
 ```bash
 PI_CODING_AGENT_DIR="$tmp/pi-home" pi install "$tmp"/wf-pi-extension-*.tgz --local
 PI_CODING_AGENT_DIR="$tmp/pi-home" pi list
+PI_CODING_AGENT_DIR="$tmp/pi-home" pi uninstall "$tmp"/wf-pi-extension-*.tgz --local
 ```
 
-`pi install --local` writes project-local Pi settings under the temp project's `.pi/` directory. Pi records the package source path in `.pi/settings.json`, so use a stable checkout or tarball path for a real project-local install.
+`pi install --local` writes project-local Pi settings under the temp project's `.pi/` directory. `PI_CODING_AGENT_DIR="$tmp/pi-home"` keeps Pi agent config outside your real home directory, and `pi uninstall` is the cleanup alias for `pi remove`. Pi records the package source path in `.pi/settings.json`, so use a stable checkout or tarball path for a real project-local install.
 
 ## Open the dashboard
 

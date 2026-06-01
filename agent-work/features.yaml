@@ -769,7 +769,7 @@
     borrowed from Agent Hub.
   plan_file: agent-work/history/20260531_ship-004_user_developer_docs.md
 - id: ship-005
-  status: pending
+  status: done
   description: Prepare package checks and an example demo workflow project.
   priority: 3
   depends_on:
@@ -781,7 +781,7 @@
   - dash-008
   - ship-006
   created_at: '2026-05-30'
-  completed_at: null
+  completed_at: '2026-05-31'
   epic: ship
   references:
   - agent-work/plans/ship-000.md
@@ -796,6 +796,7 @@
   it_works_when: It works when `npm run package:check` passes, a demo `agent-work/features.yaml`
     can render a screenshot-like dashboard, and local Pi install/uninstall instructions
     are verified.
+  plan_file: agent-work/history/20260531_ship-005_package_demo_readiness.md
 - id: dash-008
   status: done
   description: Align live TUI aesthetics with the screenshot reference and close the

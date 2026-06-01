@@ -81,6 +81,8 @@ wf-pi-extension/
 │   └── index.ts          # Public exports
 ├── test/                 # Node test-runner tests
 │   └── fixtures/         # Reusable realistic workflow/project/fake-boundary test fixtures
+├── examples/
+│   └── demo-workflow/    # Packaged minimal agent-work project for demo and smoke checks
 ├── docs/
 │   ├── STRUCTURE.md      # Living architecture and onboarding guide
 │   ├── USER_GUIDE.md     # Practical install, dashboard, workflow, session, Skills/MCP guide
@@ -582,6 +584,7 @@ npm install
 npm test
 npm run build
 npm run package:check
+npm run package:smoke    # included in package:check; uses fake tmux/pi
 npm run test:tmux-smoke  # optional; requires tmux
 node dist/cli.js help
 node dist/cli.js --version
@@ -595,6 +598,6 @@ Pi extension command:
 /wf
 ```
 
-`npm run package:check` runs the test suite and then asserts the dry-run packed package contains the CLI wrapper, built source, Pi extension metadata targets, docs, and reference image while excluding source, tests, node_modules, and ticket work artifacts.
+`npm run package:check` runs the test suite, asserts the dry-run packed package contains the CLI wrapper, built source, Pi extension metadata targets, docs, `examples/demo-workflow`, and reference image while excluding source, tests, node_modules, and root ticket work artifacts, then runs deterministic packed-package smoke with fake `tmux`/`pi` binaries. The smoke installs the tarball into a temporary copy of `examples/demo-workflow` and checks `wf-pi help`, `--version`, `open-plan demo-002`, and `doctor`.
 
 `/wf` opens or refreshes the stable dashboard tmux session through the same launcher as `wf-pi dashboard`. When the extension runs inside a workflow-owned ticket session with `WF_PI_TICKET_ID` and `WF_PI_SESSION_ID`, Pi lifecycle events update `agent-work/tickets/<ticket-id>/heartbeat.json` and the existing matching `session.json` row.

@@ -1,0 +1,45 @@
+- id: demo-001
+  status: done
+  description: Ship the first workflow dashboard slice
+  priority: 1
+  depends_on: []
+  created_at: 2026-05-30
+  completed_at: 2026-05-31
+  epic: dashboard
+  plan_file: agent-work/history/20260531_demo-001.md
+  references:
+    - docs/DASHBOARD_REFERENCE.md
+- id: demo-002
+  status: in_progress
+  description: Keep ticket sessions visible in the dashboard
+  priority: 1
+  depends_on:
+    - demo-001
+  created_at: 2026-05-31
+  completed_at: null
+  epic: sessions
+  plan_file: agent-work/plans/demo-002.md
+  steps:
+    - Open or restart a ticket session from the dashboard.
+- id: demo-003
+  status: pending
+  description: Add a release checklist before publishing
+  priority: 2
+  depends_on:
+    - demo-002
+  created_at: 2026-05-31
+  completed_at: null
+  epic: shipping
+  it_works_when: The package smoke and doctor checks pass from a temporary project.
+- id: demo-004
+  status: pending
+  description: Prepare visual QA notes before changing dashboard visuals
+  priority: 3
+  depends_on:
+    - demo-001
+  created_at: 2026-05-31
+  completed_at: null
+  epic: dashboard
+  steps:
+    - Use the existing visual QA gate when TUI visuals change.
+  it_works_when: Dashboard/TUI visual changes have reference, before, after, and comparison evidence.

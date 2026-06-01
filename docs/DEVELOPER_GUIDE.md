@@ -173,9 +173,10 @@ node dist/cli.js help
 node dist/cli.js --version
 node dist/cli.js doctor
 npm pack --dry-run
+npm run package:smoke
 ```
 
-`npm test` builds and runs Node's built-in test runner over compiled tests. `npm run package:check` runs the test suite again and verifies package contents, including `README.md`, `docs/*.md`, the CLI wrapper, built source, Pi extension metadata targets, and reference image.
+`npm test` builds and runs Node's built-in test runner over compiled tests. `npm run package:check` runs the test suite again, verifies package contents, and runs deterministic packed-package smoke against `examples/demo-workflow` with fake `tmux`/`pi` binaries. Package contents include `README.md`, `docs/*.md`, the demo workflow project, the CLI wrapper, built source, Pi extension metadata targets, and reference image.
 
 ## Visual QA
 

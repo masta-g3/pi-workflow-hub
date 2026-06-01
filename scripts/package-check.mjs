@@ -14,13 +14,17 @@ const requiredFiles = [
   "docs/STRUCTURE.md",
   "docs/DASHBOARD_REFERENCE.md",
   "docs/AGENT_HUB_FEATURES_TO_BORROW.md",
+  "examples/demo-workflow/README.md",
+  "examples/demo-workflow/agent-work/features.yaml",
+  "examples/demo-workflow/agent-work/plans/demo-002.md",
+  "examples/demo-workflow/agent-work/history/20260531_demo-001.md",
   "agent-work/wf-pi-extension.png",
 ];
 
 const excludedPatterns = [
   /^src\//,
   /^test\//,
-  /^node_modules\//,
+  /(^|\/)node_modules\//,
   /^agent-work\/plans\//,
   /^agent-work\/history\//,
   /^agent-work\/tickets\//,
