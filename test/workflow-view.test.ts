@@ -280,6 +280,7 @@ test("workflow dashboard render includes top strip, footer, and resize banners",
   assert.match(footer, /←→ epic/);
   assert.match(footer, /c completed/);
   assert.match(footer, /n new/);
+  assert.match(footer, /o artifact/);
   assert.match(footer, /p send/);
   assert.match(footer, /s skills/);
   assert.match(footer, /m mcp/);
@@ -326,6 +327,7 @@ test("workflow dashboard render shows help and legends only on supported layouts
     assert.match(output, /c completed/);
     assert.match(output, /q\/Ctrl-C quit/);
     assert.match(output, /n new ticket/);
+    assert.match(output, /o open selected plan\/archive artifact/);
     assert.match(output, /p send/);
     assert.match(output, /s skills/);
     assert.match(output, /m mcp/);

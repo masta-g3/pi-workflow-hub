@@ -1,0 +1,34 @@
+╭ wf dashboard                                                  project: pending-sweep               sync: visual snapshot  live: 0  completed: shown╮
+│────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│  EPICS                    │  EPIC: dash                                           [active]  │  TICKET dash-013                             ACTIVE  │
+│                           │                                                                 │  User can press a dashboard shortcut to open the     │
+│   infra                7  │  15 tickets  •  0 blocked  •  12 committed                      │  selected ticket durable artifact, using the active  │
+│    7/7 done               │                                                                 │  plan when present or the archived history when the  │
+│  ▎dash                15  │  TICKETS (15)                                                   │  ticket is completed.                                │
+│    12/15 done             │  ─────────────────────────────────────────────────────────────  │                                                      │
+│   flow                 9  │                                                                 │  ARTIFACTS                                           │
+│    7/9 done               │  ╭───────────────────────────────────────────────────────────╮  │  active_plan agent-work/plans/dash-013.md            │
+│   sess                 9  │  │1   dash-013   │   P2                                      │  │  ──────────────────────────────────────────────────  │
+│    7/9 done               │  │    User can press a dashboard shortcut to open            │  │                                                      │
+│   ship                 7  │  │    the selected ticket durable artifact, using… 2026-05-31│  │  AGENT SESSIONS (TMUX)                               │
+│    6/7 done               │  │    ●────●────●────○────○────○                       ACTIVE│  │  No active session                                   │
+│                           │  │    I    P    E    R    F    C                             │  │  ──────────────────────────────────────────────────  │
+│                           │  ╰───────────────────────────────────────────────────────────╯  │                                                      │
+│                           │                                                                 │  INTEGRATIONS                                        │
+│                           │  ─────────────────────────────────────────────────────────────  │  skills 0 project                     mcp 0 project  │
+│                           │  2   dash-014   │   P1                                          │                                                      │
+│                           │      User can open, switch to, resume, or restart               │  METADATA                                            │
+│                           │      the selected ticket's Pi/tmux session directl… 2026-06-01  │  Priority P2                                         │
+│                           │      ●────○────○────○────○────○                        PENDING  │  Created 2026-05-31                     Completed —  │
+│                           │      I    P    E    R    F    C                                 │  Dependencies dash-009, flow-006       References 5  │
+│                           │                                                                 │                                                      │
+│                           │  ─────────────────────────────────────────────────────────────  │                                                      │
+│                           │  3   dash-015   │   P2                                          │                                                      │
+│                           │      User can scroll the dashboard ticket list                  │                                                      │
+│                           │      within the available terminal height and use…  2026-06-01  │                                                      │
+│                           │      ●────○────○────○────○────○                        PENDING  │                                                      │
+│                           │      I    P    E    R    F    C                                 │                                                      │
+│                           │                                                                 │                                                      │
+│                           │  ─────────────────────────────────────────────────────────────  │                                                      │
+│                           │  4   dash-001   │   P1                                          │                                                      │
+╰ ? help        ↑↓/jk move        ←→ epic       c completed       n new       o artifact       p send       s skills       m mcp       q/Ctrl-C quit ╯

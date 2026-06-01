@@ -1,9 +1,11 @@
-import { basename, join, resolve } from "node:path";
+import { spawn } from "node:child_process";
+import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import { DASHBOARD_SESSION_NAME, ticketSessionDisplayTitle } from "../core/names.js";
 import { formatSyncLabel, initialRefreshState, reduceRefreshState, type RefreshState } from "../core/refresh.js";
 import { blank, fit } from "../tui/layout.js";
 import { defaultDashboardState, reduceDashboardState, resolveDashboardView, type DashboardAction, type DashboardState, type DashboardTicketSessionRow, type ResolveDashboardViewOptions } from "../tui/dashboard-state.js";
 import { createFeatureTicket } from "../core/feature-mutations.js";
+import type { TicketArtifactAction } from "../core/artifacts.js";
 import { UNGROUPED_EPIC } from "../core/features.js";
 import { sendPromptToTicketSession, isSendableSessionStatus, type SendPromptToTicketSessionResult } from "./session-send.js";
 import { renderWorkflowDashboard, type DashboardFooterMode } from "../tui/workflow-view.js";
@@ -85,6 +87,13 @@ export interface CreateDashboardTicketResult {
   ticket: { id: string; epic?: string };
 }
 
+export interface OpenDashboardArtifactRequest {
+  cwd: string;
+  ticketId: string;
+  actionId: TicketArtifactAction["id"];
+  path: string;
+}
+
 export interface StartDashboardTuiOptions {
   cwd: string;
   columns?: number;
@@ -101,6 +110,7 @@ export interface StartDashboardTuiOptions {
   input?: DashboardTuiInputStream;
   sendPromptToTicketSession?: typeof sendPromptToTicketSession;
   createFeatureTicket?: (input: CreateDashboardTicketRequest) => Promise<CreateDashboardTicketResult>;
+  openArtifactPath?: (input: OpenDashboardArtifactRequest) => Promise<void>;
   skills?: DashboardSkillsDeps;
   mcp?: DashboardMcpDeps;
 }
@@ -127,6 +137,7 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
   const readActiveTheme = options.readActiveTheme ?? readSelectedDashboardActiveTheme;
   const sendPrompt = options.sendPromptToTicketSession ?? sendPromptToTicketSession;
   const createTicket = options.createFeatureTicket ?? defaultCreateFeatureTicket;
+  const openArtifact = options.openArtifactPath ?? defaultOpenArtifactPath;
   const syncThemeChrome = options.syncThemeChrome ?? defaultThemeChromeSync;
   const timers = options.timers ?? realStatusRefreshTimers;
   const skillsDeps = options.skills ?? defaultSkillsDeps;
@@ -145,6 +156,7 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
   let helpOpen = false;
   let sending = false;
   let creating = false;
+  let opening = false;
   let createPriorityEdited = false;
   let sendTargetId: string | undefined;
   let pickerTargetId: string | undefined;
@@ -399,6 +411,10 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
       openCreateForm();
       return;
     }
+    if (char === "o") {
+      openSelectedArtifact();
+      return;
+    }
     if (char !== "p") return;
     const ticket = selectedTicket();
     if (!ticket) {
@@ -464,6 +480,54 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
       field: selectedEpic ? "description" : "epic",
     };
     render();
+  }
+
+  function openSelectedArtifact(): void {
+    helpOpen = false;
+    if (opening) {
+      showMessage("open already in progress");
+      return;
+    }
+    const ticket = selectedTicket();
+    if (!ticket) {
+      showMessage("open unavailable: no selected ticket");
+      return;
+    }
+
+    const action = selectedOpenArtifactAction(lastData?.actionsByTicketId.get(ticket.id) ?? []);
+    if (!action?.path) {
+      showMessage(`open unavailable: no plan or archive artifact for ${ticket.id}`);
+      return;
+    }
+
+    opening = true;
+    footer = { type: "message", message: `opening artifact for ${ticket.id}...` };
+    render();
+    const request = { cwd: options.cwd, ticketId: ticket.id, actionId: action.id, path: action.path };
+    const task = () => openArtifact(request);
+    void (options.openArtifactPath ? task() : withReleasedTerminal(task))
+      .then(() => {
+        opening = false;
+        footer = { type: "normal" };
+        render();
+      })
+      .catch((error: unknown) => {
+        opening = false;
+        showMessage(errorMessage(error));
+      });
+  }
+
+  async function withReleasedTerminal(task: () => Promise<void>): Promise<void> {
+    output.write("\x1b[?25h");
+    if (options.input?.isTTY && options.input.setRawMode) options.input.setRawMode(false);
+    try {
+      await task();
+    } finally {
+      if (!stopped) {
+        if (options.input?.isTTY && options.input.setRawMode) options.input.setRawMode(true);
+        output.write("\x1b[?25l");
+      }
+    }
   }
 
   function handleCreateInput(char: string): void {
@@ -798,6 +862,42 @@ function updateCreateField(footer: Extract<DashboardFooterMode, { type: "create"
 
 function lastRefreshHadSessionRows(data: DashboardRefreshData | undefined): boolean {
   return [...(data?.sessionsByTicketId.values() ?? [])].some((sessions) => sessions.length > 0);
+}
+
+function selectedOpenArtifactAction(actions: readonly TicketArtifactAction[]): TicketArtifactAction | undefined {
+  return actions.find((action) => action.id === "open-plan" && action.enabled && action.path)
+    ?? actions.find((action) => action.id === "open-archive" && action.enabled && action.path);
+}
+
+async function defaultOpenArtifactPath(input: OpenDashboardArtifactRequest): Promise<void> {
+  const editor = process.env.VISUAL || process.env.EDITOR;
+  if (!editor) throw new Error("open unavailable: VISUAL or EDITOR is required");
+
+  const target = resolveProjectRelativePath(input.cwd, input.path);
+  await new Promise<void>((resolvePromise, reject) => {
+    const child = spawn(`${editor} ${shellQuote(target)}`, { shell: true, stdio: "inherit" });
+    child.on("error", reject);
+    child.on("exit", (code, signal) => {
+      if (code === 0) {
+        resolvePromise();
+        return;
+      }
+      reject(new Error(signal ? `open failed: editor exited on ${signal}` : `open failed: editor exited with ${code ?? "unknown status"}`));
+    });
+  });
+}
+
+function resolveProjectRelativePath(cwd: string, path: string): string {
+  if (isAbsolute(path)) throw new Error("open unavailable: artifact path must be project-relative");
+  const root = resolve(cwd);
+  const target = resolve(root, path);
+  const relativePath = relative(root, target);
+  if (relativePath.startsWith("..") || isAbsolute(relativePath)) throw new Error("open unavailable: artifact path resolves outside project");
+  return target;
+}
+
+function shellQuote(value: string): string {
+  return `'${value.replace(/'/g, `'"'"'`)}'`;
 }
 
 async function defaultCreateFeatureTicket(input: CreateDashboardTicketRequest): Promise<CreateDashboardTicketResult> {

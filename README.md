@@ -63,6 +63,7 @@ pi -e ./dist/src/extension/index.js
 | `↑↓` / `j` / `k` | Move selected ticket within the visible epic. |
 | `←→` | Move selected epic. |
 | `c` | Toggle completed tickets. |
+| `o` | Open the selected ticket artifact, preferring an active plan and otherwise an archive/history artifact. |
 | `p` | Send a one-line prompt to the selected ticket's existing live session. |
 | `s` / `m` | Open the project Skills or MCP picker. |
 | `?` | Show help and status legend. |

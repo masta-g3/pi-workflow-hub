@@ -1080,7 +1080,7 @@
   created_at: '2026-05-31'
 - id: dash-013
   epic: dash
-  status: pending
+  status: done
   title: Open selected ticket artifact from dashboard
   description: User can press a dashboard shortcut to open the selected ticket durable
     artifact, using the active plan when present or the archived history when the
@@ -1102,7 +1102,7 @@
   discovered_from: User feedback that persistent open plan/open archive availability
     labels clutter the detail pane, but opening whichever artifact exists should still
     be available through a shortcut.
-  plan_file: null
+  plan_file: agent-work/history/20260601_dash-013_open_ticket_artifact.md
   references:
   - src/app/dashboard-tui.ts
   - src/tui/workflow-view.ts
@@ -1110,6 +1110,7 @@
   - src/cli.ts
   - docs/STRUCTURE.md
   created_at: '2026-05-31'
+  completed_at: '2026-06-01'
 - id: flow-009
   status: pending
   description: Make wf-pi workflow actions configurable instead of hard-coding the

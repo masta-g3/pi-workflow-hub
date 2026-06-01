@@ -7,6 +7,7 @@ import { mkdtemp } from "node:fs/promises";
 import { test } from "node:test";
 import type { DashboardRefreshData } from "../src/app/dashboard-refresh.js";
 import { startDashboardTui, type DashboardTuiInputStream, type DashboardTuiWatcherInput } from "../src/app/dashboard-tui.js";
+import type { TicketArtifactAction } from "../src/core/artifacts.js";
 import { buildWorkflowSnapshot, parseFeaturesYaml } from "../src/core/features.js";
 import { defaultDashboardState, type DashboardState } from "../src/tui/dashboard-state.js";
 import { stripAnsi } from "../src/tui/theme.js";
@@ -98,6 +99,12 @@ function dashboardData(
     liveSessionCount: 0,
     ...(activeTheme ? { activeTheme } : {}),
   };
+}
+
+function dataWithActions(actions: readonly TicketArtifactAction[]): DashboardRefreshData {
+  const result = data("Open artifact target");
+  result.actionsByTicketId = new Map([["flow-007", actions]]);
+  return result;
 }
 
 function navigationData(state: DashboardState, sessions: DashboardRefreshData["sessionsByTicketId"] = new Map()): DashboardRefreshData {
@@ -307,6 +314,165 @@ test("dashboard TUI sends a prompt from raw footer input and cleans up raw mode"
   controller.stop();
   assert.deepEqual(input.rawModes, [true, false]);
   assert.equal(input.paused, true);
+});
+
+test("dashboard TUI opens selected active plan artifact before archive", async () => {
+  const chunks: string[] = [];
+  const input = new FakeInput();
+  const opened: Array<{ cwd: string; ticketId: string; actionId: string; path: string }> = [];
+  const controller = startDashboardTui({
+    cwd: "/repo",
+    columns: 120,
+    rows: 30,
+    input,
+    output: { write: (chunk) => chunks.push(chunk) },
+    readData: async () =>
+      dataWithActions([
+        { id: "open-plan", label: "open plan", enabled: true, path: "agent-work/plans/flow-007.md" },
+        { id: "open-archive", label: "open archive", enabled: true, path: "agent-work/history/20260531_flow-007.md" },
+      ]),
+    createWatcher: () => ({ async start() {}, stop() {} }),
+    async openArtifactPath(request) {
+      opened.push(request);
+    },
+  });
+
+  await controller.ready;
+  input.send("o");
+  await waitUntil(() => opened.length === 1);
+
+  assert.deepEqual(opened, [{ cwd: "/repo", ticketId: "flow-007", actionId: "open-plan", path: "agent-work/plans/flow-007.md" }]);
+  assert.doesNotMatch(stripAnsi(chunks.at(-1) ?? ""), /agent-work\/plans\/flow-007\.md/);
+  controller.stop();
+});
+
+test("dashboard TUI opens selected archive when active plan is unavailable", async () => {
+  const chunks: string[] = [];
+  const input = new FakeInput();
+  const opened: Array<{ cwd: string; ticketId: string; actionId: string; path: string }> = [];
+  const controller = startDashboardTui({
+    cwd: "/repo",
+    columns: 120,
+    rows: 30,
+    input,
+    output: { write: (chunk) => chunks.push(chunk) },
+    readData: async () =>
+      dataWithActions([
+        { id: "open-plan", label: "open plan", enabled: false, disabledReason: "no active plan linked" },
+        { id: "open-archive", label: "open archive", enabled: true, path: "agent-work/history/20260531_flow-007.md" },
+      ]),
+    createWatcher: () => ({ async start() {}, stop() {} }),
+    async openArtifactPath(request) {
+      opened.push(request);
+    },
+  });
+
+  await controller.ready;
+  input.send("o");
+  await waitUntil(() => opened.length === 1);
+
+  assert.deepEqual(opened, [{ cwd: "/repo", ticketId: "flow-007", actionId: "open-archive", path: "agent-work/history/20260531_flow-007.md" }]);
+  assert.doesNotMatch(stripAnsi(chunks.at(-1) ?? ""), /agent-work\/history\/20260531_flow-007\.md/);
+  controller.stop();
+});
+
+test("dashboard TUI reports unavailable selected artifact without persistent labels", async () => {
+  const chunks: string[] = [];
+  const input = new FakeInput();
+  let opened = 0;
+  const controller = startDashboardTui({
+    cwd: "/repo",
+    columns: 120,
+    rows: 30,
+    input,
+    output: { write: (chunk) => chunks.push(chunk) },
+    readData: async () =>
+      dataWithActions([
+        { id: "open-plan", label: "open plan", enabled: false, disabledReason: "no active plan linked" },
+        { id: "open-archive", label: "open archive", enabled: false, disabledReason: "no archive linked" },
+      ]),
+    createWatcher: () => ({ async start() {}, stop() {} }),
+    async openArtifactPath() {
+      opened += 1;
+    },
+  });
+
+  await controller.ready;
+  input.send("o");
+
+  const rendered = stripAnsi(chunks.at(-1) ?? "");
+  assert.equal(opened, 0);
+  assert.match(rendered, /open unavailable: no plan or archive artifact for flow-007/);
+  assert.doesNotMatch(rendered, /no active plan linked|no archive linked/);
+  controller.stop();
+});
+
+test("dashboard TUI default artifact opener requires an editor without printing paths", async () => {
+  const chunks: string[] = [];
+  const input = new FakeInput();
+  const previousVisual = process.env.VISUAL;
+  const previousEditor = process.env.EDITOR;
+  delete process.env.VISUAL;
+  delete process.env.EDITOR;
+  const controller = startDashboardTui({
+    cwd: "/repo",
+    columns: 120,
+    rows: 30,
+    input,
+    output: { write: (chunk) => chunks.push(chunk) },
+    readData: async () => dataWithActions([{ id: "open-plan", label: "open plan", enabled: true, path: "agent-work/plans/flow-007.md" }]),
+    createWatcher: () => ({ async start() {}, stop() {} }),
+  });
+
+  try {
+    await controller.ready;
+    input.send("o");
+    await waitUntil(() => /VISUAL or EDITOR/.test(stripAnsi(chunks.at(-1) ?? "")));
+
+    const rendered = stripAnsi(chunks.at(-1) ?? "");
+    assert.match(rendered, /open unavailable: VISUAL or EDITOR is required/);
+    assert.doesNotMatch(rendered, /agent-work\/plans\/flow-007\.md/);
+  } finally {
+    controller.stop();
+    if (previousVisual === undefined) delete process.env.VISUAL;
+    else process.env.VISUAL = previousVisual;
+    if (previousEditor === undefined) delete process.env.EDITOR;
+    else process.env.EDITOR = previousEditor;
+  }
+});
+
+test("dashboard TUI default artifact opener rejects paths outside the project", async () => {
+  const chunks: string[] = [];
+  const input = new FakeInput();
+  const previousVisual = process.env.VISUAL;
+  const previousEditor = process.env.EDITOR;
+  process.env.VISUAL = `${process.execPath} -e "process.exit(0)"`;
+  delete process.env.EDITOR;
+  const controller = startDashboardTui({
+    cwd: "/repo",
+    columns: 120,
+    rows: 30,
+    input,
+    output: { write: (chunk) => chunks.push(chunk) },
+    readData: async () => dataWithActions([{ id: "open-plan", label: "open plan", enabled: true, path: "../outside.md" }]),
+    createWatcher: () => ({ async start() {}, stop() {} }),
+  });
+
+  try {
+    await controller.ready;
+    input.send("o");
+    await waitUntil(() => /outside project/.test(stripAnsi(chunks.at(-1) ?? "")));
+
+    const rendered = stripAnsi(chunks.at(-1) ?? "");
+    assert.match(rendered, /open unavailable: artifact path resolves outside project/);
+    assert.doesNotMatch(rendered, /\.\.\/outside\.md/);
+  } finally {
+    controller.stop();
+    if (previousVisual === undefined) delete process.env.VISUAL;
+    else process.env.VISUAL = previousVisual;
+    if (previousEditor === undefined) delete process.env.EDITOR;
+    else process.env.EDITOR = previousEditor;
+  }
 });
 
 test("dashboard TUI send prompt validates blank, escape cancels, and blocks unavailable sessions", async () => {

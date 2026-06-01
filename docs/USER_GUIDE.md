@@ -117,6 +117,7 @@ Implemented normal-mode keys:
 | `←/→` | Move selected epic. |
 | `c` | Toggle completed visibility and refresh dashboard data so completed-only epics can appear. |
 | `n` | Open a footer form to create a new pending workflow ticket. |
+| `o` | Open the selected ticket's artifact in `$VISUAL` or `$EDITOR`, preferring an active plan and otherwise an archive/history artifact. |
 | `p` | Open a one-line prompt for the selected ticket's existing sendable live session. |
 | `s` | Open the project Skills picker. |
 | `m` | Open the project MCP server picker. |
@@ -152,7 +153,7 @@ Skills/MCP picker mode:
 | Enter | Apply the selection. |
 | Esc | Cancel. |
 
-The live TUI hides the terminal cursor while it owns the terminal and restores it on exit. Not implemented in the live TUI: text filtering, Enter-to-open, open/restart keys, and workflow dispatch hotkeys. Use the CLI commands below for those operations.
+The live TUI hides the terminal cursor while it owns the terminal and restores it on exit. The `o` artifact shortcut uses the same safe artifact action resolution as the CLI helpers and leaves artifact paths in the right-pane `ARTIFACTS` section rather than duplicating them in footer messages. Not implemented in the live TUI: text filtering, Enter-to-open ticket sessions, restart keys, and workflow dispatch hotkeys. Use the CLI commands below for those operations.
 
 ## CLI command reference
 
