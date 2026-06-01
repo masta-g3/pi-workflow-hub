@@ -1,0 +1,75 @@
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+ ? help   ↑↓/jk move   ←→ epic   c completed   p send   s skills   m mcp   q/Ctrl-C quit
+ wf dashboard                                     source: agent-work/features.yaml       sync: synced now  live: 0  completed: shown
+                          │                                                        │
+ EPICS                    │ EPIC: beta                                             │ TICKET beta-001 PENDING
+                          │ 1 tickets • 0 blocked                                  │ Ticket in the next epic
+   alpha  2v  1a  0/2d    │                                                        │ model: —  stage: init  artifact: features
+ ▶ beta  1v  0/1d         │ TICKETS (1)                                            │ ─ SUMMARY ────────────────────────────────────
+   done  1v  1/1d         │ ──────────────────────────────────────────────────────…│ Current artifact agent-work/features.yaml
+                          │ ╭─ beta-001 ──────────────────────────────────────────╮│ Outcome: no archive or summary artifact linked
+                          │ │ > beta-001  P3  [I]→p→e→r→f→c  PENDING   model: —    │ ACTIONS CLI open-plan unavailable: no active p…
+                          │ │   ready  features  Ticket in the next epic           │         CLI open-archive unavailable: no archi…
+                          │ ╰─────────────────────────────────────────────────────╯│ ─ WORKFLOW ───────────────────────────────────
+                          │                                                        │ timeline [I]→p→e→r→f→c
+                          │                                                        │ status PENDING  stage init
+                          │                                                        │ evidence no durable workflow artifacts found
+                          │                                                        │ ─ PREVIEW ────────────────────────────────────
+                          │                                                        │ No preview available
+                          │                                                        │ ─ ARTIFACTS ──────────────────────────────────
+                          │                                                        │ features agent-work/features.yaml
+                          │                                                        │ ─ AGENT SESSIONS (tmux) ──────────────────────
+                          │                                                        │ No active session
+                          │                                                        │ ─ SKILLS ─────────────────────────────────────
+                          │                                                        │ 0 enabled (project)   s edit
+                          │                                                        │ ─ MCP ────────────────────────────────────────
+                          │                                                        │ 0 enabled (project)   m edit
+                          │                                                        │ ─ METADATA ───────────────────────────────────
+                          │                                                        │ Priority P3  Created 2026-06-01  Completed —
+                          │                                                        │ Dependencies —
+                          │                                                        │ References 0
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+ ? help   ↑↓/jk move   ←→ epic   c completed   p send   s skills   m mcp   q/Ctrl-C quit
+bash-5.3$

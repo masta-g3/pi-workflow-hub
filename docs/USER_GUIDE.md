@@ -113,10 +113,13 @@ Implemented normal-mode keys:
 | Key | Action |
 | --- | --- |
 | `?` | Toggle help/legend overlay; close with `?` or Esc. |
+| `↑/↓`, `j/k` | Move selected ticket within the current visible epic. |
+| `←/→` | Move selected epic. |
+| `c` | Toggle completed visibility and refresh dashboard data so completed-only epics can appear. |
 | `p` | Open a one-line prompt for the selected ticket's existing sendable live session. |
 | `s` | Open the project Skills picker. |
 | `m` | Open the project MCP server picker. |
-| `Ctrl-C` | Exit and restore raw terminal mode. |
+| `q`, `Ctrl-C` | Exit and restore raw terminal mode. |
 
 Prompt mode:
 
@@ -137,7 +140,7 @@ Skills/MCP picker mode:
 | Enter | Apply the selection. |
 | Esc | Cancel. |
 
-Not implemented in the live TUI: normal-mode ticket navigation, completed-work toggle, text filtering, Enter-to-open, open/restart keys, and workflow dispatch hotkeys. Use the CLI commands below for those operations.
+The live TUI hides the terminal cursor while it owns the terminal and restores it on exit. Not implemented in the live TUI: text filtering, Enter-to-open, open/restart keys, and workflow dispatch hotkeys. Use the CLI commands below for those operations.
 
 ## CLI command reference
 

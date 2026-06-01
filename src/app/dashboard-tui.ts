@@ -1,7 +1,7 @@
 import { DEFAULT_FEATURES_PATH } from "../core/features.js";
 import { formatSyncLabel, initialRefreshState, reduceRefreshState, type RefreshState } from "../core/refresh.js";
 import { blank, fit } from "../tui/layout.js";
-import { defaultDashboardState, type DashboardState } from "../tui/dashboard-state.js";
+import { defaultDashboardState, reduceDashboardState, type DashboardAction, type DashboardState, type ResolveDashboardViewOptions } from "../tui/dashboard-state.js";
 import { sendPromptToTicketSession, isSendableSessionStatus, type SendPromptToTicketSessionResult } from "./session-send.js";
 import { renderWorkflowDashboard, type DashboardFooterMode } from "../tui/workflow-view.js";
 import { dashboardStyles, loadActiveDashboardTheme, loadDashboardTheme, type DashboardStyles } from "../tui/theme.js";
@@ -120,6 +120,8 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
     resolveDone = resolve;
   });
 
+  output.write("\x1b[?25l");
+
   async function requestLoad(): Promise<void> {
     if (loading) {
       reloadRequested = true;
@@ -179,7 +181,33 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
           styles,
         })
       : renderDashboardError({ columns, rows, syncLabel, message: refreshState.error ?? "Dashboard has not loaded" });
-    output.write(`\x1b[2J\x1b[H${body}`);
+    output.write(`\x1b[?25l\x1b[2J\x1b[H${body}`);
+  }
+
+  function dashboardOptions(): ResolveDashboardViewOptions {
+    return {
+      artifactsByTicketId: lastData?.artifactsByTicketId,
+      outcomeByTicketId: lastData?.outcomeByTicketId,
+      actionsByTicketId: lastData?.actionsByTicketId,
+      sessionsByTicketId: lastData?.sessionsByTicketId,
+      skillsByTicketId: lastData?.skillsByTicketId,
+      mcpByTicketId: lastData?.mcpByTicketId,
+      modelByTicketId: lastData?.modelByTicketId,
+    };
+  }
+
+  function applyDashboardAction(action: DashboardAction): void {
+    if (!lastData) return;
+    dashboardState = reduceDashboardState(lastData.snapshot, dashboardState, action, dashboardOptions());
+    footer = { type: "normal" };
+    render();
+  }
+
+  function toggleCompletedVisibility(): void {
+    dashboardState = { ...dashboardState, showCompleted: !dashboardState.showCompleted };
+    footer = { type: "normal" };
+    render();
+    void requestLoad();
   }
 
   const onInput = (chunk: Buffer | string) => handleInput(String(chunk));
@@ -256,6 +284,30 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
     }
     if (char === "m") {
       openMcpPicker();
+      return;
+    }
+    if (char === "q") {
+      stop();
+      return;
+    }
+    if (char === "\u001b[A" || char === "k") {
+      applyDashboardAction({ type: "moveTicket", delta: -1 });
+      return;
+    }
+    if (char === "\u001b[B" || char === "j") {
+      applyDashboardAction({ type: "moveTicket", delta: 1 });
+      return;
+    }
+    if (char === "\u001b[D") {
+      applyDashboardAction({ type: "moveEpic", delta: -1 });
+      return;
+    }
+    if (char === "\u001b[C") {
+      applyDashboardAction({ type: "moveEpic", delta: 1 });
+      return;
+    }
+    if (char === "c") {
+      toggleCompletedVisibility();
       return;
     }
     if (char !== "p") return;
@@ -489,6 +541,7 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
     watcher.stop();
     if (statusRefreshInterval !== undefined) timers.clearInterval(statusRefreshInterval);
     statusRefreshInterval = undefined;
+    output.write("\x1b[?25h");
     if (options.input) {
       options.input.off("data", onInput);
       if (options.input.isTTY && options.input.setRawMode) options.input.setRawMode(false);

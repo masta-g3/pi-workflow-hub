@@ -1,0 +1,66 @@
+bash-5.3$ node '/Users/manager/Code/agents/wf-pi-extension/dist/cli.js' tui
+ wf dashboard                                     source: agent-work/features.yaml      sync: synced now  live: 0  completed: hidden
+                          │                                                        │
+ EPICS                    │ EPIC: alpha                                            │ TICKET nav-001 ACTIVE
+                          │ 2 tickets • 0 blocked                                  │ First live navigation ticket
+ ▶ alpha  2v  1a          │                                                        │ model: —  stage: init  artifact: features
+   beta  1v               │ TICKETS (2)                                            │ ─ SUMMARY ────────────────────────────────────
+                          │ ──────────────────────────────────────────────────────…│ Current artifact agent-work/features.yaml
+                          │ ╭─ nav-001 ───────────────────────────────────────────╮│ Outcome: no archive or summary artifact linked
+                          │ │ > nav-001  P1  [I]→p→e→r→f→c  ACTIVE   model: —      │ ACTIONS CLI open-plan unavailable: no active p…
+                          │ │   ready  features  First live navigation ticket      │         CLI open-archive unavailable: no archi…
+                          │ ╰─────────────────────────────────────────────────────╯│ ─ WORKFLOW ───────────────────────────────────
+                          │   nav-002  P2  [I]→p→e→r→f→c  PENDING   model: —       │ timeline [I]→p→e→r→f→c
+                          │   ready  features  Second live navigation ticket       │ status ACTIVE  stage init
+                          │ ────────────────────────────────────────────────────── │ evidence no durable workflow artifacts found
+                          │                                                        │ ─ PREVIEW ────────────────────────────────────
+                          │                                                        │ No preview available
+                          │                                                        │ ─ ARTIFACTS ──────────────────────────────────
+                          │                                                        │ features agent-work/features.yaml
+                          │                                                        │ ─ AGENT SESSIONS (tmux) ──────────────────────
+                          │                                                        │ No active session
+                          │                                                        │ ─ SKILLS ─────────────────────────────────────
+                          │                                                        │ 0 enabled (project)   s edit
+                          │                                                        │ ─ MCP ────────────────────────────────────────
+                          │                                                        │ 0 enabled (project)   m edit
+                          │                                                        │ ─ METADATA ───────────────────────────────────
+                          │                                                        │ Priority P1  Created 2026-06-01  Completed —
+                          │                                                        │ Dependencies —
+                          │                                                        │ References 0
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+ ? help   ↑↓/jk move   ←→ epic   c completed   p send   s skills   m mcp   q/Ctrl-C quit

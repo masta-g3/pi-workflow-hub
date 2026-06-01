@@ -41,14 +41,17 @@ Implemented normal-mode keys:
 | Key | Behavior |
 | --- | --- |
 | `?` | Toggle the help/legend overlay; `?` or Esc closes it. |
+| `↑/↓`, `j/k` | Move selected ticket within the current visible epic. |
+| `←/→` | Move selected epic. |
+| `c` | Toggle completed visibility and refresh dashboard data so completed-only epics can appear. |
 | `p` | Open a one-line send prompt for the selected ticket's existing sendable live session. |
 | `s` | Open the project Skills picker. |
 | `m` | Open the project MCP server picker. |
-| `Ctrl-C` | Exit the dashboard and restore raw terminal mode. |
+| `q`, `Ctrl-C` | Exit the dashboard and restore raw terminal mode. |
 
-The help overlay documents only implemented TUI keys, CLI command seams, status labels, and workflow timeline grammar. It intentionally does not advertise normal-mode arrow navigation, `/` filtering, `c` completed toggling, Enter-to-open, `n`/`r` session keys, or workflow dispatch hotkeys because those are not implemented in the live TUI.
+The help overlay documents only implemented TUI keys, CLI command seams, status labels, and workflow timeline grammar. It intentionally does not advertise `/` filtering, Enter-to-open, `n`/`r` session keys, or workflow dispatch hotkeys because those are not implemented in the live TUI.
 
-Picker mode uses `↑/↓` or `j/k` to move, `←/→` or Tab to switch columns, Space to toggle, printable text/Backspace to filter, Enter to apply, and Esc to cancel. Send prompt mode uses printable text/Backspace to edit the one-line prompt, Enter to send, and Esc to cancel. In picker and send prompt modes, `?` is local text input rather than global help.
+The live TUI hides the terminal cursor while it owns the terminal and restores it on exit. Picker mode uses `↑/↓` or `j/k` to move, `←/→` or Tab to switch columns, Space to toggle, printable text/Backspace to filter, Enter to apply, and Esc to cancel. Send prompt mode uses printable text/Backspace to edit the one-line prompt, Enter to send, and Esc to cancel. In picker and send prompt modes, `?`, `q`, `c`, `j`, and `k` are local text/filter input rather than normal-mode commands.
 
 Empty and filtered states render explicit empty copy in the same three-pane structure: no epics, completed-hidden, filter-no-match, no visible tickets, missing preview/artifacts, and no active session are shown as section-level messages rather than blank panels.
 
@@ -79,18 +82,16 @@ Recommended default:
 
 Rationale: the dashboard should emphasize active decision-making. Completed work should be available but not consume default scan space.
 
-### Planned completed visibility control
+### Completed visibility control
 
-The pure dashboard state supports completed visibility, but the live TUI does not yet expose a normal-mode completed-toggle hotkey. Until that key exists, do not document `c` or any other completed-toggle shortcut as implemented.
+The live TUI exposes `c` as the normal-mode completed-toggle hotkey. Toggling completed visibility refreshes dashboard data so terminal tickets and completed-only epics can appear immediately.
 
-Suggested future behavior:
+Behavior:
 
 | Mode | Epic visibility | Ticket visibility |
 | --- | --- | --- |
 | Default | Hide epics where all tickets are terminal | Hide terminal tickets inside visible epics |
 | Show completed | Show all epics | Show all tickets |
-
-Possible future hotkey: `c` or `C` for `show completed`.
 
 ### Epic row content
 

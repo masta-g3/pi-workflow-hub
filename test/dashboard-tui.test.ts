@@ -8,7 +8,7 @@ import { test } from "node:test";
 import type { DashboardRefreshData } from "../src/app/dashboard-refresh.js";
 import { startDashboardTui, type DashboardTuiInputStream, type DashboardTuiWatcherInput } from "../src/app/dashboard-tui.js";
 import { buildWorkflowSnapshot, parseFeaturesYaml } from "../src/core/features.js";
-import { defaultDashboardState } from "../src/tui/dashboard-state.js";
+import { defaultDashboardState, type DashboardState } from "../src/tui/dashboard-state.js";
 import { stripAnsi } from "../src/tui/theme.js";
 
 function deferred<T>() {
@@ -43,25 +43,36 @@ class FakeInput extends EventEmitter implements DashboardTuiInputStream {
 }
 
 async function waitUntil(predicate: () => boolean): Promise<void> {
-  for (let attempt = 0; attempt < 20; attempt += 1) {
+  for (let attempt = 0; attempt < 100; attempt += 1) {
     if (predicate()) return;
     await new Promise((resolve) => setTimeout(resolve, 0));
   }
 }
 
 function data(description = "Refresh dashboard files", sessions: DashboardRefreshData["sessionsByTicketId"] = new Map(), activeTheme?: DashboardRefreshData["activeTheme"]): DashboardRefreshData {
-  return {
-    snapshot: buildWorkflowSnapshot(
-      parseFeaturesYaml(`- id: flow-007
+  return dashboardData(
+    `- id: flow-007
   status: in_progress
   description: ${description}
   priority: 3
   depends_on: []
   epic: flow
-`),
-      { showCompleted: false },
-    ),
-    state: { ...defaultDashboardState, selectedEpicId: "flow", selectedTicketId: "flow-007" },
+`,
+    { ...defaultDashboardState, selectedEpicId: "flow", selectedTicketId: "flow-007" },
+    sessions,
+    activeTheme,
+  );
+}
+
+function dashboardData(
+  yaml: string,
+  state: DashboardState,
+  sessions: DashboardRefreshData["sessionsByTicketId"] = new Map(),
+  activeTheme?: DashboardRefreshData["activeTheme"],
+): DashboardRefreshData {
+  return {
+    snapshot: buildWorkflowSnapshot(parseFeaturesYaml(yaml), { showCompleted: state.showCompleted }),
+    state,
     sourcePath: "agent-work/features.yaml",
     artifactsByTicketId: new Map(),
     outcomeByTicketId: new Map(),
@@ -73,6 +84,39 @@ function data(description = "Refresh dashboard files", sessions: DashboardRefres
     liveSessionCount: 0,
     ...(activeTheme ? { activeTheme } : {}),
   };
+}
+
+function navigationData(state: DashboardState, sessions: DashboardRefreshData["sessionsByTicketId"] = new Map()): DashboardRefreshData {
+  return dashboardData(
+    `- id: flow-007
+  status: in_progress
+  description: First flow ticket
+  priority: 1
+  depends_on: []
+  epic: flow
+- id: flow-008
+  status: pending
+  description: Second flow ticket
+  priority: 2
+  depends_on: []
+  epic: flow
+- id: ops-001
+  status: pending
+  description: Ops ticket
+  priority: 3
+  depends_on: []
+  epic: ops
+- id: done-001
+  status: done
+  description: Completed only ticket
+  priority: 4
+  depends_on: []
+  epic: done
+  completed_at: 2026-06-01
+`,
+    state,
+    sessions,
+  );
 }
 
 test("dashboard TUI starts the watcher before initial load and renders synced label", async () => {
@@ -426,6 +470,144 @@ test("dashboard TUI ignores arrow escape sequences without printing them into th
   assert.doesNotMatch(rendered, /\[A/);
   assert.doesNotMatch(rendered, /send to flow-007/);
   controller.stop();
+});
+
+test("dashboard TUI moves normal-mode ticket and epic selection with arrows and j/k", async () => {
+  const chunks: string[] = [];
+  const input = new FakeInput();
+  const controller = startDashboardTui({
+    cwd: "/repo",
+    columns: 120,
+    rows: 34,
+    input,
+    output: { write: (chunk) => chunks.push(chunk) },
+    readData: async ({ state }) => navigationData({ ...state, selectedEpicId: state.selectedEpicId ?? "flow", selectedTicketId: state.selectedTicketId ?? "flow-007" }),
+    createWatcher: () => ({ async start() {}, stop() {} }),
+  });
+
+  await controller.ready;
+  assert.match(stripAnsi(chunks.at(-1) ?? ""), /TICKET flow-007/);
+
+  input.send("j");
+  assert.match(stripAnsi(chunks.at(-1) ?? ""), /TICKET flow-008/);
+  input.send("\u001b[A");
+  assert.match(stripAnsi(chunks.at(-1) ?? ""), /TICKET flow-007/);
+  input.send("k");
+  assert.match(stripAnsi(chunks.at(-1) ?? ""), /TICKET flow-007/);
+
+  input.send("\u001b[C");
+  assert.match(stripAnsi(chunks.at(-1) ?? ""), /EPIC: ops/);
+  assert.match(stripAnsi(chunks.at(-1) ?? ""), /TICKET ops-001/);
+  input.send("\u001b[D");
+  assert.match(stripAnsi(chunks.at(-1) ?? ""), /EPIC: flow/);
+  assert.match(stripAnsi(chunks.at(-1) ?? ""), /TICKET flow-007/);
+
+  controller.stop();
+});
+
+test("dashboard TUI completed toggle reloads data so completed-only epics appear", async () => {
+  const chunks: string[] = [];
+  const input = new FakeInput();
+  let loads = 0;
+  const controller = startDashboardTui({
+    cwd: "/repo",
+    columns: 120,
+    rows: 34,
+    input,
+    output: { write: (chunk) => chunks.push(chunk) },
+    readData: async ({ state }) => {
+      loads += 1;
+      return navigationData({ ...state, selectedEpicId: state.selectedEpicId ?? "flow", selectedTicketId: state.selectedTicketId ?? "flow-007" });
+    },
+    createWatcher: () => ({ async start() {}, stop() {} }),
+  });
+
+  try {
+    await controller.ready;
+    assert.match(stripAnsi(chunks.at(-1) ?? ""), /completed: hidden/);
+    assert.doesNotMatch(stripAnsi(chunks.at(-1) ?? ""), /done-001/);
+
+    input.send("c");
+    await waitUntil(() => loads >= 2 && /done\s+1v/.test(stripAnsi(chunks.at(-1) ?? "")));
+    assert.match(stripAnsi(chunks.at(-1) ?? ""), /completed: shown/);
+
+    input.send("\u001b[C");
+    input.send("\u001b[C");
+    const rendered = stripAnsi(chunks.at(-1) ?? "");
+    assert.match(rendered, /EPIC: done/);
+    assert.match(rendered, /TICKET done-001/);
+  } finally {
+    controller.stop();
+  }
+});
+
+test("dashboard TUI hides and restores cursor and quits with q in normal mode", async () => {
+  const chunks: string[] = [];
+  const input = new FakeInput();
+  const controller = startDashboardTui({
+    cwd: "/repo",
+    columns: 120,
+    rows: 30,
+    input,
+    output: { write: (chunk) => chunks.push(chunk) },
+    readData: async ({ state }) => navigationData({ ...state, selectedEpicId: state.selectedEpicId ?? "flow", selectedTicketId: state.selectedTicketId ?? "flow-007" }),
+    createWatcher: () => ({ async start() {}, stop() {} }),
+  });
+
+  await controller.ready;
+  assert.match(chunks.join(""), /\x1b\[\?25l/);
+  input.send("q");
+  await controller.done;
+  assert.equal(chunks.at(-1), "\x1b[?25h");
+  assert.deepEqual(input.rawModes, [true, false]);
+
+  controller.stop();
+  assert.equal(chunks.filter((chunk) => chunk === "\x1b[?25h").length, 1);
+});
+
+test("dashboard TUI keeps normal-mode q and completed keys scoped out of send and picker modes", async () => {
+  const chunks: string[] = [];
+  const input = new FakeInput();
+  const controller = startDashboardTui({
+    cwd: "/repo",
+    columns: 120,
+    rows: 34,
+    input,
+    output: { write: (chunk) => chunks.push(chunk) },
+    readData: async ({ state }) =>
+      navigationData(
+        { ...state, selectedEpicId: state.selectedEpicId ?? "flow", selectedTicketId: state.selectedTicketId ?? "flow-007" },
+        new Map([["flow-007", [{ id: "session-1", status: "waiting", tmuxSession: "wf-pi-ticket-session-1" }]]]),
+      ),
+    createWatcher: () => ({ async start() {}, stop() {} }),
+    skills: {
+      async listSkillPool() {
+        return [{ name: "quality", path: "/pool/quality" }];
+      },
+      async loadProjectSkillsState() {
+        return { version: 1, attached: [] };
+      },
+      async setProjectSkills() {
+        throw new Error("should not apply skills");
+      },
+    },
+  });
+
+  await controller.ready;
+  input.send("p");
+  input.send("qc");
+  assert.match(chunks.at(-1) ?? "", /send to flow-007: qc█/);
+  input.send("\u001b");
+
+  input.send("s");
+  await new Promise((resolve) => setImmediate(resolve));
+  input.send("qc");
+  assert.match(chunks.at(-1) ?? "", /search: qc█/);
+  assert.match(chunks.at(-1) ?? "", /Skills for project/);
+  input.send("\u001b");
+
+  input.send("q");
+  await controller.done;
 });
 
 test("dashboard TUI opens skills picker and applies a bulk selection", async () => {

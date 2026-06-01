@@ -102,14 +102,17 @@ Implemented live TUI keys:
 | Key | Action |
 | --- | --- |
 | `?` | Toggle help/legend; close with `?` or Esc. |
+| `↑/↓`, `j/k` | Move selected ticket within the current visible epic. |
+| `←/→` | Move selected epic. |
+| `c` | Toggle completed visibility and refresh dashboard data so completed-only epics can appear. |
 | `p` | Open a one-line prompt for the selected ticket's existing sendable live session. |
 | `s` | Open the project Skills picker. |
 | `m` | Open the project MCP server picker. |
-| `Ctrl-C` | Exit and restore raw terminal mode. |
+| `q`, `Ctrl-C` | Exit and restore raw terminal mode. |
 
-Picker mode supports arrows/`j`/`k`, left/right/Tab, Space, printable filtering, Enter, and Esc. Prompt mode supports printable text, Backspace, Enter, and Esc.
+The live TUI hides the terminal cursor while it owns the terminal and restores it on exit. Picker mode supports arrows/`j`/`k`, left/right/Tab, Space, printable filtering, Enter, and Esc. Prompt mode supports printable text, Backspace, Enter, and Esc.
 
-Normal-mode ticket navigation, completed toggling, text filtering, Enter-to-open, open/restart keys, and workflow dispatch hotkeys are not implemented in the live TUI. Use the CLI commands above for those operations.
+Text filtering, Enter-to-open, open/restart keys, and workflow dispatch hotkeys are not implemented in the live TUI. Use the CLI commands above for those operations.
 
 ## Ticket session lifecycle
 

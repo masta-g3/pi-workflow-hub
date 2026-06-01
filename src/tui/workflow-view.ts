@@ -135,8 +135,17 @@ function renderFooter(columns: number, styles: DashboardStyles, footer: Dashboar
   if (state.help) return styles.statusLineBg(fit(` ${styles.muted("? close help")}      ${styles.muted("Esc close")}      Ctrl-C quit`, columns));
   if (state.unsupported) return styles.statusLineBg(fit(` ${styles.warning("Resize to at least 96 cols × 12 rows")}      Ctrl-C quit`, columns));
 
-  const gap = columns >= 120 ? "      " : "   ";
-  const hints = [keyHint("?", "help", styles), keyHint("p", "send", styles), keyHint("s", "skills", styles), keyHint("m", "mcp", styles), keyHint("Ctrl-C", "quit", styles), styles.muted("CLI open-ticket/restart-ticket/dispatch")];
+  const gap = columns >= 120 ? "   " : "  ";
+  const hints = [
+    keyHint("?", "help", styles),
+    keyHint("↑↓/jk", "move", styles),
+    keyHint("←→", "epic", styles),
+    keyHint("c", "completed", styles),
+    keyHint("p", "send", styles),
+    keyHint("s", "skills", styles),
+    keyHint("m", "mcp", styles),
+    keyHint("q/Ctrl-C", "quit", styles),
+  ];
   return styles.statusLineBg(fit(` ${hints.join(gap)}`, columns));
 }
 
@@ -171,7 +180,8 @@ function renderHelpBody(columns: number, rows: number, styles: DashboardStyles):
     styles.accent(" WF DASHBOARD HELP"),
     "",
     " KEYS",
-    " ? help     p send selected live session     s skills     m mcp     Ctrl-C quit",
+    " Normal: ↑/↓ or j/k move ticket · ←/→ move epic · c completed · q/Ctrl-C quit",
+    " Global: ? help     p send selected live session     s skills     m mcp",
     " Send: enter send · esc cancel · one-line prompt only",
     " Picker: ↑/↓ or j/k move · ←/→ or tab column · space toggle · type filter",
     "         enter apply · esc cancel",

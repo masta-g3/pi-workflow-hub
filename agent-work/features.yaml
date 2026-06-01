@@ -856,7 +856,7 @@
   plan_file: agent-work/history/20260531_ship-006_visual_qa_gate.md
 - id: dash-009
   epic: dash
-  status: pending
+  status: done
   title: Implement live TUI keyboard navigation
   description: User can navigate and operate the live workflow dashboard with real
     keyboard controls instead of static render-only selectors.
@@ -874,12 +874,13 @@
   - ship-006
   discovered_from: User smoke test reported yellow cursor at top and selector keys/arrow
     keys do not move anything in the live TUI.
-  plan_file: null
+  plan_file: agent-work/history/20260531_dash-009_live_tui_navigation.md
   references:
   - agent-work/wf-pi-extension.png
   - docs/DASHBOARD_REFERENCE.md
   - docs/USER_GUIDE.md
   created_at: '2026-06-01'
+  completed_at: '2026-05-31'
 - id: dash-010
   epic: dash
   status: pending

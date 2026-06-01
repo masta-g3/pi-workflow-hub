@@ -1,0 +1,110 @@
+                          │                                                        │ ─ SKILLS ─────────────────────────────────────
+                          │                                                        │ 0 enabled (project)   s edit
+                          │                                                        │ ─ MCP ────────────────────────────────────────
+                          │                                                        │ 0 enabled (project)   m edit
+                          │                                                        │ ─ METADATA ───────────────────────────────────
+                          │                                                        │ Priority P1  Created 2026-06-01  Completed —
+                          │                                                        │ Dependencies —
+                          │                                                        │ References 0
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+ ? help   ↑↓/jk move   ←→ epic   c completed   p send   s skills   m mcp   q/Ctrl-C quit
+ wf dashboard                                     source: agent-work/features.yaml   sync: synced 1s ago  live: 0  completed: hidden
+                          │                                                        │
+ EPICS                    │ EPIC: alpha                                            │ TICKET nav-002 PENDING
+                          │ 2 tickets • 0 blocked                                  │ Second live navigation ticket
+ ▶ alpha  2v  1a          │                                                        │ model: —  stage: init  artifact: features
+   beta  1v               │ TICKETS (2)                                            │ ─ SUMMARY ────────────────────────────────────
+                          │ ──────────────────────────────────────────────────────…│ Current artifact agent-work/features.yaml
+                          │   nav-001  P1  [I]→p→e→r→f→c  ACTIVE   model: —        │ Outcome: no archive or summary artifact linked
+                          │   ready  features  First live navigation ticket        │ ACTIONS CLI open-plan unavailable: no active p…
+                          │ ────────────────────────────────────────────────────── │         CLI open-archive unavailable: no archi…
+                          │ ╭─ nav-002 ───────────────────────────────────────────╮│ ─ WORKFLOW ───────────────────────────────────
+                          │ │ > nav-002  P2  [I]→p→e→r→f→c  PENDING   model: —     │ timeline [I]→p→e→r→f→c
+                          │ │   ready  features  Second live navigation ticket     │ status PENDING  stage init
+                          │ ╰─────────────────────────────────────────────────────╯│ evidence no durable workflow artifacts found
+                          │                                                        │ ─ PREVIEW ────────────────────────────────────
+                          │                                                        │ No preview available
+                          │                                                        │ ─ ARTIFACTS ──────────────────────────────────
+                          │                                                        │ features agent-work/features.yaml
+                          │                                                        │ ─ AGENT SESSIONS (tmux) ──────────────────────
+                          │                                                        │ No active session
+                          │                                                        │ ─ SKILLS ─────────────────────────────────────
+                          │                                                        │ 0 enabled (project)   s edit
+                          │                                                        │ ─ MCP ────────────────────────────────────────
+                          │                                                        │ 0 enabled (project)   m edit
+                          │                                                        │ ─ METADATA ───────────────────────────────────
+                          │                                                        │ Priority P2  Created 2026-06-01  Completed —
+                          │                                                        │ Dependencies —
+                          │                                                        │ References 0
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+                          │                                                        │
+ ? help   ↑↓/jk move   ←→ epic   c completed   p send   s skills   m mcp   q/Ctrl-C quit

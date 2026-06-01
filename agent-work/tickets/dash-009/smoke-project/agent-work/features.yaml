@@ -1,0 +1,29 @@
+- id: nav-001
+  status: in_progress
+  description: First live navigation ticket
+  priority: 1
+  depends_on: []
+  epic: alpha
+  created_at: 2026-06-01
+- id: nav-002
+  status: pending
+  description: Second live navigation ticket
+  priority: 2
+  depends_on: []
+  epic: alpha
+  created_at: 2026-06-01
+- id: beta-001
+  status: pending
+  description: Ticket in the next epic
+  priority: 3
+  depends_on: []
+  epic: beta
+  created_at: 2026-06-01
+- id: done-001
+  status: done
+  description: Completed-only epic ticket
+  priority: 4
+  depends_on: []
+  epic: done
+  created_at: 2026-06-01
+  completed_at: 2026-06-01

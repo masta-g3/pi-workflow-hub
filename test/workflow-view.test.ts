@@ -245,17 +245,15 @@ test("workflow dashboard render includes top strip, footer, and resize banners",
   assert.match(large.split("\n")[0] ?? "", /live: 3/);
   const footer = large.split("\n").at(-1) ?? "";
   assert.match(footer, /\? help/);
+  assert.match(footer, /↑↓\/jk move/);
+  assert.match(footer, /←→ epic/);
+  assert.match(footer, /c completed/);
   assert.match(footer, /p send/);
   assert.match(footer, /s skills/);
   assert.match(footer, /m mcp/);
-  assert.match(footer, /Ctrl-C quit/);
-  assert.match(footer, /CLI open-ticket/);
-  assert.match(footer, /restart-ticket/);
-  assert.match(footer, /dispatch/);
-  assert.doesNotMatch(footer, /↑\/↓ move/);
+  assert.match(footer, /q\/Ctrl-C quit/);
   assert.doesNotMatch(footer, /enter open/i);
   assert.doesNotMatch(footer, /n create/);
-  assert.doesNotMatch(footer, /c completed/);
   assert.doesNotMatch(footer, /\/ filter/);
   assert.doesNotMatch(footer, /spawn agent/);
   assert.doesNotMatch(footer, /r refresh/);
@@ -272,7 +270,6 @@ test("workflow dashboard render includes top strip, footer, and resize banners",
 
 function assertNoFalseDashboardKeyHints(output: string): void {
   assert.doesNotMatch(output, /\/ filter/);
-  assert.doesNotMatch(output, /c completed/);
   assert.doesNotMatch(output, /enter open/i);
   assert.doesNotMatch(output, /n create/);
   assert.doesNotMatch(output, /r restart/);
@@ -292,10 +289,13 @@ test("workflow dashboard render shows help and legends only on supported layouts
     const output = lines.join("\n");
     assert.match(output, /WF DASHBOARD HELP/);
     assert.match(output, /\? help/);
+    assert.match(output, /↑\/↓ or j\/k move ticket/);
+    assert.match(output, /←\/→ move epic/);
+    assert.match(output, /c completed/);
+    assert.match(output, /q\/Ctrl-C quit/);
     assert.match(output, /p send/);
     assert.match(output, /s skills/);
     assert.match(output, /m mcp/);
-    assert.match(output, /Ctrl-C quit/);
     assert.match(output, /Send: enter send · esc cancel/);
     assert.match(output, /Picker: ↑\/↓ or j\/k move/);
     assert.match(output, /type filter/);
