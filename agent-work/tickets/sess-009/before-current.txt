@@ -1,0 +1,47 @@
+╭ wf dashboard                           project: pending-sweep             sync: ✓ synced now  live: 0╮
+│──────────────────────────────────────────────────────────────────────────────────────────────────────│
+│  EPICS             │  EPIC: flow                               │  TICKET flow-009          PENDING   │
+│                    │                                           │  Make wf-pi workflow actions        │
+│  ▎flow          1  │  1 tickets  •  0 blocked  •  0 committed  │  configurable instead of            │
+│   sess          1  │                                           │  hard-coding the rules-style        │
+│                    │  TICKETS (1)                              │  prime/plan/execute/review/reflect  │
+│                    │  ───────────────────────────────────────  │  /commit sequence, and align        │
+│                    │  ╭─────────────────────────────────────╮  │  displayed step abbreviations with  │
+│                    │  │1   flow-009   │   P2                │  │  the rules workflow indicator.      │
+│                    │  │    Make wf-pi workflow…             │  │                                     │
+│                    │  │    ●────○────○────○────○───… PENDING│  │  ARTIFACTS                          │
+│                    │  │    I    P    E    R    F    C       │  │  features agent-work/features.yaml  │
+│                    │  ╰─────────────────────────────────────╯  │  ─────────────────────────────────  │
+│                    │                                           │                                     │
+│                    │                                           │  AGENT SESSIONS (TMUX)              │
+│                    │                                           │  No active session                  │
+│                    │                                           │  ─────────────────────────────────  │
+│                    │                                           │                                     │
+│                    │                                           │  INTEGRATIONS                       │
+│                    │                                           │  skills 0 project    mcp 0 project  │
+│                    │                                           │                                     │
+│                    │                                           │  METADATA                           │
+│                    │                                           │  Priority P2                        │
+│                    │                                           │  Created 2026-06-01    Completed —  │
+│                    │                                           │  Dependencies —       References 6  │
+│                    │                                           │                                     │
+│                    │                                           │                                     │
+│                    │                                           │                                     │
+│                    │                                           │                                     │
+│                    │                                           │                                     │
+│                    │                                           │                                     │
+│                    │                                           │                                     │
+│                    │                                           │                                     │
+│                    │                                           │                                     │
+│                    │                                           │                                     │
+│                    │                                           │                                     │
+│                    │                                           │                                     │
+│                    │                                           │                                     │
+│                    │                                           │                                     │
+│                    │                                           │                                     │
+│                    │                                           │                                     │
+│                    │                                           │                                     │
+│                    │                                           │                                     │
+│                    │                                           │                                     │
+│                    │                                           │                                     │
+╰ ? help   ↑↓ move   ←→ epic   c   / find   Enter   r   R bulk   f   n   o   p send   w   s  m  q quit ╯

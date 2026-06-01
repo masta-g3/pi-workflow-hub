@@ -61,6 +61,7 @@ export type RestartTicketSessionMode = "resume" | "new-conversation";
 
 export interface RestartTicketSessionOptions extends OpenTicketSessionOptions {
   mode: RestartTicketSessionMode;
+  activate?: boolean;
 }
 
 export interface ForgetTicketSessionOptions {
@@ -298,7 +299,7 @@ async function configureAndOpenTicketSession(
   projectRoot: string,
   ticket: FeatureTicket,
   record: WorkflowSessionRecord,
-  options: OpenTicketSessionOptions,
+  options: OpenTicketSessionOptions & { activate?: boolean },
   exec: TmuxExec,
   runner: TicketSessionRunner,
 ): Promise<void> {
@@ -312,6 +313,8 @@ async function configureAndOpenTicketSession(
     },
     exec,
   );
+
+  if (options.activate === false) return;
 
   if (options.insideTmux) {
     await switchClientWithReturn(

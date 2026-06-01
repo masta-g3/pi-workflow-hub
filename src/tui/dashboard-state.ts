@@ -61,6 +61,7 @@ export interface DashboardTicketSessionRow {
   restartToApplySkills?: boolean;
   mcp?: WorkflowSessionMcpSnapshot;
   restartToApplyMcp?: boolean;
+  restartToApplyTheme?: boolean;
 }
 
 export interface ResolveDashboardViewOptions {

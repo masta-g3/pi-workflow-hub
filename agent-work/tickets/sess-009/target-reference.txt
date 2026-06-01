@@ -1,0 +1,1 @@
+Target/reference: sess-009 dashboard footer/help should advertise uppercase R bulk restart while preserving lowercase r selected restart. Reference dashboard image remains agent-work/pi-workflow-hub.png; this text target records the intended visible UI copy for the visual QA gate.

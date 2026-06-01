@@ -1065,6 +1065,95 @@ test("dashboard TUI restarts selected ticket session from footer choices", async
   controller.stop();
 });
 
+test("dashboard TUI bulk restarts affected visible sessions only after confirmation", async () => {
+  const chunks: string[] = [];
+  const input = new FakeInput();
+  const calls: unknown[] = [];
+  let readCalls = 0;
+  const sessions = new Map([
+    ["flow-007", [{ id: "session-1", kind: "main" as const, status: "waiting" as const, tmuxSession: "wf-pi-ticket-session-1", restartToApplySkills: true, piSessionFile: "/tmp/flow-007.jsonl" }]],
+    ["flow-008", [{ id: "session-2", kind: "main" as const, status: "idle" as const, tmuxSession: "wf-pi-ticket-session-2", restartToApplyMcp: true }]],
+    ["ops-001", [{ id: "session-3", kind: "main" as const, status: "running" as const, tmuxSession: "wf-pi-ticket-session-3", restartToApplyMcp: true }]],
+  ]);
+  const controller = startDashboardTui({
+    cwd: "/repo",
+    columns: 150,
+    rows: 40,
+    input,
+    output: { write: (chunk) => chunks.push(chunk) },
+    env: { TMUX: "/tmp/tmux" },
+    dashboardCommand: "node /cli.js tui",
+    readData: async () => {
+      readCalls += 1;
+      return navigationData({ ...defaultDashboardState, selectedEpicId: "flow", selectedTicketId: "flow-007" }, sessions);
+    },
+    createWatcher: () => ({ async start() {}, stop() {} }),
+    async restartTicketSession(request) {
+      calls.push(request);
+      return { id: request.ticketId };
+    },
+  });
+
+  await controller.ready;
+  input.send("R");
+  assert.match(stripAnsi(chunks.at(-1) ?? ""), /bulk restart 2 tickets/);
+  assert.match(stripAnsi(chunks.at(-1) ?? ""), /resume flow-007/);
+  assert.match(stripAnsi(chunks.at(-1) ?? ""), /new flow-008/);
+  assert.match(stripAnsi(chunks.at(-1) ?? ""), /skip 1 busy/);
+  input.send("\r");
+  assert.equal(calls.length, 0);
+  input.send("n");
+  assert.doesNotMatch(stripAnsi(chunks.at(-1) ?? ""), /bulk restart 2 tickets/);
+
+  input.send("R");
+  input.send("y");
+  await waitUntil(() => /bulk restart: restarted 2 tickets \(1 resume, 1 new\); skipped 1 busy/.test(stripAnsi(chunks.at(-1) ?? "")));
+
+  assert.deepEqual(calls, [
+    { cwd: "/repo", ticketId: "flow-007", mode: "resume", activate: false, insideTmux: true, dashboardCommand: "node /cli.js tui", env: { TMUX: "/tmp/tmux" } },
+    { cwd: "/repo", ticketId: "flow-008", mode: "new-conversation", activate: false, insideTmux: true, dashboardCommand: "node /cli.js tui", env: { TMUX: "/tmp/tmux" } },
+  ]);
+  assert.equal(readCalls, 2);
+  controller.stop();
+});
+
+test("dashboard TUI bulk restart reports partial failures without retrying as new conversation", async () => {
+  const chunks: string[] = [];
+  const input = new FakeInput();
+  const calls: unknown[] = [];
+  const sessions = new Map([
+    ["flow-007", [{ id: "session-1", kind: "main" as const, status: "waiting" as const, tmuxSession: "wf-pi-ticket-session-1", restartToApplySkills: true, piSessionFile: "/tmp/flow-007.jsonl" }]],
+    ["flow-008", [{ id: "session-2", kind: "main" as const, status: "idle" as const, tmuxSession: "wf-pi-ticket-session-2", restartToApplyMcp: true }]],
+  ]);
+  const controller = startDashboardTui({
+    cwd: "/repo",
+    columns: 150,
+    rows: 40,
+    input,
+    output: { write: (chunk) => chunks.push(chunk) },
+    env: { TMUX: "/tmp/tmux" },
+    dashboardCommand: "node /cli.js tui",
+    readData: async () => navigationData({ ...defaultDashboardState, selectedEpicId: "flow", selectedTicketId: "flow-007" }, sessions),
+    createWatcher: () => ({ async start() {}, stop() {} }),
+    async restartTicketSession(request) {
+      calls.push(request);
+      if (request.ticketId === "flow-007") throw new Error("Pi session history is not saved yet");
+      return { id: request.ticketId };
+    },
+  });
+
+  await controller.ready;
+  input.send("R");
+  input.send("y");
+  await waitUntil(() => /bulk restart: restarted 1, failed 1 \(flow-007: Pi session history is not saved yet\)/.test(stripAnsi(chunks.at(-1) ?? "")));
+
+  assert.deepEqual(calls, [
+    { cwd: "/repo", ticketId: "flow-007", mode: "resume", activate: false, insideTmux: true, dashboardCommand: "node /cli.js tui", env: { TMUX: "/tmp/tmux" } },
+    { cwd: "/repo", ticketId: "flow-008", mode: "new-conversation", activate: false, insideTmux: true, dashboardCommand: "node /cli.js tui", env: { TMUX: "/tmp/tmux" } },
+  ]);
+  controller.stop();
+});
+
 test("dashboard TUI forgets selected ticket session only after explicit confirmation", async () => {
   const chunks: string[] = [];
   const input = new FakeInput();

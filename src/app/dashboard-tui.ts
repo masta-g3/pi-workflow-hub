@@ -24,6 +24,7 @@ import {
   type PickerState,
 } from "../tui/two-column-picker.js";
 import { readDashboardRefreshData, readSelectedDashboardActiveTheme, type DashboardRefreshData, type ReadDashboardRefreshDataInput } from "./dashboard-refresh.js";
+import { planBulkRestart, type BulkRestartPlan, type BulkRestartTarget } from "../tui/bulk-restart.js";
 import { configureDashboardStatusBar, configureTicketSessionStatusBar } from "../core/tmux.js";
 import { createDashboardRefreshWatcher, type DashboardRefreshWatcher, type RefreshTimerApi } from "./refresh-watch.js";
 import {
@@ -185,11 +186,13 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
   let opening = false;
   let openingSession = false;
   let restartingSession = false;
+  let bulkRestarting = false;
   let forgettingSession = false;
   let createPriorityEdited = false;
   let sendTargetId: string | undefined;
   let workflowTargetId: string | undefined;
   let restartTargetId: string | undefined;
+  let bulkRestartPlan: BulkRestartPlan | undefined;
   let forgetTargetId: string | undefined;
   let pickerTargetId: string | undefined;
   let pickerMode: "skills" | "mcp" | undefined;
@@ -391,6 +394,7 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
       else if (footer.type === "filter") handleFilterInput(token);
       else if (footer.type === "create") handleCreateInput(token);
       else if (footer.type === "restart") handleRestartInput(token);
+      else if (footer.type === "bulk-restart") handleBulkRestartInput(token);
       else if (footer.type === "forget") handleForgetInput(token);
       else handleNormalInput(token);
     }
@@ -463,6 +467,10 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
       openRestartChoice();
       return;
     }
+    if (char === "R") {
+      openBulkRestartChoice();
+      return;
+    }
     if (char === "f") {
       openForgetChoice();
       return;
@@ -509,6 +517,10 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
       showMessage("restart already in progress");
       return;
     }
+    if (bulkRestarting) {
+      showMessage("bulk restart already in progress");
+      return;
+    }
     if (forgettingSession) {
       showMessage("forget already in progress");
       return;
@@ -547,6 +559,10 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
       showMessage("restart already in progress");
       return;
     }
+    if (bulkRestarting) {
+      showMessage("bulk restart already in progress");
+      return;
+    }
     if (openingSession) {
       showMessage("open already in progress");
       return;
@@ -566,6 +582,45 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
     render();
   }
 
+  function openBulkRestartChoice(): void {
+    helpOpen = false;
+    if (bulkRestarting) {
+      showMessage("bulk restart already in progress");
+      return;
+    }
+    if (openingSession) {
+      showMessage("open already in progress");
+      return;
+    }
+    if (restartingSession) {
+      showMessage("restart already in progress");
+      return;
+    }
+    if (forgettingSession) {
+      showMessage("forget already in progress");
+      return;
+    }
+    if (!lastData) {
+      showMessage("bulk restart unavailable: dashboard not loaded");
+      return;
+    }
+
+    const plan = planBulkRestart({
+      visibleTicketIds: visibleTicketIds(),
+      selectedTicketId: dashboardState.selectedTicketId,
+      sessionsByTicketId: lastData.sessionsByTicketId,
+    });
+    if (plan.targets.length === 0) {
+      const busy = plan.skipped.filter((skip) => skip.reason === "busy").length;
+      showMessage(busy > 0 ? `bulk restart unavailable: skipped ${busy} busy affected ${busy === 1 ? "session" : "sessions"}` : "bulk restart unavailable: no stale/apply-needed sessions in visible tickets");
+      return;
+    }
+
+    bulkRestartPlan = plan;
+    footer = { type: "bulk-restart", plan };
+    render();
+  }
+
   function openForgetChoice(): void {
     helpOpen = false;
     if (forgettingSession) {
@@ -578,6 +633,10 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
     }
     if (restartingSession) {
       showMessage("restart already in progress");
+      return;
+    }
+    if (bulkRestarting) {
+      showMessage("bulk restart already in progress");
       return;
     }
     const ticket = selectedTicket();
@@ -736,6 +795,62 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
         restartTargetId = undefined;
         showMessage(sessionActionErrorMessage("restart", error));
       });
+  }
+
+  function handleBulkRestartInput(char: string): void {
+    if (footer.type !== "bulk-restart" || bulkRestarting) return;
+    if (char === "\u001b" || char === "n") {
+      footer = { type: "normal" };
+      bulkRestartPlan = undefined;
+      render();
+      return;
+    }
+    if (char === "\r" || char === "\n") {
+      footer = { ...footer, error: "press y to confirm" };
+      render();
+      return;
+    }
+    if (char === "y") bulkRestartAffectedSessions();
+  }
+
+  function bulkRestartAffectedSessions(): void {
+    const plan = bulkRestartPlan;
+    if (!plan || plan.targets.length === 0) {
+      showMessage("bulk restart unavailable: no stale/apply-needed sessions in visible tickets");
+      return;
+    }
+
+    bulkRestarting = true;
+    footer = { type: "message", message: `bulk restarting ${plan.targets.length} ${plan.targets.length === 1 ? "ticket" : "tickets"}...` };
+    render();
+    void (async () => {
+      const failures: Array<{ target: BulkRestartTarget; error: string }> = [];
+      const successes: BulkRestartTarget[] = [];
+      for (const target of plan.targets) {
+        try {
+          await restartTicket({
+            cwd: options.cwd,
+            ticketId: target.ticketId,
+            mode: target.mode,
+            activate: false,
+            insideTmux: Boolean(env.TMUX),
+            dashboardCommand,
+            env,
+          });
+          successes.push(target);
+        } catch (error) {
+          failures.push({ target, error: errorMessage(error) });
+        }
+      }
+      await requestLoad();
+      bulkRestarting = false;
+      bulkRestartPlan = undefined;
+      showMessage(bulkRestartResultMessage({ successes, failures, skippedBusy: plan.skipped.filter((skip) => skip.reason === "busy").length }));
+    })().catch((error: unknown) => {
+      bulkRestarting = false;
+      bulkRestartPlan = undefined;
+      showMessage(`bulk restart failed: ${errorMessage(error)}`);
+    });
   }
 
   function handleForgetInput(char: string): void {
@@ -1206,6 +1321,12 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
     return maxPriority + 1;
   }
 
+  function visibleTicketIds(): string[] {
+    if (!lastData) return [];
+    const view = resolveDashboardView(lastData.snapshot, dashboardState, optionsFromData(lastData));
+    return view.epics.flatMap((epic) => epic.tickets.map((ticket) => ticket.id));
+  }
+
   function selectedWorkflowTicket() {
     const ticketId = dashboardState.selectedTicketId;
     if (!ticketId) return undefined;
@@ -1453,6 +1574,22 @@ function projectName(cwd: string): string {
 
 function sendResultMessage(result: SendPromptToTicketSessionResult): string {
   return result.sent ? `sent → ${result.ticketId}` : `not sent: ${result.reason}${result.status ? ` (${result.status})` : ""}`;
+}
+
+function bulkRestartResultMessage(input: { successes: BulkRestartTarget[]; failures: Array<{ target: BulkRestartTarget; error: string }>; skippedBusy: number }): string {
+  const successCount = input.successes.length;
+  const failureCount = input.failures.length;
+  const resumeCount = input.successes.filter((target) => target.mode === "resume").length;
+  const newCount = input.successes.filter((target) => target.mode === "new-conversation").length;
+  const skipped = input.skippedBusy > 0 ? `; skipped ${input.skippedBusy} busy` : "";
+
+  if (failureCount === 0) {
+    return `bulk restart: restarted ${successCount} ${successCount === 1 ? "ticket" : "tickets"} (${resumeCount} resume, ${newCount} new)${skipped}`;
+  }
+
+  const failureSummary = input.failures.map((failure) => `${failure.target.ticketId}: ${failure.error}`).join("; ");
+  if (successCount === 0) return `bulk restart: no tickets restarted; failed ${failureCount} (${failureSummary})${skipped}`;
+  return `bulk restart: restarted ${successCount}, failed ${failureCount} (${failureSummary})${skipped}`;
 }
 
 function workflowDispatchResultMessage(result: DispatchWorkflowActionResult): string {

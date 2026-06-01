@@ -263,6 +263,7 @@ test("workflow dashboard styled render paints dark chrome, surface, cards, and s
   assert.match(stripped, /●────●────○────○────○────○/);
   assert.match(stripped, /Enter open/);
   assert.match(stripped, /r restart/);
+  assert.match(stripped, /R bulk/);
   assert.match(stripped, /f forget/);
   assert.match(stripped, /w workflow/);
   assert.doesNotMatch(stripped, /spawn agent|r refresh/i);
@@ -300,6 +301,7 @@ test("workflow dashboard render includes top strip, footer, and resize banners",
   assert.match(footer, /c completed/);
   assert.match(footer, /Enter open/);
   assert.match(footer, /r restart/);
+  assert.match(footer, /R bulk/);
   assert.match(footer, /f forget/);
   assert.match(footer, /n new/);
   assert.match(footer, /o artifact/);
@@ -316,6 +318,7 @@ test("workflow dashboard render includes top strip, footer, and resize banners",
 
   const compactFooter = renderWorkflowDashboard({ snapshot, columns: 120, rows: 30 }).split("\n").at(-1) ?? "";
   assert.match(compactFooter, /\/ find/);
+  assert.match(compactFooter, /R bulk/);
   assert.match(compactFooter, /m/);
   assert.match(compactFooter, /q quit/);
   assert.equal(visibleWidth(compactFooter), 120);
@@ -356,7 +359,7 @@ test("workflow dashboard render shows help and legends only on supported layouts
     assert.match(output, /q\/Ctrl-C quit/);
     assert.match(output, /n new ticket/);
     assert.match(output, /o open selected plan\/archive artifact/);
-    assert.match(output, /Session: Enter open\/switch · r restart\/resume\/new · f forget stale session/);
+    assert.match(output, /Session: Enter open\/switch · r restart selected · R bulk affected · f forget stale session/);
     assert.match(output, /p send live session/);
     assert.match(output, /w workflow step/);
     assert.match(output, /Workflow: w next · tab\/↑↓ action · optional msg · enter send · y confirm commit · esc cancel/);
@@ -364,7 +367,8 @@ test("workflow dashboard render shows help and legends only on supported layouts
     assert.match(output, /s skills/);
     assert.match(output, /m mcp/);
     assert.match(output, /Send: enter send · esc cancel/);
-    assert.match(output, /Restart: r\/enter resume saved history · n new conversation · esc cancel/);
+    assert.match(output, /Restart: r\/enter resume · n new conversation · esc cancel/);
+    assert.match(output, /Bulk restart: R summary · y confirm · n\/esc cancel · running\/starting skipped/);
     assert.match(output, /Picker: ↑\/↓ or j\/k move/);
     assert.match(output, /type filter/);
     assert.match(output, /enter apply · esc cancel/);
@@ -585,6 +589,35 @@ test("workflow dashboard render supports footer forget confirmation", () => {
   assert.match(footer, /artifacts preserved/);
   assert.match(footer, /n cancel/);
   assert.match(footer, /esc cancel/);
+  assert.doesNotMatch(footer, /enter/);
+});
+
+test("workflow dashboard render supports footer bulk restart confirmation", () => {
+  const snapshot = buildWorkflowSnapshot(fixtureTickets, { showCompleted: true });
+
+  const output = renderWorkflowDashboard({
+    snapshot,
+    columns: 150,
+    rows: 20,
+    footer: {
+      type: "bulk-restart",
+      plan: {
+        targets: [
+          { ticketId: "dash-002", mode: "resume", reasons: ["skills"] },
+          { ticketId: "sess-009", mode: "new-conversation", reasons: ["mcp"] },
+        ],
+        skipped: [{ ticketId: "dash-003", reason: "busy", status: "running" }],
+      },
+    },
+  });
+  const footer = stripAnsi(output.split("\n").at(-1) ?? "");
+
+  assert.match(footer, /bulk restart 2 tickets/);
+  assert.match(footer, /resume dash-002/);
+  assert.match(footer, /new sess-009/);
+  assert.match(footer, /skip 1 busy/);
+  assert.match(footer, /y confirm/);
+  assert.match(footer, /n\/esc cancel/);
   assert.doesNotMatch(footer, /enter/);
 });
 

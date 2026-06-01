@@ -120,6 +120,7 @@ Implemented normal-mode keys:
 | `x` | Clear active ticket filters. |
 | `Enter` | Open, switch to, or attach the selected ticket's Pi/tmux session. |
 | `r` | Open restart choices for the selected ticket: resume saved Pi history or start a new conversation. |
+| `R` | Confirm bulk restart of visible affected stale/apply-needed main sessions; skips running/starting sessions and subagent rows. |
 | `f` | Forget the selected ticket session after explicit confirmation: stop live tmux when present and clear only operational session/heartbeat state. |
 | `n` | Open a footer form to create a new pending workflow ticket. |
 | `o` | Open the selected ticket's artifact in `$VISUAL` or `$EDITOR`, preferring an active plan and otherwise an archive/history artifact. |
@@ -199,7 +200,7 @@ Skills/MCP picker mode:
 | Enter | Apply the selection. |
 | Esc | Cancel. |
 
-The live TUI hides the terminal cursor while it owns the terminal and restores it on exit. Enter and `r` use the same safe session open/restart behavior as the CLI helpers, temporarily release raw terminal control when attaching outside tmux, and return from ticket sessions to the dashboard with `Ctrl-Q` inside tmux. The `f` forget action is deliberately confirmation-gated because it looks destructive: only `y` confirms, Enter does not, and the confirmed cleanup clears operational `session.json`/`heartbeat.json` state while preserving `features.yaml`, plans, history, and ticket scratch artifacts. The `o` artifact shortcut uses the same safe artifact action resolution as the CLI helpers and leaves artifact paths in the right-pane `ARTIFACTS` section rather than duplicating them in footer messages. When a selected epic has more tickets than fit in the terminal, the middle pane keeps the selected ticket visible and shows a concise `showing start-end/total` overflow affordance with hidden counts.
+The live TUI hides the terminal cursor while it owns the terminal and restores it on exit. Enter and `r` use the same safe session open/restart behavior as the CLI helpers, temporarily release raw terminal control when attaching outside tmux, and return from ticket sessions to the dashboard with `Ctrl-Q` inside tmux. Uppercase `R` is separate from selected-ticket `r`: it requires `y` confirmation, restarts only visible affected/stale main sessions without switching away from the dashboard, skips running/starting sessions, reports per-ticket failures, and does not retry a failed resume as a new conversation. The `f` forget action is deliberately confirmation-gated because it looks destructive: only `y` confirms, Enter does not, and the confirmed cleanup clears operational `session.json`/`heartbeat.json` state while preserving `features.yaml`, plans, history, and ticket scratch artifacts. The `o` artifact shortcut uses the same safe artifact action resolution as the CLI helpers and leaves artifact paths in the right-pane `ARTIFACTS` section rather than duplicating them in footer messages. When a selected epic has more tickets than fit in the terminal, the middle pane keeps the selected ticket visible and shows a concise `showing start-end/total` overflow affordance with hidden counts.
 
 ## CLI command reference
 

@@ -1220,7 +1220,7 @@
     and all durable ticket workflow artifacts remain intact.
   plan_file: agent-work/history/20260601_sess-008_forget_stale_sessions.md
 - id: sess-009
-  status: pending
+  status: done
   title: Bulk restart stale ticket sessions
   description: User can restart multiple ticket sessions from the dashboard when Skills,
     MCP, or theme state changed, with safer defaults than Agent Hub's broad restart-all.
@@ -1229,7 +1229,7 @@
   - dash-014
   - sess-003
   created_at: '2026-06-01'
-  completed_at: null
+  completed_at: '2026-06-01'
   epic: sess
   discovered_from: Agent Hub supports restart all; wf-pi likely needs a narrower bulk
     restart for stale ticket sessions, especially after project Skills/MCP changes.
@@ -1253,6 +1253,7 @@
   it_works_when: After changing project Skills or MCP, the dashboard can restart the
     affected ticket sessions in one confirmed action, preserving saved Pi histories
     where possible and reporting any tickets that could not be restarted.
+  plan_file: agent-work/history/20260601_sess-009_bulk_restart_sessions.md
 - id: dash-015
   status: done
   title: Scroll/search/filter ticket list

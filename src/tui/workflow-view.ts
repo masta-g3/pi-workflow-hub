@@ -16,6 +16,7 @@ import { box, bullets, checklist, keyValue, padInner, PaneBuilder, rule, session
 import { plainStyles, SPACING, stripAnsi, type DashboardStyles } from "./theme.js";
 import { renderTwoColumnPicker, type PickerState } from "./two-column-picker.js";
 import type { WorkflowActionId } from "../core/workflow-actions.js";
+import type { BulkRestartPlan } from "./bulk-restart.js";
 
 export interface DashboardRenderInput {
   snapshot: Parameters<typeof resolveDashboardView>[0];
@@ -55,6 +56,7 @@ export type DashboardFooterMode =
   | { type: "send"; target: string; value: string; error?: string }
   | { type: "workflow"; target: string; action: WorkflowActionId; value: string; requiresConfirmation: boolean; error?: string }
   | { type: "restart"; target: string; error?: string }
+  | { type: "bulk-restart"; plan: BulkRestartPlan; error?: string }
   | { type: "forget"; target: string; error?: string }
   | { type: "filter"; text: string; statuses: string; model: string; field: DashboardFilterField; error?: string }
   | { type: "create"; epic: string; description: string; priority: string; field: "epic" | "description" | "priority"; error?: string };
@@ -161,6 +163,10 @@ function renderFooter(columns: number, styles: DashboardStyles, footer: Dashboar
     const tail = footer.error ? `  • ${styles.error(footer.error)}` : `  • ${styles.muted("n new conversation")}  • ${styles.muted("esc cancel")}`;
     return styles.statusLineBg(fit(` restart ${footer.target}: ${styles.accent("r/enter")} ${styles.muted("resume saved history")}${tail}`, columns));
   }
+  if (footer.type === "bulk-restart") {
+    const tail = footer.error ? `  • ${styles.error(footer.error)}` : `  • ${styles.accent("y confirm")}  • ${styles.muted("n/esc cancel")}`;
+    return styles.statusLineBg(fit(` ${bulkRestartSummary(footer.plan)}${tail}`, columns));
+  }
   if (footer.type === "forget") {
     const tail = footer.error ? `  • ${styles.error(footer.error)}` : `  • ${styles.muted("n cancel")}  • ${styles.muted("esc cancel")}`;
     return styles.statusLineBg(fit(` forget ${footer.target} session? ${styles.accent("y confirm")} ${styles.muted("stop tmux + clear session state; artifacts preserved")}${tail}`, columns));
@@ -188,15 +194,16 @@ function renderFooter(columns: number, styles: DashboardStyles, footer: Dashboar
         keyHint("?", "help", styles),
         keyHint("↑↓", "move", styles),
         keyHint("←→", "epic", styles),
-        keyHint("c", "done", styles),
+        keyHint("c", "", styles),
         keyHint("/", "find", styles),
         ...(state.filtersActive ? [keyHint("x", "clear", styles)] : []),
         keyHint("Enter", "", styles),
         keyHint("r", "", styles),
+        keyHint("R", "bulk", styles),
         keyHint("f", "", styles),
         keyHint("n", "", styles),
         keyHint("o", "", styles),
-        keyHint("p", "", styles),
+        keyHint("p", "send", styles),
         keyHint("w", "", styles),
         keyHint("s", "", styles),
         keyHint("m", "", styles),
@@ -211,6 +218,7 @@ function renderFooter(columns: number, styles: DashboardStyles, footer: Dashboar
         ...(state.filtersActive ? [keyHint("x", "clear", styles)] : []),
         keyHint("Enter", "open", styles),
         keyHint("r", "restart", styles),
+        keyHint("R", "bulk", styles),
         keyHint("f", "forget", styles),
         keyHint("n", "new", styles),
         keyHint("o", "artifact", styles),
@@ -226,6 +234,22 @@ function renderFooter(columns: number, styles: DashboardStyles, footer: Dashboar
 function footerField(label: string, value: string, active: boolean, styles: DashboardStyles): string {
   const text = `${label}: ${value}${active ? "█" : ""}`;
   return active ? text : styles.dim(text);
+}
+
+function bulkRestartSummary(plan: BulkRestartPlan): string {
+  const resume = plan.targets.filter((target) => target.mode === "resume").map((target) => target.ticketId);
+  const fresh = plan.targets.filter((target) => target.mode === "new-conversation").map((target) => target.ticketId);
+  const parts = [`bulk restart ${plan.targets.length} ${plan.targets.length === 1 ? "ticket" : "tickets"}`];
+  if (resume.length > 0) parts.push(`resume ${compactIds(resume)}`);
+  if (fresh.length > 0) parts.push(`new ${compactIds(fresh)}`);
+  const busy = plan.skipped.filter((skip) => skip.reason === "busy").length;
+  if (busy > 0) parts.push(`skip ${busy} busy`);
+  return parts.join(" · ");
+}
+
+function compactIds(ids: readonly string[]): string {
+  if (ids.length <= 3) return ids.join(",");
+  return `${ids.slice(0, 3).join(",")}+${ids.length - 3}`;
 }
 
 function keyHint(key: string, label: string, styles: DashboardStyles): string {
@@ -276,17 +300,17 @@ function renderHelpBody(columns: number, rows: number, styles: DashboardStyles):
   const leftPad = Math.max(0, Math.floor((columns - width) / 2));
   const content = [
     styles.accent(" WF DASHBOARD HELP"),
-    "",
     " KEYS",
     " Normal: ↑/↓ or j/k move ticket · ←/→ move epic · c completed · q/Ctrl-C quit",
     " Filter: / filter search/status/model · x clear filters",
     " Global: ? help     n new ticket     o open selected plan/archive artifact",
-    " Session: Enter open/switch · r restart/resume/new · f forget stale session",
+    " Session: Enter open/switch · r restart selected · R bulk affected · f forget stale session",
     "         p send live session     w workflow step     s skills     m mcp",
     " Create: n new ticket · tab/↑↓ field · enter create · esc cancel",
     " Send: enter send · esc cancel · one-line prompt only",
     " Workflow: w next · tab/↑↓ action · optional msg · enter send · y confirm commit · esc cancel",
-    " Restart: r/enter resume saved history · n new conversation · esc cancel",
+    " Restart: r/enter resume · n new conversation · esc cancel",
+    " Bulk restart: R summary · y confirm · n/esc cancel · running/starting skipped",
     " Forget: y confirm stop tmux + clear session state; artifacts preserved · n/esc cancel",
     " Picker: ↑/↓ or j/k move · ←/→ or tab column · space toggle · type filter",
     "         enter apply · esc cancel",

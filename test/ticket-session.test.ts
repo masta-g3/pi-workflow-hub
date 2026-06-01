@@ -525,6 +525,32 @@ test("restartTicketSession resumes a saved Pi conversation with the existing reg
   assert.deepEqual(runner.calls, [{ command: "tmux", args: ["attach-session", "-t", record.tmuxSession] }]);
 });
 
+test("restartTicketSession can relaunch without activating the ticket tmux session", async () => {
+  const project = await tempProject();
+  const savedSession = join(project, "saved pi session.jsonl");
+  await writeFile(savedSession, "{}\n", "utf8");
+  const record = createWorkflowSessionRecord({
+    ticketId: "sess-002",
+    projectCwd: project,
+    sessionId: "session-1",
+    piSessionFile: savedSession,
+    now: 10,
+  });
+  await saveTicketSessionRegistry(project, "sess-002", { version: 1, session: { ...record, status: "stopped", updatedAt: 20 } });
+  const tmux = fakeTmux(() => ({ stdout: "", stderr: "" }));
+  const runner = fakeRunner();
+
+  await restartTicketSession(
+    { cwd: project, ticketId: "sess-002", mode: "resume", activate: false, insideTmux: false, dashboardCommand: "dashboard", now: () => 50 },
+    tmux,
+    runner,
+  );
+
+  assert.ok(tmux.calls.some((call) => call.args[0] === "new-session"));
+  assert.ok(tmux.calls.some((call) => call.args[0] === "set-option" || call.args[0] === "set"));
+  assert.deepEqual(runner.calls, []);
+});
+
 test("restartTicketSession refreshes project skills snapshot", async () => {
   const project = await tempProject();
   const docs = await makeSkill(project, "docs");
