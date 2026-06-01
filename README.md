@@ -63,6 +63,8 @@ pi -e ./dist/src/extension/index.js
 | `↑↓` / `j` / `k` | Move selected ticket within the visible epic. |
 | `←→` | Move selected epic. |
 | `c` | Toggle completed tickets. |
+| `/` | Open the compact ticket filter footer for search, status/stage, and model filters. |
+| `x` | Clear active ticket filters. |
 | `Enter` | Open, switch to, or attach the selected ticket's Pi/tmux session. |
 | `r` | Restart the selected ticket session: resume saved history or start a new conversation. |
 | `f` | Forget the selected ticket session after confirmation: stop live tmux when present and clear only operational session/heartbeat state. |

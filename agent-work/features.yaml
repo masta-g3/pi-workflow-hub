@@ -1254,7 +1254,7 @@
     affected ticket sessions in one confirmed action, preserving saved Pi histories
     where possible and reporting any tickets that could not be restarted.
 - id: dash-015
-  status: pending
+  status: done
   title: Scroll/search/filter ticket list
   description: User can scroll the dashboard ticket list within the available terminal
     height and use interactive search/filter controls without losing stable sorted
@@ -1263,7 +1263,7 @@
   depends_on:
   - dash-009
   created_at: '2026-06-01'
-  completed_at: null
+  completed_at: '2026-06-01'
   epic: dash
   discovered_from: User noticed the main middle column needs ticket-list scrolling,
     terminal-height awareness, sorting, searching, and filtering as the backlog grows.
@@ -1290,3 +1290,4 @@
     through every visible ticket, see where they are in the list, search/filter results
     from the dashboard, and keep stable ordering and selection across refreshes and
     terminal resizes.
+  plan_file: agent-work/history/20260601_dash-015_scroll_filter_list.md

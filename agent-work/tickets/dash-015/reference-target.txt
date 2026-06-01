@@ -1,0 +1,5 @@
+Reference target for dash-015:
+- Overflowing ticket lists show a concise "showing start-end/total ↑hidden ↓hidden" affordance in the ticket pane.
+- The selected ticket remains visible when navigation moves beyond the initially rendered cards.
+- Filter controls use a compact footer form for search, status/stage, and model, with Enter apply, Tab field, x clear, and Esc cancel.
+- Existing stable ticket order remains unchanged; no sort controls are introduced.

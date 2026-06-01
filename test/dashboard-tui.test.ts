@@ -1462,6 +1462,101 @@ test("dashboard TUI moves normal-mode ticket and epic selection with arrows and 
   controller.stop();
 });
 
+
+test("dashboard TUI filters tickets from a compact footer and clears in normal mode", async () => {
+  const chunks: string[] = [];
+  const input = new FakeInput();
+  const controller = startDashboardTui({
+    cwd: "/repo",
+    columns: 120,
+    rows: 34,
+    input,
+    output: { write: (chunk) => chunks.push(chunk) },
+    readData: async ({ state }) => navigationData({ ...state, selectedEpicId: state.selectedEpicId ?? "flow", selectedTicketId: state.selectedTicketId ?? "flow-007" }),
+    createWatcher: () => ({ async start() {}, stop() {} }),
+  });
+
+  try {
+    await controller.ready;
+    input.send("/");
+    assert.match(stripAnsi(chunks.at(-1) ?? ""), /filter\s+search: █/);
+
+    input.send("Second");
+    assert.match(stripAnsi(chunks.at(-1) ?? ""), /search: Second█/);
+    input.send("\r");
+    const filtered = stripAnsi(chunks.at(-1) ?? "");
+    assert.match(filtered, /filter: Second/);
+    assert.match(filtered, /TICKET flow-008/);
+    assert.doesNotMatch(filtered, /TICKET flow-007/);
+
+    input.send("/");
+    assert.match(stripAnsi(chunks.at(-1) ?? ""), /search: Second█/);
+    input.send("X");
+    input.send("\u001b");
+    assert.match(stripAnsi(chunks.at(-1) ?? ""), /filter: Second/);
+    assert.doesNotMatch(stripAnsi(chunks.at(-1) ?? ""), /SecondX/);
+
+    input.send("x");
+    const cleared = stripAnsi(chunks.at(-1) ?? "");
+    assert.doesNotMatch(cleared, /filter: Second/);
+    assert.match(cleared, /1\s+flow-007/);
+    assert.match(cleared, /TICKET flow-008/);
+  } finally {
+    controller.stop();
+  }
+});
+
+test("dashboard TUI applies status and model filters and reports invalid filter tokens", async () => {
+  const chunks: string[] = [];
+  const input = new FakeInput();
+  const controller = startDashboardTui({
+    cwd: "/repo",
+    columns: 120,
+    rows: 34,
+    input,
+    output: { write: (chunk) => chunks.push(chunk) },
+    readData: async ({ state }) => {
+      const result = navigationData({ ...state, selectedEpicId: state.selectedEpicId ?? "flow", selectedTicketId: state.selectedTicketId ?? "flow-007" });
+      result.modelByTicketId = new Map([["flow-008", "sonnet"]]);
+      return result;
+    },
+    createWatcher: () => ({ async start() {}, stop() {} }),
+  });
+
+  try {
+    await controller.ready;
+    input.send("/");
+    input.send("\t");
+    assert.match(stripAnsi(chunks.at(-1) ?? ""), /status: █/);
+    input.send("active");
+    input.send("\r");
+    assert.match(stripAnsi(chunks.at(-1) ?? ""), /filter: status:ACTIVE/);
+    assert.match(stripAnsi(chunks.at(-1) ?? ""), /TICKET flow-007/);
+
+    input.send("x");
+    input.send("/");
+    input.send("\t");
+    input.send("bogus");
+    input.send("\r");
+    assert.match(stripAnsi(chunks.at(-1) ?? ""), /unknown filter: bogus/);
+    assert.doesNotMatch(stripAnsi(chunks.at(-1) ?? ""), /filter: status:bogus/);
+
+    input.send("x");
+    input.send("/");
+    input.send("\t");
+    input.send("\t");
+    assert.match(stripAnsi(chunks.at(-1) ?? ""), /model: █/);
+    input.send("son");
+    input.send("\r");
+    const modelFiltered = stripAnsi(chunks.at(-1) ?? "");
+    assert.match(modelFiltered, /filter: model:son/);
+    assert.match(modelFiltered, /TICKET flow-008/);
+    assert.doesNotMatch(modelFiltered, /TICKET flow-007/);
+  } finally {
+    controller.stop();
+  }
+});
+
 test("dashboard TUI does not let in-flight refresh revert keyboard navigation", async () => {
   const chunks: string[] = [];
   const input = new FakeInput();

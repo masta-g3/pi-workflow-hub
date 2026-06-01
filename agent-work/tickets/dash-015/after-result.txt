@@ -1,0 +1,59 @@
+--- after: selected lower overflowing ticket remains visible ---
+╭ wf dashboard                              source: agent-work/features.yaml                           sync: —  live: 0╮
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│  EPICS                 │  EPIC: overflow                      [active]  │  TICKET overflow-010              PENDING  │
+│                        │                                                │  Overflow ticket 010 with enough           │
+│  ▎overflow         12  │  12 tickets  •  0 blocked  •  0 committed      │  description text for a realistic card     │
+│                        │                                                │                                            │
+│                        │  TICKETS (12)                                  │  ARTIFACTS                                 │
+│                        │  ────────────────────────────────────────────  │  No workflow artifacts linked              │
+│                        │  showing 10-10/12  ↑9 ↓2                       │  ────────────────────────────────────────  │
+│                        │  ╭──────────────────────────────────────────╮  │                                            │
+│                        │  │10   overflow-010   │   P10               │  │  AGENT SESSIONS (TMUX)                     │
+│                        │  │    Overflow ticket 010 with              │  │  No active session                         │
+│                        │  │    enough description text fo…           │  │  ────────────────────────────────────────  │
+│                        │  │    ●────○────○────○────○────○     PENDING│  │                                            │
+│                        │  │    I    P    E    R    F    C            │  │  METADATA                                  │
+│                        │  ╰──────────────────────────────────────────╯  │  Priority P10                              │
+│                        │                                                │  Created —                    Completed —  │
+╰ ? help     ↑↓ move     ←→ epic     c done     / find     Enter     r     f     n     o    p    w    s    m    q quit ╯
+
+--- after: compact filter footer ---
+╭ wf dashboard                              source: agent-work/features.yaml                           sync: —  live: 0╮
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│  EPICS                 │  EPIC: overflow                      [active]  │  TICKET overflow-010              PENDING  │
+│                        │                                                │  Overflow ticket 010 with enough           │
+│  ▎overflow         12  │  12 tickets  •  0 blocked  •  0 committed      │  description text for a realistic card     │
+│                        │                                                │                                            │
+│                        │  TICKETS (12)                                  │  ARTIFACTS                                 │
+│                        │  ────────────────────────────────────────────  │  No workflow artifacts linked              │
+│                        │  showing 10-10/12  ↑9 ↓2                       │  ────────────────────────────────────────  │
+│                        │  ╭──────────────────────────────────────────╮  │                                            │
+│                        │  │10   overflow-010   │   P10               │  │  AGENT SESSIONS (TMUX)                     │
+│                        │  │    Overflow ticket 010 with              │  │  No active session                         │
+│                        │  │    enough description text fo…           │  │  ────────────────────────────────────────  │
+│                        │  │    ●────○────○────○────○────○     PENDING│  │                                            │
+│                        │  │    I    P    E    R    F    C            │  │  METADATA                                  │
+│                        │  ╰──────────────────────────────────────────╯  │  Priority P10                              │
+│                        │                                                │  Created —                    Completed —  │
+╰ filter  search: overflow   status: pending█   model:   • tab field  • enter apply  • x clear  • esc cancel           ╯
+
+--- after: no-match filter state remains readable ---
+╭ wf dashboard                              source: agent-work/features.yaml         sync: —  live: 0  filter: no-match╮
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│  EPICS                 │  EPIC: —                                       │  TICKET —                                  │
+│                        │                                                │  No visible tickets                        │
+│  No epics match        │  0 tickets                                     │                                            │
+│  filter                │                                                │  ARTIFACTS                                 │
+│                        │  No epics match filter                         │  No workflow artifacts linked              │
+│                        │  No visible tickets                            │                                            │
+│                        │                                                │  AGENT SESSIONS (TMUX)                     │
+│                        │                                                │  No active session                         │
+│                        │                                                │                                            │
+│                        │                                                │  METADATA                                  │
+│                        │                                                │  —                                         │
+│                        │                                                │                                            │
+│                        │                                                │                                            │
+│                        │                                                │                                            │
+│                        │                                                │                                            │
+╰ ? help    ↑↓ move    ←→ epic    c done    / find    x clear    Enter    r    f    n    o    p    w    s   m   q quit ╯

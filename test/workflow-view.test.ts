@@ -95,6 +95,21 @@ const detailSessionsByTicketId: Record<string, DashboardTicketSessionRow[]> = {
   ],
 };
 
+
+function overflowingTickets(count = 12): FeatureTicket[] {
+  return Array.from({ length: count }, (_, index) => {
+    const number = String(index + 1).padStart(3, "0");
+    return {
+      id: `overflow-${number}`,
+      status: index === 0 ? "in_progress" : "pending",
+      description: `Overflow ticket ${number} with enough description text for a realistic card`,
+      priority: index + 1,
+      depends_on: [],
+      epic: "overflow",
+    };
+  });
+}
+
 const fixtureTickets: FeatureTicket[] = [
   {
     id: "dash-001",
@@ -250,7 +265,7 @@ test("workflow dashboard styled render paints dark chrome, surface, cards, and s
   assert.match(stripped, /r restart/);
   assert.match(stripped, /f forget/);
   assert.match(stripped, /w workflow/);
-  assert.doesNotMatch(stripped, /spawn agent|\/filter|r refresh/i);
+  assert.doesNotMatch(stripped, /spawn agent|r refresh/i);
 });
 
 const semanticStyles: DashboardStyles = {
@@ -294,9 +309,17 @@ test("workflow dashboard render includes top strip, footer, and resize banners",
   assert.match(footer, /m mcp/);
   assert.match(footer, /q\/Ctrl-C quit/);
   assert.doesNotMatch(footer, /n create/);
-  assert.doesNotMatch(footer, /\/ filter/);
+  assert.match(footer, /\/ filter/);
+  assert.doesNotMatch(footer, /x clear/);
   assert.doesNotMatch(footer, /spawn agent/);
   assert.doesNotMatch(footer, /r refresh/);
+
+  const compactFooter = renderWorkflowDashboard({ snapshot, columns: 120, rows: 30 }).split("\n").at(-1) ?? "";
+  assert.match(compactFooter, /\/ find/);
+  assert.match(compactFooter, /m/);
+  assert.match(compactFooter, /q quit/);
+  assert.equal(visibleWidth(compactFooter), 120);
+  assert.doesNotMatch(compactFooter, /…/);
 
   assert.match(renderWorkflowDashboard({ snapshot, columns: 44, rows: 10 }), /Resize wider/);
   assert.match(renderWorkflowDashboard({ snapshot, columns: 80, rows: 10 }), /Resize taller/);
@@ -309,9 +332,7 @@ test("workflow dashboard render includes top strip, footer, and resize banners",
 });
 
 function assertNoFalseDashboardKeyHints(output: string): void {
-  assert.doesNotMatch(output, /\/ filter/);
   assert.doesNotMatch(output, /n create/);
-
 }
 
 test("workflow dashboard render shows help and legends only on supported layouts", () => {
@@ -330,6 +351,8 @@ test("workflow dashboard render shows help and legends only on supported layouts
     assert.match(output, /↑\/↓ or j\/k move ticket/);
     assert.match(output, /←\/→ move epic/);
     assert.match(output, /c completed/);
+    assert.match(output, /\/ filter search\/status\/model/);
+    assert.match(output, /x clear filters/);
     assert.match(output, /q\/Ctrl-C quit/);
     assert.match(output, /n new ticket/);
     assert.match(output, /o open selected plan\/archive artifact/);
@@ -594,6 +617,35 @@ test("workflow dashboard render supports footer workflow dispatch", () => {
   assert.doesNotMatch(commitFooter, /enter send/);
 });
 
+
+test("workflow dashboard render supports compact filter footer", () => {
+  const snapshot = buildWorkflowSnapshot(fixtureTickets, { showCompleted: true });
+
+  const output = renderWorkflowDashboard({
+    snapshot,
+    columns: 150,
+    rows: 20,
+    footer: { type: "filter", text: "api", statuses: "pending,blocked", model: "opus", field: "statuses" },
+  });
+  const footer = stripAnsi(output.split("\n").at(-1) ?? "");
+  assert.match(footer, /filter/);
+  assert.match(footer, /search: api/);
+  assert.match(footer, /status: pending,blocked█/);
+  assert.match(footer, /model: opus/);
+  assert.match(footer, /tab field/);
+  assert.match(footer, /enter apply/);
+  assert.match(footer, /x clear/);
+  assert.match(footer, /esc cancel/);
+
+  const error = renderWorkflowDashboard({
+    snapshot,
+    columns: 120,
+    rows: 20,
+    footer: { type: "filter", text: "", statuses: "bogus", model: "", field: "statuses", error: "unknown filter: bogus" },
+  });
+  assert.match(stripAnsi(error.split("\n").at(-1) ?? ""), /unknown filter: bogus/);
+});
+
 test("workflow dashboard render supports footer send prompt and messages", () => {
   const snapshot = buildWorkflowSnapshot(fixtureTickets, { showCompleted: true });
 
@@ -666,6 +718,65 @@ test("workflow dashboard render creates xl and lg three-pane dashboard cards", (
   assert.match(lg, /TICKET dash-002/);
   assert.match(lg, /╭─+/);
   assert.match(lg, /AGENT SESSIONS/);
+});
+
+
+test("workflow dashboard render keeps selected overflowing ticket visible with a scroll affordance", () => {
+  const snapshot = buildWorkflowSnapshot(overflowingTickets());
+
+  const firstLines = renderWorkflowDashboardLines({
+    snapshot,
+    columns: 120,
+    rows: 18,
+    selectedEpicId: "overflow",
+    selectedTicketId: "overflow-001",
+  });
+  const first = stripAnsi(firstLines.join("\n"));
+  assert.equal(firstLines.length, 18);
+  assert.equal(firstLines.every((line) => visibleWidth(line) === 120), true);
+  assert.match(first, /1\s+overflow-001/);
+  assert.match(first, /showing \d+-\d+\/12/);
+  assert.match(first, /↓\d+/);
+  assert.doesNotMatch(first, /12\s+overflow-012/);
+
+  const lowerLines = renderWorkflowDashboardLines({
+    snapshot,
+    columns: 120,
+    rows: 18,
+    selectedEpicId: "overflow",
+    selectedTicketId: "overflow-010",
+  });
+  const lower = stripAnsi(lowerLines.join("\n"));
+  assert.equal(lowerLines.length, 18);
+  assert.equal(lowerLines.every((line) => visibleWidth(line) === 120), true);
+  assert.match(lower, /10\s+overflow-010/);
+  assert.match(lower, /showing \d+-\d+\/12/);
+  assert.match(lower, /↑\d+/);
+  assert.doesNotMatch(lower, /1\s+overflow-001/);
+});
+
+test("workflow dashboard render derives the overflowing ticket viewport from current rows", () => {
+  const snapshot = buildWorkflowSnapshot(overflowingTickets());
+
+  const short = stripAnsi(renderWorkflowDashboard({
+    snapshot,
+    columns: 120,
+    rows: 18,
+    selectedEpicId: "overflow",
+    selectedTicketId: "overflow-010",
+  }));
+  const tall = stripAnsi(renderWorkflowDashboard({
+    snapshot,
+    columns: 120,
+    rows: 34,
+    selectedEpicId: "overflow",
+    selectedTicketId: "overflow-010",
+  }));
+
+  assert.match(short, /10\s+overflow-010/);
+  assert.match(tall, /10\s+overflow-010/);
+  assert.match(short, /showing \d+-\d+\/12/);
+  assert.match(tall, /showing \d+-\d+\/12/);
 });
 
 test("workflow dashboard render marks clipped ticket description previews", () => {

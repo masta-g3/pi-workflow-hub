@@ -3,13 +3,13 @@ import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import { DASHBOARD_SESSION_NAME, ticketSessionDisplayTitle } from "../core/names.js";
 import { formatSyncLabel, initialRefreshState, reduceRefreshState, type RefreshState } from "../core/refresh.js";
 import { blank, fit } from "../tui/layout.js";
-import { defaultDashboardState, reduceDashboardState, resolveDashboardView, type DashboardAction, type DashboardState, type DashboardTicketSessionRow, type ResolveDashboardViewOptions } from "../tui/dashboard-state.js";
+import { defaultDashboardState, reduceDashboardState, resolveDashboardView, type DashboardAction, type DashboardState, type DashboardStatusFilter, type DashboardTicketSessionRow, type ResolveDashboardViewOptions } from "../tui/dashboard-state.js";
 import { createFeatureTicket } from "../core/feature-mutations.js";
 import type { TicketArtifactAction } from "../core/artifacts.js";
 import { UNGROUPED_EPIC } from "../core/features.js";
 import { sendPromptToTicketSession, isSendableSessionStatus, type SendPromptToTicketSessionResult } from "./session-send.js";
 import { dispatchWorkflowAction, type DispatchWorkflowActionResult } from "./workflow-dispatch.js";
-import { renderWorkflowDashboard, type DashboardFooterMode } from "../tui/workflow-view.js";
+import { renderWorkflowDashboard, type DashboardFilterField, type DashboardFooterMode } from "../tui/workflow-view.js";
 import { WORKFLOW_ACTIONS, defaultWorkflowActionForStage, getWorkflowActionDefinition, type WorkflowActionId } from "../core/workflow-actions.js";
 import { dashboardStyles, dashboardThemeKey, loadEffectiveDashboardTheme, type DashboardStyles, type DashboardTheme } from "../tui/theme.js";
 import { listSkillPool, type SkillCatalogEntry } from "../skills/catalog.js";
@@ -388,6 +388,7 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
       if (picker) handlePickerInput(token);
       else if (footer.type === "send") handleSendInput(token);
       else if (footer.type === "workflow") handleWorkflowInput(token);
+      else if (footer.type === "filter") handleFilterInput(token);
       else if (footer.type === "create") handleCreateInput(token);
       else if (footer.type === "restart") handleRestartInput(token);
       else if (footer.type === "forget") handleForgetInput(token);
@@ -440,6 +441,14 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
     }
     if (char === "c") {
       toggleCompletedVisibility();
+      return;
+    }
+    if (char === "/") {
+      openFilterFooter();
+      return;
+    }
+    if (char === "x") {
+      clearDashboardFilters();
       return;
     }
     if (char === "n") {
@@ -855,6 +864,92 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
     }
   }
 
+  function openFilterFooter(): void {
+    helpOpen = false;
+    const filter = dashboardState.filter;
+    footer = {
+      type: "filter",
+      text: filter.text,
+      statuses: filter.statuses.map(filterStatusInputLabel).join(","),
+      model: filter.model,
+      field: "text",
+    };
+    render();
+  }
+
+  function handleFilterInput(char: string): void {
+    if (footer.type !== "filter") return;
+    if (char === "\u001b") {
+      footer = { type: "normal" };
+      render();
+      return;
+    }
+    if (char === "x") {
+      clearDashboardFilters();
+      return;
+    }
+    if (char === "\t" || char === "\u001b[B") {
+      footer = { ...footer, field: nextFilterField(footer.field, 1), error: undefined };
+      render();
+      return;
+    }
+    if (char === "\u001b[A") {
+      footer = { ...footer, field: nextFilterField(footer.field, -1), error: undefined };
+      render();
+      return;
+    }
+    if (char === "\r" || char === "\n") {
+      submitFilter();
+      return;
+    }
+    if (char === "\u007f" || char === "\b") {
+      footer = updateFilterField(footer, [...filterFieldValue(footer)].slice(0, -1).join(""));
+      render();
+      return;
+    }
+    if (char >= " " && char !== "\u007f") {
+      footer = updateFilterField(footer, `${filterFieldValue(footer)}${char}`);
+      render();
+    }
+  }
+
+  function submitFilter(): void {
+    if (footer.type !== "filter") return;
+    if (!lastData) {
+      showMessage("filter unavailable: dashboard not loaded");
+      return;
+    }
+
+    const parsed = parseDashboardStatusFilters(footer.statuses);
+    if (parsed.error) {
+      footer = { ...footer, field: "statuses", error: parsed.error };
+      render();
+      return;
+    }
+
+    const next = {
+      ...dashboardState,
+      filter: {
+        text: footer.text.trim(),
+        statuses: parsed.statuses,
+        model: footer.model.trim(),
+      },
+    };
+    dashboardState = resolveDashboardView(lastData.snapshot, next, dashboardOptions()).state;
+    footer = { type: "normal" };
+    render();
+  }
+
+  function clearDashboardFilters(): void {
+    if (!lastData) {
+      dashboardState = { ...dashboardState, filter: { ...defaultDashboardState.filter } };
+    } else {
+      dashboardState = reduceDashboardState(lastData.snapshot, dashboardState, { type: "clearFilters" }, dashboardOptions());
+    }
+    footer = { type: "normal" };
+    render();
+  }
+
   function handleCreateInput(char: string): void {
     if (footer.type !== "create" || creating) return;
     if (char === "\u001b") {
@@ -1170,6 +1265,62 @@ export async function runDashboardTui(input: RunDashboardTuiInput): Promise<void
     process.off("SIGTERM", requestStop);
   }
 }
+
+function nextFilterField(field: DashboardFilterField, delta: 1 | -1): DashboardFilterField {
+  const fields = ["text", "statuses", "model"] as const;
+  const index = fields.indexOf(field);
+  return fields[(index + delta + fields.length) % fields.length] ?? field;
+}
+
+function filterFieldValue(footer: Extract<DashboardFooterMode, { type: "filter" }>): string {
+  if (footer.field === "text") return footer.text;
+  if (footer.field === "statuses") return footer.statuses;
+  return footer.model;
+}
+
+function updateFilterField(footer: Extract<DashboardFooterMode, { type: "filter" }>, value: string): Extract<DashboardFooterMode, { type: "filter" }> {
+  if (footer.field === "text") return { ...footer, text: value, error: undefined };
+  if (footer.field === "statuses") return { ...footer, statuses: value, error: undefined };
+  return { ...footer, model: value, error: undefined };
+}
+
+function filterStatusInputLabel(status: DashboardStatusFilter): string {
+  if (status === "in_progress") return "active";
+  if (status === "done") return "committed";
+  return status;
+}
+
+function parseDashboardStatusFilters(input: string): { statuses: DashboardStatusFilter[]; error?: string } {
+  const statuses: DashboardStatusFilter[] = [];
+  const seen = new Set<DashboardStatusFilter>();
+  for (const token of input.split(/[\s,]+/).map((value) => value.trim()).filter(Boolean)) {
+    const status = FILTER_STATUS_ALIASES[token.toLowerCase()];
+    if (!status) return { statuses: [], error: `unknown filter: ${token}` };
+    if (!seen.has(status)) {
+      seen.add(status);
+      statuses.push(status);
+    }
+  }
+  return { statuses };
+}
+
+const FILTER_STATUS_ALIASES: Record<string, DashboardStatusFilter> = {
+  pending: "pending",
+  active: "in_progress",
+  in_progress: "in_progress",
+  done: "done",
+  committed: "done",
+  abandoned: "abandoned",
+  superseded: "superseded",
+  blocked: "blocked",
+  init: "init",
+  prime: "prime",
+  plan: "plan",
+  execute: "execute",
+  review: "review",
+  reflect: "reflect",
+  commit: "commit",
+};
 
 function nextCreateField(field: "epic" | "description" | "priority", delta: 1 | -1): "epic" | "description" | "priority" {
   const fields = ["epic", "description", "priority"] as const;

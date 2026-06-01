@@ -12,7 +12,7 @@ import {
   type ResolveDashboardViewOptions,
 } from "./dashboard-state.js";
 import { blank, fit, solveDashboardLayout, type ThreePaneLayout } from "./layout.js";
-import { box, bullets, checklist, keyValue, padInner, PaneBuilder, sessionTableWidths, splitRow, table, timelineBadge, timelineLabels, timelineNodes, wrapInner, type TimelineSpec } from "./compose.js";
+import { box, bullets, checklist, keyValue, padInner, PaneBuilder, rule, sessionTableWidths, splitRow, table, timelineBadge, timelineLabels, timelineNodes, wrapInner, type TimelineSpec } from "./compose.js";
 import { plainStyles, SPACING, stripAnsi, type DashboardStyles } from "./theme.js";
 import { renderTwoColumnPicker, type PickerState } from "./two-column-picker.js";
 import type { WorkflowActionId } from "../core/workflow-actions.js";
@@ -47,6 +47,8 @@ export interface DashboardPickerMode {
   message?: string;
 }
 
+export type DashboardFilterField = "text" | "statuses" | "model";
+
 export type DashboardFooterMode =
   | { type: "normal" }
   | { type: "message"; message: string }
@@ -54,6 +56,7 @@ export type DashboardFooterMode =
   | { type: "workflow"; target: string; action: WorkflowActionId; value: string; requiresConfirmation: boolean; error?: string }
   | { type: "restart"; target: string; error?: string }
   | { type: "forget"; target: string; error?: string }
+  | { type: "filter"; text: string; statuses: string; model: string; field: DashboardFilterField; error?: string }
   | { type: "create"; epic: string; description: string; priority: string; field: "epic" | "description" | "priority"; error?: string };
 
 export function renderWorkflowDashboard(input: DashboardRenderInput): string {
@@ -77,7 +80,7 @@ export function renderWorkflowDashboardLines(input: DashboardRenderInput): strin
   const contentLayout = framedLayout(layout, contentColumns);
   const top = renderTopStrip({ ...input, columns: contentColumns }, view, styles);
   const unsupported = !("epicWidth" in contentLayout);
-  const footer = renderFooter(contentColumns, styles, input.footer ?? { type: "normal" }, { help: input.help === true && !unsupported && !input.picker, unsupported });
+  const footer = renderFooter(contentColumns, styles, input.footer ?? { type: "normal" }, { help: input.help === true && !unsupported && !input.picker, unsupported, filtersActive: Boolean(filterSummary(view.state.filter)) });
   const body = input.picker
     ? renderPickerBody(input.picker, contentColumns, layout.rows - 2, styles)
     : unsupported
@@ -139,7 +142,7 @@ function topStripSegments(left: string, center: string, right: string, width: nu
   return ` ${left}  ${center}  ${right}`;
 }
 
-function renderFooter(columns: number, styles: DashboardStyles, footer: DashboardFooterMode, state: { help: boolean; unsupported: boolean }): string {
+function renderFooter(columns: number, styles: DashboardStyles, footer: DashboardFooterMode, state: { help: boolean; unsupported: boolean; filtersActive: boolean }): string {
   if (footer.type === "message") return styles.statusLineBg(fit(` ${styles.muted(footer.message)}`, columns));
   if (footer.type === "send") {
     const error = footer.error ? `  • ${styles.error(footer.error)}` : `  • ${styles.muted("esc cancel")}  • ${styles.muted("enter send")}`;
@@ -162,6 +165,13 @@ function renderFooter(columns: number, styles: DashboardStyles, footer: Dashboar
     const tail = footer.error ? `  • ${styles.error(footer.error)}` : `  • ${styles.muted("n cancel")}  • ${styles.muted("esc cancel")}`;
     return styles.statusLineBg(fit(` forget ${footer.target} session? ${styles.accent("y confirm")} ${styles.muted("stop tmux + clear session state; artifacts preserved")}${tail}`, columns));
   }
+  if (footer.type === "filter") {
+    const text = footerField("search", footer.text, footer.field === "text", styles);
+    const statuses = footerField("status", footer.statuses, footer.field === "statuses", styles);
+    const model = footerField("model", footer.model, footer.field === "model", styles);
+    const tail = footer.error ? `  • ${styles.error(footer.error)}` : `  • ${styles.muted("tab field")}  • ${styles.muted("enter apply")}  • ${styles.muted("x clear")}  • ${styles.muted("esc cancel")}`;
+    return styles.statusLineBg(fit(` filter  ${text}   ${statuses}   ${model}${tail}`, columns));
+  }
   if (footer.type === "create") {
     const epic = footerField("epic", footer.epic, footer.field === "epic", styles);
     const description = footerField("desc", footer.description, footer.field === "description", styles);
@@ -173,22 +183,43 @@ function renderFooter(columns: number, styles: DashboardStyles, footer: Dashboar
   if (state.help) return styles.statusLineBg(fit(` ${styles.muted("? close help")}      ${styles.muted("Esc close")}      Ctrl-C quit`, columns));
   if (state.unsupported) return styles.statusLineBg(fit(` ${styles.warning("Resize to at least 96 cols × 12 rows")}      Ctrl-C quit`, columns));
 
-  const hints = [
-    keyHint("?", "help", styles),
-    keyHint("↑↓/jk", "move", styles),
-    keyHint("←→", "epic", styles),
-    keyHint("c", "completed", styles),
-    keyHint("Enter", "open", styles),
-    keyHint("r", "restart", styles),
-    keyHint("f", "forget", styles),
-    keyHint("n", "new", styles),
-    keyHint("o", "artifact", styles),
-    keyHint("p", "send", styles),
-    keyHint("w", "workflow", styles),
-    keyHint("s", "skills", styles),
-    keyHint("m", "mcp", styles),
-    keyHint("q/Ctrl-C", "quit", styles),
-  ];
+  const hints = columns < 140
+    ? [
+        keyHint("?", "help", styles),
+        keyHint("↑↓", "move", styles),
+        keyHint("←→", "epic", styles),
+        keyHint("c", "done", styles),
+        keyHint("/", "find", styles),
+        ...(state.filtersActive ? [keyHint("x", "clear", styles)] : []),
+        keyHint("Enter", "", styles),
+        keyHint("r", "", styles),
+        keyHint("f", "", styles),
+        keyHint("n", "", styles),
+        keyHint("o", "", styles),
+        keyHint("p", "", styles),
+        keyHint("w", "", styles),
+        keyHint("s", "", styles),
+        keyHint("m", "", styles),
+        keyHint("q", "quit", styles),
+      ]
+    : [
+        keyHint("?", "help", styles),
+        keyHint("↑↓/jk", "move", styles),
+        keyHint("←→", "epic", styles),
+        keyHint("c", "completed", styles),
+        keyHint("/", "filter", styles),
+        ...(state.filtersActive ? [keyHint("x", "clear", styles)] : []),
+        keyHint("Enter", "open", styles),
+        keyHint("r", "restart", styles),
+        keyHint("f", "forget", styles),
+        keyHint("n", "new", styles),
+        keyHint("o", "artifact", styles),
+        keyHint("p", "send", styles),
+        keyHint("w", "workflow", styles),
+        keyHint("s", "skills", styles),
+        keyHint("m", "mcp", styles),
+        keyHint("q/Ctrl-C", "quit", styles),
+      ];
   return styles.statusLineBg(distributeFooterHints(hints, columns));
 }
 
@@ -198,13 +229,13 @@ function footerField(label: string, value: string, active: boolean, styles: Dash
 }
 
 function keyHint(key: string, label: string, styles: DashboardStyles): string {
-  return `${styles.accent(key)} ${styles.muted(label)}`;
+  return label ? `${styles.accent(key)} ${styles.muted(label)}` : styles.accent(key);
 }
 
 function distributeFooterHints(hints: string[], columns: number): string {
   const totalHintWidth = hints.reduce((total, hint) => total + visibleWidth(hint), 0);
   const gaps = Math.max(1, hints.length - 1);
-  const remaining = Math.max(gaps * 2, columns - totalHintWidth - 2);
+  const remaining = Math.max(gaps, columns - totalHintWidth - 2);
   const baseGap = Math.floor(remaining / gaps);
   const extra = remaining % gaps;
   const line = ` ${hints.map((hint, index) => index === hints.length - 1 ? hint : `${hint}${" ".repeat(baseGap + (index < extra ? 1 : 0))}`).join("")}`;
@@ -248,6 +279,7 @@ function renderHelpBody(columns: number, rows: number, styles: DashboardStyles):
     "",
     " KEYS",
     " Normal: ↑/↓ or j/k move ticket · ←/→ move epic · c completed · q/Ctrl-C quit",
+    " Filter: / filter search/status/model · x clear filters",
     " Global: ? help     n new ticket     o open selected plan/archive artifact",
     " Session: Enter open/switch · r restart/resume/new · f forget stale session",
     "         p send live session     w workflow step     s skills     m mcp",
@@ -258,7 +290,6 @@ function renderHelpBody(columns: number, rows: number, styles: DashboardStyles):
     " Forget: y confirm stop tmux + clear session state; artifacts preserved · n/esc cancel",
     " Picker: ↑/↓ or j/k move · ←/→ or tab column · space toggle · type filter",
     "         enter apply · esc cancel",
-    "",
     " STATUS LEGEND",
     " PENDING ready or waiting to start",
     " ACTIVE in progress",
@@ -345,15 +376,68 @@ function renderTicketPane(view: DashboardView, layout: ThreePaneLayout, styles: 
   pane.push(padInner(`${view.selectedEpic.visibleCount} tickets  •  ${blockedLabel}  •  ${styles.success(`${committedCount} committed`)}`, pane.innerWidth));
   const filter = filterSummary(view.state.filter);
   if (filter) pane.blank().push(padInner(styles.muted(`FILTER / ${filter}   ${view.totals.visibleTickets} matches`), pane.innerWidth));
-  pane.blank().heading(`TICKETS (${view.selectedEpic.visibleCount})`).rule().blank();
+  pane.blank().heading(`TICKETS (${view.selectedEpic.visibleCount})`).rule();
 
-  if (view.selectedEpic.tickets.length === 0) pane.text("No visible tickets");
-  view.selectedEpic.tickets.forEach((ticket, index) => {
-    pane.push(...renderTicketCard(ticket, layout, styles, pane.innerWidth));
-    if (index < view.selectedEpic!.tickets.length - 1) pane.blank(SPACING.cardGap).rule();
-  });
+  if (view.selectedEpic.tickets.length === 0) {
+    pane.blank().text("No visible tickets");
+    return pane.finalize(styles.card ?? styles.pane ?? ((text) => text));
+  }
+
+  const blocks = view.selectedEpic.tickets.map((ticket, index) => ({
+    ticketId: ticket.id,
+    lines: [
+      ...renderTicketCard(ticket, layout, styles, pane.innerWidth),
+      ...(index < view.selectedEpic!.tickets.length - 1 ? [...Array.from({ length: SPACING.cardGap }, () => ""), rule(pane.innerWidth, styles)] : []),
+    ],
+  }));
+  const availableRows = Math.max(0, rows - pane.lineCount);
+  const totalBlockRows = blocks.reduce((total, block) => total + block.lines.length, 0);
+  const hasOverflow = totalBlockRows > availableRows;
+  const viewport = selectTicketViewport(blocks, view.selectedTicket?.id, Math.max(0, availableRows - (hasOverflow ? 1 : 0)));
+
+  if (hasOverflow) pane.push(ticketViewportAffordance(viewport, blocks.length, pane.innerWidth, styles));
+  pane.push(...viewport.visibleBlocks.flatMap((block) => block.lines));
 
   return pane.finalize(styles.card ?? styles.pane ?? ((text) => text));
+}
+
+interface TicketBlock {
+  ticketId: string;
+  lines: string[];
+}
+
+function selectTicketViewport(blocks: TicketBlock[], selectedId: string | undefined, rows: number): { startIndex: number; visibleBlocks: TicketBlock[]; hiddenBefore: number; hiddenAfter: number } {
+  if (blocks.length === 0) return { startIndex: 0, visibleBlocks: [], hiddenBefore: 0, hiddenAfter: 0 };
+
+  const selectedIndex = Math.max(0, blocks.findIndex((block) => block.ticketId === selectedId));
+  let startIndex = selectedIndex;
+  let endIndex = selectedIndex + 1;
+  let usedRows = blocks[selectedIndex]?.lines.length ?? 0;
+
+  while (startIndex > 0 && usedRows + blocks[startIndex - 1]!.lines.length <= rows) {
+    startIndex -= 1;
+    usedRows += blocks[startIndex]!.lines.length;
+  }
+  while (endIndex < blocks.length && usedRows + blocks[endIndex]!.lines.length <= rows) {
+    usedRows += blocks[endIndex]!.lines.length;
+    endIndex += 1;
+  }
+
+  return {
+    startIndex,
+    visibleBlocks: blocks.slice(startIndex, endIndex),
+    hiddenBefore: startIndex,
+    hiddenAfter: blocks.length - endIndex,
+  };
+}
+
+function ticketViewportAffordance(viewport: ReturnType<typeof selectTicketViewport>, total: number, innerWidth: number, styles: DashboardStyles): string {
+  const first = viewport.startIndex + 1;
+  const last = viewport.startIndex + viewport.visibleBlocks.length;
+  const before = viewport.hiddenBefore > 0 ? `↑${viewport.hiddenBefore}` : "";
+  const after = viewport.hiddenAfter > 0 ? `↓${viewport.hiddenAfter}` : "";
+  const hidden = [before, after].filter(Boolean).join(" ");
+  return padInner(styles.muted(`showing ${first}-${last}/${total}${hidden ? `  ${hidden}` : ""}`), innerWidth);
 }
 
 function renderTicketCard(ticket: DashboardTicketCard, layout: ThreePaneLayout, styles: DashboardStyles, innerWidth: number): string[] {

@@ -426,3 +426,27 @@ test("dashboard selection is stable across refreshed snapshots when selected ids
   assert.deepEqual(selectedIds(view.state), { epic: "dash", ticket: "dash-ready" });
   assert.equal(view.selectedTicketMoved, false);
 });
+
+test("dashboard filter reducers preserve visible selected ids and stable sorted order", () => {
+  const full = snapshot();
+  const selected = { ...defaultDashboardState, selectedEpicId: "dash", selectedTicketId: "dash-ready" };
+
+  const narrowed = reduceDashboardState(full, selected, { type: "setFilterText", text: "dash" }, { modelByTicketId });
+  const narrowedView = resolveDashboardView(full, narrowed, { modelByTicketId });
+  assert.deepEqual(selectedIds(narrowed), { epic: "dash", ticket: "dash-ready" });
+  assert.deepEqual(
+    narrowedView.selectedEpic?.tickets.map((ticket) => ticket.id),
+    ["dash-active", "dash-ready", "dash-blocker", "dash-blocked"],
+  );
+
+  const noMatch = reduceDashboardState(full, narrowed, { type: "setModelFilter", model: "missing-model" }, { modelByTicketId });
+  assert.deepEqual(resolveDashboardView(full, noMatch, { modelByTicketId }).epics, []);
+
+  const cleared = reduceDashboardState(full, noMatch, { type: "clearFilters" }, { modelByTicketId });
+  const clearedView = resolveDashboardView(full, cleared, { modelByTicketId });
+  assert.deepEqual(selectedIds(cleared), { epic: "dash", ticket: "dash-active" });
+  assert.deepEqual(
+    clearedView.selectedEpic?.tickets.map((ticket) => ticket.id),
+    ["dash-active", "dash-ready", "dash-blocker", "dash-blocked"],
+  );
+});

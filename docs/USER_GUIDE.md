@@ -116,6 +116,8 @@ Implemented normal-mode keys:
 | `↑/↓`, `j/k` | Move selected ticket within the current visible epic. |
 | `←/→` | Move selected epic. |
 | `c` | Toggle completed visibility and refresh dashboard data so completed-only epics can appear. |
+| `/` | Open the compact ticket filter footer for search, status/stage, and model filters. |
+| `x` | Clear active ticket filters. |
 | `Enter` | Open, switch to, or attach the selected ticket's Pi/tmux session. |
 | `r` | Open restart choices for the selected ticket: resume saved Pi history or start a new conversation. |
 | `f` | Forget the selected ticket session after explicit confirmation: stop live tmux when present and clear only operational session/heartbeat state. |
@@ -137,6 +139,18 @@ Create-ticket mode:
 | Esc | Cancel. |
 
 Create fields: `epic` is the ticket id prefix and is prefilled from the selected epic unless the selection is `Ungrouped`; `desc` is required; `priority` is shown as the current epic's max priority + 1 but is only written when edited, otherwise wf-pi recomputes the default under the file lock. The new row is intentionally minimal and is appended as `pending`, with `depends_on: []`, `created_at`, and `epic` set; add dependencies, references, steps, `it_works_when`, or other metadata later in the ticket session or planning flow.
+
+Filter mode:
+
+| Key | Action |
+| --- | --- |
+| printable text / Backspace | Edit the active filter field. |
+| Tab, `↑/↓` | Cycle `search`, `status`, and `model` fields. |
+| Enter | Apply the filters. |
+| `x` | Clear filters. |
+| Esc | Cancel draft changes. |
+
+The filter preserves the dashboard's stable ticket order; it narrows the existing list rather than adding sort modes. When possible, the selected ticket stays selected by id across filtering, refreshes, and resizes; if it is hidden by the filter, the dashboard moves to the nearest visible ticket.
 
 Prompt mode:
 
@@ -185,7 +199,7 @@ Skills/MCP picker mode:
 | Enter | Apply the selection. |
 | Esc | Cancel. |
 
-The live TUI hides the terminal cursor while it owns the terminal and restores it on exit. Enter and `r` use the same safe session open/restart behavior as the CLI helpers, temporarily release raw terminal control when attaching outside tmux, and return from ticket sessions to the dashboard with `Ctrl-Q` inside tmux. The `f` forget action is deliberately confirmation-gated because it looks destructive: only `y` confirms, Enter does not, and the confirmed cleanup clears operational `session.json`/`heartbeat.json` state while preserving `features.yaml`, plans, history, and ticket scratch artifacts. The `o` artifact shortcut uses the same safe artifact action resolution as the CLI helpers and leaves artifact paths in the right-pane `ARTIFACTS` section rather than duplicating them in footer messages. Not implemented in the live TUI: text filtering.
+The live TUI hides the terminal cursor while it owns the terminal and restores it on exit. Enter and `r` use the same safe session open/restart behavior as the CLI helpers, temporarily release raw terminal control when attaching outside tmux, and return from ticket sessions to the dashboard with `Ctrl-Q` inside tmux. The `f` forget action is deliberately confirmation-gated because it looks destructive: only `y` confirms, Enter does not, and the confirmed cleanup clears operational `session.json`/`heartbeat.json` state while preserving `features.yaml`, plans, history, and ticket scratch artifacts. The `o` artifact shortcut uses the same safe artifact action resolution as the CLI helpers and leaves artifact paths in the right-pane `ARTIFACTS` section rather than duplicating them in footer messages. When a selected epic has more tickets than fit in the terminal, the middle pane keeps the selected ticket visible and shows a concise `showing start-end/total` overflow affordance with hidden counts.
 
 ## CLI command reference
 

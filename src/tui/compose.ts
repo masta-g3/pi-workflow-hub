@@ -129,6 +129,10 @@ export class PaneBuilder {
     return Math.max(0, this.spec.width - SPACING.gutter * 2);
   }
 
+  get lineCount(): number {
+    return this.lines.length;
+  }
+
   push(...inner: string[]): this {
     this.lines.push(...inner);
     return this;

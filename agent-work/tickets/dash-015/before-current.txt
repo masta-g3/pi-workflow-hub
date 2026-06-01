@@ -1,0 +1,4 @@
+Before/current baseline for dash-015:
+- The ticket pane rendered every selected-epic card and then PaneBuilder.finalize() sliced the pane to the terminal height.
+- With more cards than available rows, selected lower tickets could exist in state while their middle-column card was clipped out of view.
+- Dashboard state already had text/status/model filter fields, but the TUI exposed no compact normal-mode filter editor.
