@@ -121,6 +121,7 @@ Important boundaries:
 - `dispatch` requires an existing live session and never starts/restarts sessions.
 - `send` is separate from workflow dispatch and never mutates `lastDispatch`.
 - Dashboard `r` and `restart-ticket resume|new` are explicit selected-ticket restarts; a missing tmux session is not silently relaunched by open.
+- Dashboard `f` is explicit selected-ticket stale-state cleanup; it is confirmation-gated and clears only operational `session.json`/`heartbeat.json`, preserving feature metadata, plans, history, and ticket scratch artifacts.
 - Extension heartbeats are written only when `WF_PI_TICKET_ID` and `WF_PI_SESSION_ID` identify a workflow-owned session.
 
 ## Workflow stage and artifacts

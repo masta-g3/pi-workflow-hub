@@ -23,9 +23,12 @@ import { ticketHeartbeatPath, workflowReturnKeyStateDir } from "../core/paths.js
 import { buildPiArgs } from "../core/pi-process.js";
 import {
   createWorkflowSessionRecord,
+  emptyTicketSessionRegistry,
   loadTicketSessionRegistry,
   readWorkflowHeartbeat,
+  saveTicketSessionRegistry,
   updateTicketSessionRegistry,
+  withTicketSessionLock,
   type WorkflowSessionMcpSnapshot,
   type WorkflowSessionRecord,
   type WorkflowSessionSkillsSnapshot,
@@ -36,6 +39,7 @@ import { loadEffectiveDashboardTheme, type DashboardTheme } from "../tui/theme.j
 import {
   attachSessionArgs,
   configureTicketSessionStatusBar,
+  hasTmux,
   killSession,
   newSession,
   realTmuxExec,
@@ -57,6 +61,20 @@ export type RestartTicketSessionMode = "resume" | "new-conversation";
 
 export interface RestartTicketSessionOptions extends OpenTicketSessionOptions {
   mode: RestartTicketSessionMode;
+}
+
+export interface ForgetTicketSessionOptions {
+  cwd: string;
+  ticketId: string;
+}
+
+export interface ForgetTicketSessionResult {
+  ticketId: string;
+  hadRegistrySession: boolean;
+  tmuxAvailable: boolean;
+  stoppedTmuxSession: boolean;
+  tmuxSession?: string;
+  removedHeartbeat: boolean;
 }
 
 export interface TicketSessionRunner {
@@ -136,6 +154,38 @@ export async function restartTicketSession(
 
   await configureAndOpenTicketSession(projectRoot, ticket, record, options, exec, runner);
   return record;
+}
+
+export async function forgetTicketSession(
+  options: ForgetTicketSessionOptions,
+  exec: TmuxExec = realTmuxExec,
+): Promise<ForgetTicketSessionResult> {
+  const projectRoot = resolve(options.cwd);
+  const ticket = await findTicket(projectRoot, options.ticketId);
+
+  return withTicketSessionLock(projectRoot, ticket.id, async () => {
+    const registry = await loadTicketSessionRegistry(projectRoot, ticket.id);
+    const record = registry.session;
+    const tmuxAvailable = await hasTmux(exec);
+    let stoppedTmuxSession = false;
+
+    if (record && tmuxAvailable && await sessionExists(record.tmuxSession, exec)) {
+      await killSession(record.tmuxSession, exec);
+      stoppedTmuxSession = true;
+    }
+
+    await saveTicketSessionRegistry(projectRoot, ticket.id, emptyTicketSessionRegistry());
+    const removedHeartbeat = await removeHeartbeatIfPresent(projectRoot, ticket.id);
+
+    return {
+      ticketId: ticket.id,
+      hadRegistrySession: Boolean(record),
+      tmuxAvailable,
+      stoppedTmuxSession,
+      ...(record ? { tmuxSession: record.tmuxSession } : {}),
+      removedHeartbeat,
+    };
+  });
 }
 
 async function findTicket(projectRoot: string, ticketId: string): Promise<FeatureTicket> {
@@ -283,6 +333,18 @@ async function configureAndOpenTicketSession(
   }
 }
 
+async function removeHeartbeatIfPresent(projectRoot: string, ticketId: string): Promise<boolean> {
+  const path = ticketHeartbeatPath(projectRoot, ticketId);
+  try {
+    await stat(path);
+  } catch (error) {
+    if (isErrno(error, "ENOENT")) return false;
+    throw error;
+  }
+  await rm(path, { force: true });
+  return true;
+}
+
 async function savedPiSessionFile(record: WorkflowSessionRecord): Promise<string> {
   if (!record.piSessionFile) throw new Error(`Pi session history is not saved yet`);
   try {
@@ -352,4 +414,8 @@ function shellQuote(value: string): string {
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+function isErrno(error: unknown, code: string): boolean {
+  return typeof error === "object" && error !== null && "code" in error && error.code === code;
 }

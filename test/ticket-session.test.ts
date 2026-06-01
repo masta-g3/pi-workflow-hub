@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mkdtemp } from "node:fs/promises";
 import { test } from "node:test";
-import { openTicketSession, restartTicketSession, type TicketSessionRunner } from "../src/app/ticket-session.js";
+import { forgetTicketSession, openTicketSession, restartTicketSession, type TicketSessionRunner } from "../src/app/ticket-session.js";
 import {
   PROJECT_ROOT_ENV,
   WORKFLOW_MCP_COUNT_ENV,
@@ -305,6 +305,174 @@ test("openTicketSession marks registry error when tmux creation fails", async ()
   const registry = await loadTicketSessionRegistry(project, "sess-002");
   assert.equal(registry.session?.status, "error");
   assert.equal(registry.session?.error, "tmux create failed");
+});
+
+test("forgetTicketSession rejects unknown tickets before writing session state", async () => {
+  const project = await tempProject();
+  const tmux = fakeTmux(() => ({ stdout: "", stderr: "" }));
+
+  await assert.rejects(() => forgetTicketSession({ cwd: project, ticketId: "missing-001" }, tmux), /Unknown ticket: missing-001/);
+  await assert.rejects(() => stat(ticketSessionPath(project, "missing-001")), /ENOENT/);
+  assert.deepEqual(tmux.calls, []);
+});
+
+test("forgetTicketSession kills live tmux session and clears only session registry and heartbeat", async () => {
+  const project = await tempProject();
+  await mkdir(join(project, "agent-work", "plans"), { recursive: true });
+  await mkdir(join(project, "agent-work", "history"), { recursive: true });
+  await mkdir(join(project, "agent-work", "tickets", "sess-002", "logs"), { recursive: true });
+  const durableFiles = [
+    join(project, "agent-work", "features.yaml"),
+    join(project, "agent-work", "plans", "sess-002.md"),
+    join(project, "agent-work", "history", "sess-002-summary.md"),
+    join(project, "agent-work", "tickets", "sess-002", "notes.md"),
+    join(project, "agent-work", "tickets", "sess-002", "visual-notes.md"),
+    join(project, "agent-work", "tickets", "sess-002", "logs", "log.txt"),
+  ];
+  for (const path of durableFiles.slice(1)) await writeFile(path, "keep", "utf8");
+  const record = createWorkflowSessionRecord({ ticketId: "sess-002", projectCwd: project, sessionId: "session-1", now: 10 });
+  await saveTicketSessionRegistry(project, "sess-002", { version: 1, session: { ...record, status: "waiting", updatedAt: 20 } });
+  await writeWorkflowHeartbeat(project, "sess-002", {
+    version: 1,
+    workflowSessionId: record.id,
+    ticketId: "sess-002",
+    projectCwd: project,
+    state: "waiting",
+    stateSince: 20,
+    updatedAt: 20,
+  });
+  const tmux = fakeTmux(() => ({ stdout: "", stderr: "" }));
+
+  const result = await forgetTicketSession({ cwd: project, ticketId: "sess-002" }, tmux);
+
+  assert.deepEqual(result, {
+    ticketId: "sess-002",
+    hadRegistrySession: true,
+    tmuxAvailable: true,
+    stoppedTmuxSession: true,
+    tmuxSession: record.tmuxSession,
+    removedHeartbeat: true,
+  });
+  assert.ok(tmux.calls.some((call) => call.args[0] === "kill-session" && call.args[2] === record.tmuxSession));
+  assert.deepEqual(await loadTicketSessionRegistry(project, "sess-002"), { version: 1, session: null });
+  await assert.rejects(() => stat(ticketHeartbeatPath(project, "sess-002")), /ENOENT/);
+  for (const path of durableFiles) await stat(path);
+});
+
+test("forgetTicketSession clears stale state when tmux is unavailable", async () => {
+  const project = await tempProject();
+  const record = createWorkflowSessionRecord({ ticketId: "sess-002", projectCwd: project, sessionId: "session-1", now: 10 });
+  await saveTicketSessionRegistry(project, "sess-002", { version: 1, session: record });
+  await writeWorkflowHeartbeat(project, "sess-002", {
+    version: 1,
+    workflowSessionId: record.id,
+    ticketId: "sess-002",
+    projectCwd: project,
+    state: "error",
+    stateSince: 20,
+    updatedAt: 20,
+  });
+  const tmux = fakeTmux((call) => {
+    if (call.args[0] === "-V") throw new Error("tmux missing");
+    throw new Error("should not inspect sessions without tmux");
+  });
+
+  const result = await forgetTicketSession({ cwd: project, ticketId: "sess-002" }, tmux);
+
+  assert.equal(result.tmuxAvailable, false);
+  assert.equal(result.hadRegistrySession, true);
+  assert.equal(result.stoppedTmuxSession, false);
+  assert.deepEqual(tmux.calls, [{ command: "tmux", args: ["-V"] }]);
+  assert.deepEqual(await loadTicketSessionRegistry(project, "sess-002"), { version: 1, session: null });
+  await assert.rejects(() => stat(ticketHeartbeatPath(project, "sess-002")), /ENOENT/);
+});
+
+test("forgetTicketSession clears stale state when recorded tmux session is missing", async () => {
+  const project = await tempProject();
+  const record = createWorkflowSessionRecord({ ticketId: "sess-002", projectCwd: project, sessionId: "session-1", now: 10 });
+  await saveTicketSessionRegistry(project, "sess-002", { version: 1, session: record });
+  const tmux = fakeTmux((call) => {
+    if (call.args[0] === "has-session") throw new Error("missing");
+    return { stdout: "", stderr: "" };
+  });
+
+  const result = await forgetTicketSession({ cwd: project, ticketId: "sess-002" }, tmux);
+
+  assert.equal(result.tmuxAvailable, true);
+  assert.equal(result.hadRegistrySession, true);
+  assert.equal(result.stoppedTmuxSession, false);
+  assert.equal(result.removedHeartbeat, false);
+  assert.equal(tmux.calls.filter((call) => call.args[0] === "kill-session").length, 0);
+  assert.deepEqual(await loadTicketSessionRegistry(project, "sess-002"), { version: 1, session: null });
+});
+
+test("forgetTicketSession handles no recorded session while removing orphan heartbeat", async () => {
+  const project = await tempProject();
+  await mkdir(join(project, "agent-work", "tickets", "sess-002"), { recursive: true });
+  await writeFile(ticketHeartbeatPath(project, "sess-002"), JSON.stringify({
+    version: 1,
+    workflowSessionId: "orphan",
+    ticketId: "sess-002",
+    projectCwd: project,
+    state: "waiting",
+    stateSince: 20,
+    updatedAt: 20,
+  }), "utf8");
+  const tmux = fakeTmux(() => ({ stdout: "", stderr: "" }));
+
+  const result = await forgetTicketSession({ cwd: project, ticketId: "sess-002" }, tmux);
+
+  assert.equal(result.hadRegistrySession, false);
+  assert.equal(result.stoppedTmuxSession, false);
+  assert.equal(result.removedHeartbeat, true);
+  assert.deepEqual(tmux.calls, [{ command: "tmux", args: ["-V"] }]);
+  assert.deepEqual(await loadTicketSessionRegistry(project, "sess-002"), { version: 1, session: null });
+  await assert.rejects(() => stat(ticketHeartbeatPath(project, "sess-002")), /ENOENT/);
+});
+
+test("forgetTicketSession rejects invalid registry without clearing heartbeat", async () => {
+  const project = await tempProject();
+  await mkdir(join(project, "agent-work", "tickets", "sess-002"), { recursive: true });
+  await writeFile(ticketSessionPath(project, "sess-002"), "{", "utf8");
+  await writeFile(ticketHeartbeatPath(project, "sess-002"), JSON.stringify({
+    version: 1,
+    workflowSessionId: "orphan",
+    ticketId: "sess-002",
+    projectCwd: project,
+    state: "waiting",
+    stateSince: 20,
+    updatedAt: 20,
+  }), "utf8");
+  const tmux = fakeTmux(() => ({ stdout: "", stderr: "" }));
+
+  await assert.rejects(() => forgetTicketSession({ cwd: project, ticketId: "sess-002" }, tmux), /session\.json contains invalid JSON/);
+
+  assert.deepEqual(tmux.calls, []);
+  await stat(ticketHeartbeatPath(project, "sess-002"));
+});
+
+test("forgetTicketSession keeps registry and heartbeat when live tmux kill fails", async () => {
+  const project = await tempProject();
+  const record = createWorkflowSessionRecord({ ticketId: "sess-002", projectCwd: project, sessionId: "session-1", now: 10 });
+  await saveTicketSessionRegistry(project, "sess-002", { version: 1, session: record });
+  await writeWorkflowHeartbeat(project, "sess-002", {
+    version: 1,
+    workflowSessionId: record.id,
+    ticketId: "sess-002",
+    projectCwd: project,
+    state: "waiting",
+    stateSince: 20,
+    updatedAt: 20,
+  });
+  const tmux = fakeTmux((call) => {
+    if (call.args[0] === "kill-session") throw new Error("kill failed");
+    return { stdout: "", stderr: "" };
+  });
+
+  await assert.rejects(() => forgetTicketSession({ cwd: project, ticketId: "sess-002" }, tmux), /kill failed/);
+
+  assert.deepEqual(await loadTicketSessionRegistry(project, "sess-002"), { version: 1, session: record });
+  await stat(ticketHeartbeatPath(project, "sess-002"));
 });
 
 test("restartTicketSession resumes a saved Pi conversation with the existing registry row", async () => {

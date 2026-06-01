@@ -1,0 +1,6 @@
+Before/current textual capture for sess-008 visual QA.
+
+Dashboard footer before this change advertised session controls such as:
+? help  ↑↓/jk move  ←→ epic  c completed  Enter open  r restart  n new  o artifact  p send  s skills  m mcp  q/Ctrl-C quit
+
+There was no visible selected-ticket forget shortcut and no confirmation copy explaining that artifacts are preserved.

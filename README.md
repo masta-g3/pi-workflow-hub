@@ -65,6 +65,7 @@ pi -e ./dist/src/extension/index.js
 | `c` | Toggle completed tickets. |
 | `Enter` | Open, switch to, or attach the selected ticket's Pi/tmux session. |
 | `r` | Restart the selected ticket session: resume saved history or start a new conversation. |
+| `f` | Forget the selected ticket session after confirmation: stop live tmux when present and clear only operational session/heartbeat state. |
 | `o` | Open the selected ticket artifact, preferring an active plan and otherwise an archive/history artifact. |
 | `p` | Send a one-line prompt to the selected ticket's existing live session. |
 | `s` / `m` | Open the project Skills or MCP picker. |
@@ -99,6 +100,7 @@ Workflow actions are `prime`, `plan-md`, `execute`, `review`, `reflect`, and `co
 - First launch snapshots current project Skills/MCP state into the ticket registry and launch environment.
 - Running sessions do not hot-reload Skills or MCP changes; restart the ticket when the dashboard says `restart to apply`.
 - If registry state exists but tmux is gone, restart explicitly with dashboard `r` (`resume` or `new`) or `wf-pi restart-ticket`.
+- If a selected ticket session is stale or unwanted, dashboard `f` asks for explicit `y` confirmation, stops the recorded live tmux session when present, and clears only `session.json`/`heartbeat.json`; it preserves ticket metadata, plans, history, and ticket scratch artifacts.
 - Workflow-owned Pi sessions write heartbeat/status data under `agent-work/tickets/<ticket-id>/`.
 
 ## Development and package checks

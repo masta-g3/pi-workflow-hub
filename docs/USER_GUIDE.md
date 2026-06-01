@@ -118,6 +118,7 @@ Implemented normal-mode keys:
 | `c` | Toggle completed visibility and refresh dashboard data so completed-only epics can appear. |
 | `Enter` | Open, switch to, or attach the selected ticket's Pi/tmux session. |
 | `r` | Open restart choices for the selected ticket: resume saved Pi history or start a new conversation. |
+| `f` | Forget the selected ticket session after explicit confirmation: stop live tmux when present and clear only operational session/heartbeat state. |
 | `n` | Open a footer form to create a new pending workflow ticket. |
 | `o` | Open the selected ticket's artifact in `$VISUAL` or `$EDITOR`, preferring an active plan and otherwise an archive/history artifact. |
 | `p` | Open a one-line prompt for the selected ticket's existing sendable live session. |
@@ -152,6 +153,14 @@ Restart choice mode:
 | `n`, `2` | Restart the selected ticket session with a new Pi conversation. |
 | Esc | Cancel. |
 
+Forget confirmation mode:
+
+| Key | Action |
+| --- | --- |
+| `y` | Confirm forgetting the selected ticket session. |
+| `n`, Esc | Cancel without changing session state. |
+| Enter | Does not confirm. |
+
 Skills/MCP picker mode:
 
 | Key | Action |
@@ -163,7 +172,7 @@ Skills/MCP picker mode:
 | Enter | Apply the selection. |
 | Esc | Cancel. |
 
-The live TUI hides the terminal cursor while it owns the terminal and restores it on exit. Enter and `r` use the same safe session open/restart behavior as the CLI helpers, temporarily release raw terminal control when attaching outside tmux, and return from ticket sessions to the dashboard with `Ctrl-Q` inside tmux. The `o` artifact shortcut uses the same safe artifact action resolution as the CLI helpers and leaves artifact paths in the right-pane `ARTIFACTS` section rather than duplicating them in footer messages. Not implemented in the live TUI: text filtering and workflow dispatch hotkeys. Use the CLI commands below for those operations.
+The live TUI hides the terminal cursor while it owns the terminal and restores it on exit. Enter and `r` use the same safe session open/restart behavior as the CLI helpers, temporarily release raw terminal control when attaching outside tmux, and return from ticket sessions to the dashboard with `Ctrl-Q` inside tmux. The `f` forget action is deliberately confirmation-gated because it looks destructive: only `y` confirms, Enter does not, and the confirmed cleanup clears operational `session.json`/`heartbeat.json` state while preserving `features.yaml`, plans, history, and ticket scratch artifacts. The `o` artifact shortcut uses the same safe artifact action resolution as the CLI helpers and leaves artifact paths in the right-pane `ARTIFACTS` section rather than duplicating them in footer messages. Not implemented in the live TUI: text filtering and workflow dispatch hotkeys. Use the CLI commands below for those operations.
 
 ## CLI command reference
 
@@ -221,6 +230,10 @@ wf-pi restart-ticket <ticket-id> new
 ```
 
 `resume` relaunches with saved Pi session history and requires readable saved session metadata. `new` keeps the workflow session ID/tmux name but clears Pi conversation metadata and starts a new conversation. Both modes refresh the project Skills/MCP snapshot and clear stale heartbeat data. Neither mode deletes `features.yaml`, plans, history, or ticket scratch artifacts.
+
+### Forget stale state
+
+If the selected ticket's recorded session is stale, unwanted, or points at a missing tmux session, press `f` in the dashboard. The footer explains the preservation boundary and requires `y`; `n`, Esc, or Enter cancel/avoid confirmation. When confirmed, wf-pi stops the recorded live `wf-pi-ticket-*` tmux session when tmux is available, writes an empty session registry for that ticket, and removes `heartbeat.json`. It does not delete the ticket row, active plan, archived history, summaries, visual QA files, notes, logs, or other ticket scratch artifacts.
 
 ### Return to the dashboard
 

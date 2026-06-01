@@ -24,7 +24,15 @@ import {
 import { readDashboardRefreshData, readSelectedDashboardActiveTheme, type DashboardRefreshData, type ReadDashboardRefreshDataInput } from "./dashboard-refresh.js";
 import { configureDashboardStatusBar, configureTicketSessionStatusBar } from "../core/tmux.js";
 import { createDashboardRefreshWatcher, type DashboardRefreshWatcher, type RefreshTimerApi } from "./refresh-watch.js";
-import { openTicketSession, restartTicketSession, type OpenTicketSessionOptions, type RestartTicketSessionOptions } from "./ticket-session.js";
+import {
+  forgetTicketSession,
+  openTicketSession,
+  restartTicketSession,
+  type ForgetTicketSessionOptions,
+  type ForgetTicketSessionResult,
+  type OpenTicketSessionOptions,
+  type RestartTicketSessionOptions,
+} from "./ticket-session.js";
 import { cliTuiCommand } from "../core/cli-command.js";
 
 export interface RunDashboardTuiInput {
@@ -116,6 +124,7 @@ export interface StartDashboardTuiOptions {
   openArtifactPath?: (input: OpenDashboardArtifactRequest) => Promise<void>;
   openTicketSession?: (input: OpenTicketSessionOptions) => Promise<unknown>;
   restartTicketSession?: (input: RestartTicketSessionOptions) => Promise<unknown>;
+  forgetTicketSession?: (input: ForgetTicketSessionOptions) => Promise<ForgetTicketSessionResult>;
   env?: Record<string, string | undefined>;
   dashboardCommand?: string;
   skills?: DashboardSkillsDeps;
@@ -147,6 +156,7 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
   const openArtifact = options.openArtifactPath ?? defaultOpenArtifactPath;
   const openTicket = options.openTicketSession ?? openTicketSession;
   const restartTicket = options.restartTicketSession ?? restartTicketSession;
+  const forgetTicket = options.forgetTicketSession ?? forgetTicketSession;
   const env = options.env ?? process.env;
   const dashboardCommand = options.dashboardCommand ?? currentDashboardCommand();
   const syncThemeChrome = options.syncThemeChrome ?? defaultThemeChromeSync;
@@ -170,9 +180,11 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
   let opening = false;
   let openingSession = false;
   let restartingSession = false;
+  let forgettingSession = false;
   let createPriorityEdited = false;
   let sendTargetId: string | undefined;
   let restartTargetId: string | undefined;
+  let forgetTargetId: string | undefined;
   let pickerTargetId: string | undefined;
   let pickerMode: "skills" | "mcp" | undefined;
   let picker: PickerState | undefined;
@@ -371,6 +383,7 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
       else if (footer.type === "send") handleSendInput(token);
       else if (footer.type === "create") handleCreateInput(token);
       else if (footer.type === "restart") handleRestartInput(token);
+      else if (footer.type === "forget") handleForgetInput(token);
       else handleNormalInput(token);
     }
   }
@@ -434,6 +447,10 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
       openRestartChoice();
       return;
     }
+    if (char === "f") {
+      openForgetChoice();
+      return;
+    }
     if (char === "o") {
       openSelectedArtifact();
       return;
@@ -470,6 +487,10 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
     }
     if (restartingSession) {
       showMessage("restart already in progress");
+      return;
+    }
+    if (forgettingSession) {
+      showMessage("forget already in progress");
       return;
     }
     const ticket = selectedTicket();
@@ -510,6 +531,10 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
       showMessage("open already in progress");
       return;
     }
+    if (forgettingSession) {
+      showMessage("forget already in progress");
+      return;
+    }
     const ticket = selectedTicket();
     if (!ticket) {
       showMessage("restart unavailable: no selected ticket");
@@ -518,6 +543,31 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
 
     restartTargetId = ticket.id;
     footer = { type: "restart", target: ticket.id };
+    render();
+  }
+
+  function openForgetChoice(): void {
+    helpOpen = false;
+    if (forgettingSession) {
+      showMessage("forget already in progress");
+      return;
+    }
+    if (openingSession) {
+      showMessage("open already in progress");
+      return;
+    }
+    if (restartingSession) {
+      showMessage("restart already in progress");
+      return;
+    }
+    const ticket = selectedTicket();
+    if (!ticket) {
+      showMessage("forget unavailable: no selected ticket");
+      return;
+    }
+
+    forgetTargetId = ticket.id;
+    footer = { type: "forget", target: ticket.id };
     render();
   }
 
@@ -570,6 +620,41 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
         restartingSession = false;
         restartTargetId = undefined;
         showMessage(sessionActionErrorMessage("restart", error));
+      });
+  }
+
+  function handleForgetInput(char: string): void {
+    if (footer.type !== "forget" || forgettingSession) return;
+    if (char === "\u001b" || char === "n") {
+      footer = { type: "normal" };
+      forgetTargetId = undefined;
+      render();
+      return;
+    }
+    if (char === "y") forgetSelectedTicketSession();
+  }
+
+  function forgetSelectedTicketSession(): void {
+    const ticketId = forgetTargetId;
+    if (!ticketId) {
+      showMessage("forget unavailable: no selected ticket");
+      return;
+    }
+
+    forgettingSession = true;
+    footer = { type: "message", message: `forgetting ${ticketId} session...` };
+    render();
+    void forgetTicket({ cwd: options.cwd, ticketId })
+      .then(async (result) => {
+        forgettingSession = false;
+        forgetTargetId = undefined;
+        await requestLoad();
+        showMessage(forgetResultMessage(result));
+      })
+      .catch((error: unknown) => {
+        forgettingSession = false;
+        forgetTargetId = undefined;
+        showMessage(`forget failed: ${errorMessage(error)}`);
       });
   }
 
@@ -1098,6 +1183,13 @@ function projectName(cwd: string): string {
 
 function sendResultMessage(result: SendPromptToTicketSessionResult): string {
   return result.sent ? `sent → ${result.ticketId}` : `not sent: ${result.reason}${result.status ? ` (${result.status})` : ""}`;
+}
+
+function forgetResultMessage(result: ForgetTicketSessionResult): string {
+  if (result.stoppedTmuxSession && result.tmuxSession) return `forgot ${result.ticketId} session; stopped ${result.tmuxSession}; artifacts preserved`;
+  if (!result.tmuxAvailable) return `forgot ${result.ticketId} session state; tmux unavailable; artifacts preserved`;
+  if (!result.hadRegistrySession) return `forgot ${result.ticketId} session state; no recorded session; artifacts preserved`;
+  return `forgot ${result.ticketId} session state; no live tmux session; artifacts preserved`;
 }
 
 function sessionActionErrorMessage(action: "open" | "restart", error: unknown): string {

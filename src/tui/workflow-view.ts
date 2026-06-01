@@ -51,6 +51,7 @@ export type DashboardFooterMode =
   | { type: "message"; message: string }
   | { type: "send"; target: string; value: string; error?: string }
   | { type: "restart"; target: string; error?: string }
+  | { type: "forget"; target: string; error?: string }
   | { type: "create"; epic: string; description: string; priority: string; field: "epic" | "description" | "priority"; error?: string };
 
 export function renderWorkflowDashboard(input: DashboardRenderInput): string {
@@ -146,6 +147,10 @@ function renderFooter(columns: number, styles: DashboardStyles, footer: Dashboar
     const tail = footer.error ? `  • ${styles.error(footer.error)}` : `  • ${styles.muted("n new conversation")}  • ${styles.muted("esc cancel")}`;
     return styles.statusLineBg(fit(` restart ${footer.target}: ${styles.accent("r/enter")} ${styles.muted("resume saved history")}${tail}`, columns));
   }
+  if (footer.type === "forget") {
+    const tail = footer.error ? `  • ${styles.error(footer.error)}` : `  • ${styles.muted("n cancel")}  • ${styles.muted("esc cancel")}`;
+    return styles.statusLineBg(fit(` forget ${footer.target} session? ${styles.accent("y confirm")} ${styles.muted("stop tmux + clear session state; artifacts preserved")}${tail}`, columns));
+  }
   if (footer.type === "create") {
     const epic = footerField("epic", footer.epic, footer.field === "epic", styles);
     const description = footerField("desc", footer.description, footer.field === "description", styles);
@@ -164,6 +169,7 @@ function renderFooter(columns: number, styles: DashboardStyles, footer: Dashboar
     keyHint("c", "completed", styles),
     keyHint("Enter", "open", styles),
     keyHint("r", "restart", styles),
+    keyHint("f", "forget", styles),
     keyHint("n", "new", styles),
     keyHint("o", "artifact", styles),
     keyHint("p", "send", styles),
@@ -231,11 +237,12 @@ function renderHelpBody(columns: number, rows: number, styles: DashboardStyles):
     " KEYS",
     " Normal: ↑/↓ or j/k move ticket · ←/→ move epic · c completed · q/Ctrl-C quit",
     " Global: ? help     n new ticket     o open selected plan/archive artifact",
-    " Session: Enter open/switch selected ticket session · r restart/resume/new · p send live session",
-    "         s skills     m mcp",
+    " Session: Enter open/switch · r restart/resume/new · f forget stale session",
+    "         p send live session     s skills     m mcp",
     " Create: n new ticket · tab/↑↓ field · enter create · esc cancel",
     " Send: enter send · esc cancel · one-line prompt only",
     " Restart: r/enter resume saved history · n new conversation · esc cancel",
+    " Forget: y confirm stop tmux + clear session state; artifacts preserved · n/esc cancel",
     " Picker: ↑/↓ or j/k move · ←/→ or tab column · space toggle · type filter",
     "         enter apply · esc cancel",
     "",

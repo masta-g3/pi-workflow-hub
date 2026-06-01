@@ -7,6 +7,7 @@ import { mkdtemp } from "node:fs/promises";
 import { test } from "node:test";
 import type { DashboardRefreshData } from "../src/app/dashboard-refresh.js";
 import { startDashboardTui, type DashboardTuiInputStream, type DashboardTuiWatcherInput } from "../src/app/dashboard-tui.js";
+import type { ForgetTicketSessionResult } from "../src/app/ticket-session.js";
 import type { TicketArtifactAction } from "../src/core/artifacts.js";
 import { buildWorkflowSnapshot, parseFeaturesYaml } from "../src/core/features.js";
 import { defaultDashboardState, type DashboardState } from "../src/tui/dashboard-state.js";
@@ -670,6 +671,9 @@ test("dashboard TUI toggles dashboard help and suppresses normal actions while o
     async restartTicketSession() {
       throw new Error("should not restart while help is visible");
     },
+    async forgetTicketSession() {
+      throw new Error("should not forget while help is visible");
+    },
   });
 
   await controller.ready;
@@ -682,8 +686,10 @@ test("dashboard TUI toggles dashboard help and suppresses normal actions while o
   assert.doesNotMatch(chunks.at(-1) ?? "", /send to flow-007/);
   input.send("r");
   input.send("\r");
+  input.send("f");
+  input.send("y");
   assert.match(chunks.at(-1) ?? "", /WF DASHBOARD HELP/);
-  assert.doesNotMatch(chunks.at(-1) ?? "", /opening flow-007|restart flow-007/);
+  assert.doesNotMatch(chunks.at(-1) ?? "", /opening flow-007|restart flow-007|forget flow-007/);
 
   input.send("?");
   assert.doesNotMatch(chunks.at(-1) ?? "", /WF DASHBOARD HELP/);
@@ -847,6 +853,209 @@ test("dashboard TUI restarts selected ticket session from footer choices", async
       env: { TMUX: "/tmp/tmux" },
     },
   ]);
+  controller.stop();
+});
+
+test("dashboard TUI forgets selected ticket session only after explicit confirmation", async () => {
+  const chunks: string[] = [];
+  const input = new FakeInput();
+  const calls: unknown[] = [];
+  let readCalls = 0;
+  const sessionRow = { id: "session-1", status: "waiting" as const, tmuxSession: "wf-pi-ticket-session-1" };
+  const controller = startDashboardTui({
+    cwd: "/repo",
+    columns: 120,
+    rows: 30,
+    input,
+    output: { write: (chunk) => chunks.push(chunk) },
+    readData: async () => {
+      readCalls += 1;
+      return data("Forget target", readCalls === 1 ? new Map([["flow-007", [sessionRow]]]) : new Map());
+    },
+    createWatcher: () => ({ async start() {}, stop() {} }),
+    async forgetTicketSession(request) {
+      calls.push(request);
+      return {
+        ticketId: request.ticketId,
+        hadRegistrySession: true,
+        tmuxAvailable: true,
+        stoppedTmuxSession: true,
+        tmuxSession: "wf-pi-ticket-session-1",
+        removedHeartbeat: true,
+      };
+    },
+  });
+
+  await controller.ready;
+  input.send("f");
+  assert.match(stripAnsi(chunks.at(-1) ?? ""), /forget flow-007 session\? y confirm/);
+  assert.match(stripAnsi(chunks.at(-1) ?? ""), /artifacts preserved/);
+  assert.equal(calls.length, 0);
+
+  input.send("\r");
+  assert.match(stripAnsi(chunks.at(-1) ?? ""), /forget flow-007 session\? y confirm/);
+  assert.equal(calls.length, 0);
+
+  input.send("\u001b");
+  assert.doesNotMatch(stripAnsi(chunks.at(-1) ?? ""), /forget flow-007 session/);
+  input.send("f");
+  input.send("n");
+  assert.doesNotMatch(stripAnsi(chunks.at(-1) ?? ""), /forget flow-007 session/);
+  assert.equal(calls.length, 0);
+
+  input.send("f");
+  input.send("y");
+  await waitUntil(() => /forgot flow-007 session; stopped wf-pi-ticket-session-1; artifacts preserved/.test(stripAnsi(chunks.at(-1) ?? "")));
+
+  assert.deepEqual(calls, [{ cwd: "/repo", ticketId: "flow-007" }]);
+  assert.equal(readCalls, 2);
+  controller.stop();
+});
+
+test("dashboard TUI reports forget unavailable and retries helper failures", async () => {
+  const emptyChunks: string[] = [];
+  const emptyInput = new FakeInput();
+  let emptyCalls = 0;
+  const emptyController = startDashboardTui({
+    cwd: "/repo",
+    columns: 120,
+    rows: 30,
+    input: emptyInput,
+    output: { write: (chunk) => emptyChunks.push(chunk) },
+    readData: async () => ({
+      ...data("No ticket"),
+      snapshot: buildWorkflowSnapshot([], { showCompleted: false }),
+      state: { ...defaultDashboardState },
+    }),
+    createWatcher: () => ({ async start() {}, stop() {} }),
+    async forgetTicketSession() {
+      emptyCalls += 1;
+      throw new Error("should not forget");
+    },
+  });
+
+  await emptyController.ready;
+  emptyInput.send("f");
+  assert.match(stripAnsi(emptyChunks.at(-1) ?? ""), /forget unavailable: no selected ticket/);
+  assert.equal(emptyCalls, 0);
+  emptyController.stop();
+
+  const chunks: string[] = [];
+  const input = new FakeInput();
+  let calls = 0;
+  const controller = startDashboardTui({
+    cwd: "/repo",
+    columns: 120,
+    rows: 30,
+    input,
+    output: { write: (chunk) => chunks.push(chunk) },
+    readData: async () => data("Forget target"),
+    createWatcher: () => ({ async start() {}, stop() {} }),
+    async forgetTicketSession(request) {
+      calls += 1;
+      if (calls === 1) throw new Error("agent-work/tickets/flow-007/session.json contains invalid JSON");
+      return {
+        ticketId: request.ticketId,
+        hadRegistrySession: false,
+        tmuxAvailable: true,
+        stoppedTmuxSession: false,
+        removedHeartbeat: false,
+      };
+    },
+  });
+
+  await controller.ready;
+  input.send("f");
+  input.send("y");
+  await waitUntil(() => /forget failed: agent-work\/tickets\/flow-007\/session\.json contains invalid JSON/.test(stripAnsi(chunks.at(-1) ?? "")));
+  input.send("f");
+  input.send("y");
+  await waitUntil(() => /forgot flow-007 session state; no recorded session; artifacts preserved/.test(stripAnsi(chunks.at(-1) ?? "")));
+  assert.equal(calls, 2);
+  controller.stop();
+});
+
+test("dashboard TUI blocks open and restart while forget is in progress", async () => {
+  const chunks: string[] = [];
+  const input = new FakeInput();
+  const forgetReady = deferred<ForgetTicketSessionResult>();
+  let forgetCalls = 0;
+  let openCalls = 0;
+  let restartCalls = 0;
+  const controller = startDashboardTui({
+    cwd: "/repo",
+    columns: 120,
+    rows: 30,
+    input,
+    output: { write: (chunk) => chunks.push(chunk) },
+    readData: async () => data("Forget target"),
+    createWatcher: () => ({ async start() {}, stop() {} }),
+    async forgetTicketSession() {
+      forgetCalls += 1;
+      return forgetReady.promise;
+    },
+    async openTicketSession() {
+      openCalls += 1;
+    },
+    async restartTicketSession() {
+      restartCalls += 1;
+    },
+  });
+
+  await controller.ready;
+  input.send("f");
+  input.send("y");
+  assert.match(stripAnsi(chunks.at(-1) ?? ""), /forgetting flow-007 session/);
+  input.send("\r");
+  assert.match(stripAnsi(chunks.at(-1) ?? ""), /forget already in progress/);
+  input.send("r");
+  assert.match(stripAnsi(chunks.at(-1) ?? ""), /forget already in progress/);
+  input.send("f");
+  assert.match(stripAnsi(chunks.at(-1) ?? ""), /forget already in progress/);
+  assert.equal(forgetCalls, 1);
+  assert.equal(openCalls, 0);
+  assert.equal(restartCalls, 0);
+
+  forgetReady.resolve({
+    ticketId: "flow-007",
+    hadRegistrySession: true,
+    tmuxAvailable: false,
+    stoppedTmuxSession: false,
+    removedHeartbeat: true,
+  });
+  await waitUntil(() => /forgot flow-007 session state; tmux unavailable; artifacts preserved/.test(stripAnsi(chunks.at(-1) ?? "")));
+  controller.stop();
+});
+
+test("dashboard TUI keeps forget scoped out of create and restart modes", async () => {
+  const chunks: string[] = [];
+  const input = new FakeInput();
+  let forgetCalls = 0;
+  const controller = startDashboardTui({
+    cwd: "/repo",
+    columns: 120,
+    rows: 30,
+    input,
+    output: { write: (chunk) => chunks.push(chunk) },
+    readData: async () => data("Scoped forget target"),
+    createWatcher: () => ({ async start() {}, stop() {} }),
+    async forgetTicketSession() {
+      forgetCalls += 1;
+      throw new Error("should not forget from create or restart modes");
+    },
+  });
+
+  await controller.ready;
+  input.send("n");
+  input.send("f");
+  assert.match(stripAnsi(chunks.at(-1) ?? ""), /desc: f█/);
+  input.send("\u001b");
+
+  input.send("r");
+  input.send("f");
+  input.send("y");
+  assert.match(stripAnsi(chunks.at(-1) ?? ""), /restart flow-007: r\/enter resume saved history/);
+  assert.equal(forgetCalls, 0);
   controller.stop();
 });
 
@@ -1167,6 +1376,9 @@ test("dashboard TUI keeps normal-mode keys scoped out of send and picker modes",
     async restartTicketSession() {
       throw new Error("should not restart from send or picker modes");
     },
+    async forgetTicketSession() {
+      throw new Error("should not forget from send or picker modes");
+    },
     skills: {
       async listSkillPool() {
         return [{ name: "quality", path: "/pool/quality" }];
@@ -1182,14 +1394,14 @@ test("dashboard TUI keeps normal-mode keys scoped out of send and picker modes",
 
   await controller.ready;
   input.send("p");
-  input.send("qcnr");
-  assert.match(chunks.at(-1) ?? "", /send to flow-007: qcnr█/);
+  input.send("qcnrf");
+  assert.match(chunks.at(-1) ?? "", /send to flow-007: qcnrf█/);
   input.send("\u001b");
 
   input.send("s");
   await new Promise((resolve) => setImmediate(resolve));
-  input.send("qcnr");
-  assert.match(chunks.at(-1) ?? "", /search: qcnr█/);
+  input.send("qcnrf");
+  assert.match(chunks.at(-1) ?? "", /search: qcnrf█/);
   assert.match(chunks.at(-1) ?? "", /Skills for project/);
   input.send("\u001b");
 

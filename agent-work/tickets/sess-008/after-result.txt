@@ -1,0 +1,75 @@
+After/result normal footer with f forget:
+╭ wf dashboard                                             source: agent-work/features.yaml                                          sync: —  live: 0╮
+│────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│  EPICS                    │  EPIC: sess                                           [active]  │  TICKET sess-008                             ACTIVE  │
+│                           │                                                                 │  Forget stale ticket sessions from dashboard         │
+│  ▎sess                 1  │  1 tickets  •  0 blocked  •  0 committed                        │                                                      │
+│                           │                                                                 │  ARTIFACTS                                           │
+│                           │  TICKETS (1)                                                    │  No workflow artifacts linked                        │
+│                           │  ─────────────────────────────────────────────────────────────  │  ──────────────────────────────────────────────────  │
+│                           │                                                                 │                                                      │
+│                           │  ╭───────────────────────────────────────────────────────────╮  │  AGENT SESSIONS (TMUX)                               │
+│                           │  │1   sess-008   │   P2                                      │  │  No active session                                   │
+│                           │  │    Forget stale ticket sessions from dashboard            │  │  ──────────────────────────────────────────────────  │
+│                           │  │    ●────●────○────○────○────○                       ACTIVE│  │                                                      │
+│                           │  │    I    P    E    R    F    C                             │  │  METADATA                                            │
+│                           │  ╰───────────────────────────────────────────────────────────╯  │  Priority P2                                         │
+│                           │                                                                 │  Created —                              Completed —  │
+│                           │                                                                 │  Dependencies —                        References 0  │
+│                           │                                                                 │                                                      │
+│                           │                                                                 │                                                      │
+╰ ? help    ↑↓/jk move    ←→ epic   c completed   Enter open   r restart   f forget   n new   o artifact   p send   s skills   m mcp   q/Ctrl-C quit ╯
+
+After/result explicit confirmation footer:
+╭ wf dashboard                                             source: agent-work/features.yaml                                          sync: —  live: 0╮
+│────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│  EPICS                    │  EPIC: sess                                           [active]  │  TICKET sess-008                             ACTIVE  │
+│                           │                                                                 │  Forget stale ticket sessions from dashboard         │
+│  ▎sess                 1  │  1 tickets  •  0 blocked  •  0 committed                        │                                                      │
+│                           │                                                                 │  ARTIFACTS                                           │
+│                           │  TICKETS (1)                                                    │  No workflow artifacts linked                        │
+│                           │  ─────────────────────────────────────────────────────────────  │  ──────────────────────────────────────────────────  │
+│                           │                                                                 │                                                      │
+│                           │  ╭───────────────────────────────────────────────────────────╮  │  AGENT SESSIONS (TMUX)                               │
+│                           │  │1   sess-008   │   P2                                      │  │  No active session                                   │
+│                           │  │    Forget stale ticket sessions from dashboard            │  │  ──────────────────────────────────────────────────  │
+│                           │  │    ●────●────○────○────○────○                       ACTIVE│  │                                                      │
+│                           │  │    I    P    E    R    F    C                             │  │  METADATA                                            │
+│                           │  ╰───────────────────────────────────────────────────────────╯  │  Priority P2                                         │
+│                           │                                                                 │  Created —                              Completed —  │
+│                           │                                                                 │  Dependencies —                        References 0  │
+│                           │                                                                 │                                                      │
+│                           │                                                                 │                                                      │
+╰ forget sess-008 session? y confirm stop tmux + clear session state; artifacts preserved  • n cancel  • esc cancel                                  ╯
+
+After/result help overlay documents forget and preservation:
+╭ wf dashboard                                             source: agent-work/features.yaml                                          sync: —  live: 0╮
+│                           WF DASHBOARD HELP                                                                                                        │
+│                                                                                                                                                    │
+│                           KEYS                                                                                                                     │
+│                           Normal: ↑/↓ or j/k move ticket · ←/→ move epic · c completed · q/Ctrl-C quit                                             │
+│                           Global: ? help     n new ticket     o open selected plan/archive artifact                                                │
+│                           Session: Enter open/switch · r restart/resume/new · f forget stale session                                               │
+│                                   p send live session     s skills     m mcp                                                                       │
+│                           Create: n new ticket · tab/↑↓ field · enter create · esc cancel                                                          │
+│                           Send: enter send · esc cancel · one-line prompt only                                                                     │
+│                           Restart: r/enter resume saved history · n new conversation · esc cancel                                                  │
+│                           Forget: y confirm stop tmux + clear session state; artifacts preserved · n/esc cancel                                    │
+│                           Picker: ↑/↓ or j/k move · ←/→ or tab column · space toggle · type filter                                                 │
+│                                   enter apply · esc cancel                                                                                         │
+│                                                                                                                                                    │
+│                           STATUS LEGEND                                                                                                            │
+│                           PENDING ready or waiting to start                                                                                        │
+│                           ACTIVE in progress                                                                                                       │
+│                           BLOCKED incomplete dependencies                                                                                          │
+│                           COMMITTED done and archived/committed                                                                                    │
+│                           ABANDONED terminal but not successful                                                                                    │
+│                           SUPERSEDED terminal but not successful                                                                                   │
+│                                                                                                                                                    │
+│                           TIMELINE LEGEND                                                                                                          │
+│                           I P E R F C = init/prime · plan · execute · review · reflect · commit                                                    │
+│                           ● filled nodes show reached/current stages · ○ dim nodes show future or dropped stages                                   │
+│                           ✓ committed · × abandoned/superseded · ! blocked before next phase                                                       │
+│                                                                                                                                                    │
+│                           Only listed keys are interactive in this TUI.                                                                            │
+╰ ? close help      Esc close      Ctrl-C quit                                                                                                       ╯

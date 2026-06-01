@@ -248,6 +248,7 @@ test("workflow dashboard styled render paints dark chrome, surface, cards, and s
   assert.match(stripped, /●────●────○────○────○────○/);
   assert.match(stripped, /Enter open/);
   assert.match(stripped, /r restart/);
+  assert.match(stripped, /f forget/);
   assert.doesNotMatch(stripped, /spawn agent|\/filter|r refresh/i);
 });
 
@@ -283,6 +284,7 @@ test("workflow dashboard render includes top strip, footer, and resize banners",
   assert.match(footer, /c completed/);
   assert.match(footer, /Enter open/);
   assert.match(footer, /r restart/);
+  assert.match(footer, /f forget/);
   assert.match(footer, /n new/);
   assert.match(footer, /o artifact/);
   assert.match(footer, /p send/);
@@ -301,7 +303,7 @@ test("workflow dashboard render includes top strip, footer, and resize banners",
   const resizeFooter = renderWorkflowDashboard({ snapshot, columns: 80, rows: 20 }).split("\n").at(-1) ?? "";
   assert.match(resizeFooter, /Resize to at least 96 cols/);
   assert.match(resizeFooter, /Ctrl-C quit/);
-  assert.doesNotMatch(resizeFooter, /\? help|p send|s skills|m mcp/);
+  assert.doesNotMatch(resizeFooter, /\? help|f forget|p send|s skills|m mcp/);
 });
 
 function assertNoFalseDashboardKeyHints(output: string): void {
@@ -329,7 +331,9 @@ test("workflow dashboard render shows help and legends only on supported layouts
     assert.match(output, /q\/Ctrl-C quit/);
     assert.match(output, /n new ticket/);
     assert.match(output, /o open selected plan\/archive artifact/);
-    assert.match(output, /Session: Enter open\/switch selected ticket session · r restart\/resume\/new · p send live session/);
+    assert.match(output, /Session: Enter open\/switch · r restart\/resume\/new · f forget stale session/);
+    assert.match(output, /p send live session/);
+    assert.match(output, /Forget: y confirm stop tmux \+ clear session state; artifacts preserved · n\/esc cancel/);
     assert.match(output, /s skills/);
     assert.match(output, /m mcp/);
     assert.match(output, /Send: enter send · esc cancel/);
@@ -356,7 +360,7 @@ test("workflow dashboard render shows help and legends only on supported layouts
     assert.match(helpFooter, /\? close help/);
     assert.match(helpFooter, /Esc close/);
     assert.match(helpFooter, /Ctrl-C quit/);
-    assert.doesNotMatch(helpFooter, /p send|s skills|m mcp/);
+    assert.doesNotMatch(helpFooter, /f forget|p send|s skills|m mcp/);
   }
 
   const narrow = renderWorkflowDashboard({ snapshot, columns: 80, rows: 20, help: true });
@@ -536,6 +540,25 @@ test("workflow dashboard render supports footer create form", () => {
     footer: { type: "create", epic: "dash", description: "", priority: "3", field: "description", error: "description is required" },
   });
   assert.match(stripAnsi(error.split("\n").at(-1) ?? ""), /description is required/);
+});
+
+test("workflow dashboard render supports footer forget confirmation", () => {
+  const snapshot = buildWorkflowSnapshot(fixtureTickets, { showCompleted: true });
+
+  const output = renderWorkflowDashboard({
+    snapshot,
+    columns: 150,
+    rows: 20,
+    footer: { type: "forget", target: "dash-002" },
+  });
+  const footer = stripAnsi(output.split("\n").at(-1) ?? "");
+
+  assert.match(footer, /forget dash-002 session\?/);
+  assert.match(footer, /y confirm stop tmux \+ clear session state/);
+  assert.match(footer, /artifacts preserved/);
+  assert.match(footer, /n cancel/);
+  assert.match(footer, /esc cancel/);
+  assert.doesNotMatch(footer, /enter/);
 });
 
 test("workflow dashboard render supports footer send prompt and messages", () => {

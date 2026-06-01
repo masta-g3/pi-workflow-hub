@@ -1183,7 +1183,7 @@
     the normal open/resume loop.
   plan_file: agent-work/history/20260601_dash-014_dashboard_sessions.md
 - id: sess-008
-  status: pending
+  status: done
   title: Forget stale ticket sessions from dashboard
   description: User can stop or forget the selected ticket's operational Pi/tmux session
     from the dashboard without deleting the ticket, plans, history, or scratch artifacts.
@@ -1192,7 +1192,7 @@
   - dash-014
   - sess-003
   created_at: '2026-06-01'
-  completed_at: null
+  completed_at: '2026-06-01'
   epic: sess
   discovered_from: Agent Hub has delete/forget session management; wf-pi needs the
     recovery part for stale or unwanted ticket sessions while preserving ticket-first
@@ -1217,6 +1217,7 @@
   it_works_when: A stale or unwanted selected ticket session can be forgotten from
     the dashboard, live tmux is stopped when present, session/heartbeat state is cleared,
     and all durable ticket workflow artifacts remain intact.
+  plan_file: agent-work/history/20260601_sess-008_forget_stale_sessions.md
 - id: sess-009
   status: pending
   title: Bulk restart stale ticket sessions
