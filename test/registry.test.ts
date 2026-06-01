@@ -96,10 +96,23 @@ test("session registry save/load round trips pending workflow dispatch state", a
       },
     }),
   };
+  const customRegistry = {
+    version: 1 as const,
+    session: session({
+      lastDispatch: {
+        action: "ship",
+        status: "pending" as const,
+        dispatchedAt: 60,
+        promptSummary: "sent ship; awaiting response",
+      },
+    }),
+  };
 
   await saveTicketSessionRegistry(projectRoot, "infra-003", registry);
-
   assert.deepEqual(await loadTicketSessionRegistry(projectRoot, "infra-003"), registry);
+
+  await saveTicketSessionRegistry(projectRoot, "infra-003", customRegistry);
+  assert.deepEqual(await loadTicketSessionRegistry(projectRoot, "infra-003"), customRegistry);
 });
 
 test("createWorkflowSessionRecord derives stable identity and minimal operational fields", () => {
@@ -199,7 +212,7 @@ test("session registry rejects invalid workflow dispatch state", async () => {
   const projectRoot = await tempProject();
   const path = ticketSessionPath(projectRoot, "infra-003");
 
-  await writeJsonAtomic(path, { version: 1, session: session({ lastDispatch: { action: "unknown", status: "pending", dispatchedAt: 50, promptSummary: "sent" } as never }) });
+  await writeJsonAtomic(path, { version: 1, session: session({ lastDispatch: { action: "bad/action", status: "pending", dispatchedAt: 50, promptSummary: "sent" } as never }) });
   await assert.rejects(() => loadTicketSessionRegistry(projectRoot, "infra-003"), /session\.json.*lastDispatch\.action/);
 
   await writeJsonAtomic(path, { version: 1, session: session({ lastDispatch: { action: "execute", status: "done", dispatchedAt: 50, promptSummary: "sent" } as never }) });

@@ -1,6 +1,7 @@
 import { join, resolve } from "node:path";
 import { DEFAULT_FEATURES_PATH, readFeaturesFile } from "../core/features.js";
-import { buildWorkflowActionPrompt, getWorkflowActionDefinition, type WorkflowActionId } from "../core/workflow-actions.js";
+import { buildWorkflowActionPrompt, type WorkflowActionId } from "../core/workflow-actions.js";
+import { getWorkflowActionDefinition, isWorkflowActionId, loadWorkflowDefinition } from "../core/workflow-definition.js";
 import { loadTicketSessionRegistry, readWorkflowHeartbeat, updateTicketSessionRegistry, type WorkflowHeartbeat, type WorkflowSessionRecord, type WorkflowSessionStatus } from "../core/registry.js";
 import { realTmuxExec, sendTextToSession, sessionExists, type TmuxExec } from "../core/tmux.js";
 import { isSendableSessionStatus } from "./session-send.js";
@@ -12,6 +13,7 @@ export interface DispatchWorkflowActionOptions {
   confirmed?: boolean;
   customMessage?: string;
   now?: () => number;
+  env?: Record<string, string | undefined>;
 }
 
 export type DispatchWorkflowActionResult =
@@ -34,11 +36,14 @@ export async function dispatchWorkflowAction(
     return { sent: false, ticketId: options.ticketId, action: options.action, reason: "multiline-custom-message" };
   }
 
+  const definition = await loadWorkflowDefinition(projectRoot, options.env);
+  if (!isWorkflowActionId(options.action, definition)) throw new Error(`Unknown workflow action: ${options.action}`);
+
   const features = await readFeaturesFile(join(projectRoot, DEFAULT_FEATURES_PATH));
   const ticket = features.find((item) => item.id === options.ticketId);
   if (!ticket) throw new Error(`Unknown ticket: ${options.ticketId}`);
 
-  const action = getWorkflowActionDefinition(options.action);
+  const action = getWorkflowActionDefinition(options.action, definition);
   if (action.requiresConfirmation && options.confirmed !== true) {
     return { sent: false, ticketId: ticket.id, action: options.action, reason: "confirmation-required" };
   }
@@ -56,7 +61,7 @@ export async function dispatchWorkflowAction(
     return { sent: false, ticketId: ticket.id, action: options.action, reason: "session-not-running" };
   }
 
-  const prompt = buildWorkflowActionPrompt({ action: options.action, ticket, projectRoot, customMessage });
+  const prompt = buildWorkflowActionPrompt({ action: options.action, ticket, projectRoot, customMessage, definition });
   await sendTextToSession(record.tmuxSession, prompt, exec);
 
   const timestamp = (options.now ?? Date.now)();

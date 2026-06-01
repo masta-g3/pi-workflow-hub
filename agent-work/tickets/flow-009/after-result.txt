@@ -1,0 +1,30 @@
+╭ wf dashboard                              source: agent-work/features.yaml                           sync: —  live: 0╮
+│            WF DASHBOARD HELP                                                                                         │
+│            KEYS                                                                                                      │
+│            Normal: ↑/↓ or j/k move ticket · ←/→ move epic · c completed · q/Ctrl-C quit                              │
+│            Filter: / filter search/status/model · x clear filters                                                    │
+│            Global: ? help     n new ticket     o open selected plan/archive artifact                                 │
+│            Session: Enter open/switch · r restart selected · R bulk affected · f forget stale session                │
+│                    p send live session     w workflow step     s skills     m mcp                                    │
+│            Create: n new ticket · tab/↑↓ field · enter create · esc cancel                                           │
+│            Send: enter send · esc cancel · one-line prompt only                                                      │
+│            Workflow: w next · tab/↑↓ action · optional msg · enter send · y confirm commit · esc cancel              │
+│            Restart: r/enter resume · n new conversation · esc cancel                                                 │
+│            Bulk restart: R summary · y confirm · n/esc cancel · running/starting skipped                             │
+│            Forget: y confirm stop tmux + clear session state; artifacts preserved · n/esc cancel                     │
+│            Picker: ↑/↓ or j/k move · ←/→ or tab column · space toggle · type filter                                  │
+│                    enter apply · esc cancel                                                                          │
+│            STATUS LEGEND                                                                                             │
+│            PENDING ready or waiting to start                                                                         │
+│            ACTIVE in progress                                                                                        │
+│            BLOCKED incomplete dependencies                                                                           │
+│            COMMITTED done and archived/committed                                                                     │
+│            ABANDONED terminal but not successful                                                                     │
+│            SUPERSEDED terminal but not successful                                                                    │
+│                                                                                                                      │
+│            TIMELINE LEGEND                                                                                           │
+│            PR PL EX RV RF CM = prime · plan · execute · review · reflect · commit                                    │
+│            ● filled nodes show reached/current stages · ○ dim nodes show future or dropped stages                    │
+│            ✓ committed · × abandoned/superseded · ! blocked before next phase                                        │
+│            Only listed keys are interactive in this TUI.                                                             │
+╰ ? close help      Esc close      Ctrl-C quit                                                                         ╯

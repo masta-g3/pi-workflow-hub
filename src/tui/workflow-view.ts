@@ -16,6 +16,7 @@ import { box, bullets, checklist, keyValue, padInner, PaneBuilder, rule, session
 import { plainStyles, SPACING, stripAnsi, type DashboardStyles } from "./theme.js";
 import { renderTwoColumnPicker, type PickerState } from "./two-column-picker.js";
 import type { WorkflowActionId } from "../core/workflow-actions.js";
+import { DEFAULT_WORKFLOW_DEFINITION, type WorkflowDefinition } from "../core/workflow-definition.js";
 import type { BulkRestartPlan } from "./bulk-restart.js";
 
 export interface DashboardRenderInput {
@@ -41,6 +42,7 @@ export interface DashboardRenderInput {
   picker?: DashboardPickerMode;
   help?: boolean;
   styles?: DashboardStyles;
+  workflowDefinition?: WorkflowDefinition;
 }
 
 export interface DashboardPickerMode {
@@ -88,8 +90,8 @@ export function renderWorkflowDashboardLines(input: DashboardRenderInput): strin
     : unsupported
       ? renderResizeBody(contentColumns, layout.rows - 2, contentLayout.reason)
       : input.help
-        ? renderHelpBody(contentColumns, layout.rows - 2, styles)
-        : renderThreePaneBody(view, contentLayout, styles);
+        ? renderHelpBody(contentColumns, layout.rows - 2, styles, input.workflowDefinition ?? DEFAULT_WORKFLOW_DEFINITION)
+        : renderThreePaneBody(view, contentLayout, styles, input.workflowDefinition ?? DEFAULT_WORKFLOW_DEFINITION);
   const lines = frameDashboardLines(normalizeLines([top, ...body, footer], contentColumns, layout.rows), styles);
 
   return paintDashboardSurface(lines, styles);
@@ -295,7 +297,7 @@ function renderPickerBody(picker: DashboardPickerMode, columns: number, rows: nu
   return lines.slice(0, rows);
 }
 
-function renderHelpBody(columns: number, rows: number, styles: DashboardStyles): string[] {
+function renderHelpBody(columns: number, rows: number, styles: DashboardStyles, workflowDefinition: WorkflowDefinition): string[] {
   const width = Math.min(columns, 96);
   const leftPad = Math.max(0, Math.floor((columns - width) / 2));
   const content = [
@@ -323,7 +325,7 @@ function renderHelpBody(columns: number, rows: number, styles: DashboardStyles):
     " SUPERSEDED terminal but not successful",
     "",
     " TIMELINE LEGEND",
-    " I P E R F C = init/prime · plan · execute · review · reflect · commit",
+    ` ${workflowLegend(workflowDefinition)}`,
     " ● filled nodes show reached/current stages · ○ dim nodes show future or dropped stages",
     " ✓ committed · × abandoned/superseded · ! blocked before next phase",
     " Only listed keys are interactive in this TUI.",
@@ -335,6 +337,12 @@ function renderHelpBody(columns: number, rows: number, styles: DashboardStyles):
   ];
   while (lines.length < rows) lines.push(blank(columns));
   return lines.slice(0, rows);
+}
+
+function workflowLegend(definition: WorkflowDefinition): string {
+  const shorts = definition.actions.map((action) => action.short).join(" ");
+  const labels = definition.actions.map((action) => action.label).join(" · ");
+  return `${shorts} = ${labels}`;
 }
 
 function renderResizeBody(columns: number, rows: number, reason: "too-narrow" | "too-short"): string[] {
@@ -349,11 +357,11 @@ function renderResizeBody(columns: number, rows: number, reason: "too-narrow" | 
   });
 }
 
-function renderThreePaneBody(view: DashboardView, layout: ThreePaneLayout, styles: DashboardStyles): string[] {
+function renderThreePaneBody(view: DashboardView, layout: ThreePaneLayout, styles: DashboardStyles, workflowDefinition: WorkflowDefinition): string[] {
   const paneRows = Math.max(0, layout.bodyRows - 1);
   const ruleLine = styles.border("─".repeat(layout.columns));
   const epicLines = renderEpicPane(view, styles, layout.epicWidth, paneRows);
-  const ticketLines = renderTicketPane(view, layout, styles, paneRows);
+  const ticketLines = renderTicketPane(view, layout, styles, paneRows, workflowDefinition);
   const detailLines = renderDetailPane(view, styles, layout.detailWidth, paneRows);
   const separator = styles.border("│");
   const paneBody = Array.from(
@@ -383,7 +391,7 @@ function renderEpicPane(view: DashboardView, styles: DashboardStyles, width: num
   return pane.finalize(styles.pane ?? ((text) => text));
 }
 
-function renderTicketPane(view: DashboardView, layout: ThreePaneLayout, styles: DashboardStyles, rows: number): string[] {
+function renderTicketPane(view: DashboardView, layout: ThreePaneLayout, styles: DashboardStyles, rows: number, workflowDefinition: WorkflowDefinition): string[] {
   const pane = new PaneBuilder({ width: layout.ticketWidth, rows, styles });
 
   if (!view.selectedEpic) {
@@ -410,7 +418,7 @@ function renderTicketPane(view: DashboardView, layout: ThreePaneLayout, styles: 
   const blocks = view.selectedEpic.tickets.map((ticket, index) => ({
     ticketId: ticket.id,
     lines: [
-      ...renderTicketCard(ticket, layout, styles, pane.innerWidth),
+      ...renderTicketCard(ticket, layout, styles, pane.innerWidth, workflowDefinition),
       ...(index < view.selectedEpic!.tickets.length - 1 ? [...Array.from({ length: SPACING.cardGap }, () => ""), rule(pane.innerWidth, styles)] : []),
     ],
   }));
@@ -464,7 +472,7 @@ function ticketViewportAffordance(viewport: ReturnType<typeof selectTicketViewpo
   return padInner(styles.muted(`showing ${first}-${last}/${total}${hidden ? `  ${hidden}` : ""}`), innerWidth);
 }
 
-function renderTicketCard(ticket: DashboardTicketCard, layout: ThreePaneLayout, styles: DashboardStyles, innerWidth: number): string[] {
+function renderTicketCard(ticket: DashboardTicketCard, layout: ThreePaneLayout, styles: DashboardStyles, innerWidth: number, workflowDefinition: WorkflowDefinition = DEFAULT_WORKFLOW_DEFINITION): string[] {
   const contentWidth = ticket.selected ? Math.max(0, innerWidth - 2) : innerWidth;
   const rightWidth = layout.tier === "lg" ? 10 : 14;
   const leftWidth = Math.max(16, contentWidth - rightWidth - 1);
@@ -477,7 +485,7 @@ function renderTicketCard(ticket: DashboardTicketCard, layout: ThreePaneLayout, 
   const minDescriptionRows = date && layout.tier !== "lg" ? 2 : 1;
   const descriptionRows = layout.tier === "lg" ? description : [...description, ...Array.from({ length: Math.max(0, minDescriptionRows - description.length) }, () => "")];
   const status = workflowStatusLabel(ticket.ticket, styles);
-  const spec = timelineSpec(ticket.ticket);
+  const spec = timelineSpec(ticket.ticket, workflowDefinition);
   const badge = timelineBadge(spec, styles);
   const title = `${index}   ${id}   ${styles.dim("│")}   ${priority}`;
   const metaLabel = model ? styles.muted("agent") : "";
@@ -486,7 +494,7 @@ function renderTicketCard(ticket: DashboardTicketCard, layout: ThreePaneLayout, 
     splitRow(title, metaLabel, contentWidth),
     ...descriptionRows.map((line, lineIndex) => splitRow(`    ${line.trimEnd()}`, lineIndex === 0 ? metaName : styles.muted(date), contentWidth)),
     splitRow(`    ${timelineNodes(spec, styles)}`, `${badge ? `${badge} ` : ""}${status}`, contentWidth),
-    padInner(`    ${timelineLabels(styles)}`, contentWidth),
+    padInner(`    ${timelineLabels(styles, workflowDefinition)}`, contentWidth),
   ];
 
   if (!ticket.selected) return lines;
@@ -642,8 +650,8 @@ function compactNames(names: readonly string[]): string {
   return `${visible}${extra}`;
 }
 
-function timelineSpec(ticket: WorkflowTicket): TimelineSpec {
-  return { stage: ticket.stage.stage, status: ticket.ticket.status, blocked: ticket.blocked };
+function timelineSpec(ticket: WorkflowTicket, definition: WorkflowDefinition): TimelineSpec {
+  return { stage: ticket.stage.stage, status: ticket.ticket.status, blocked: ticket.blocked, definition };
 }
 
 function workflowStatusLabel(ticket: WorkflowTicket, styles: DashboardStyles): string {

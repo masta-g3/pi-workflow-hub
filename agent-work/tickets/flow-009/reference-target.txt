@@ -1,0 +1,1 @@
+Target/reference: default dashboard workflow timeline and help legend should align with the rules workflow rail abbreviations for per-ticket progression: PR PL EX RV RF CM. The rules-only NX/next-feature step is intentionally not shown in wf-pi ticket progression.

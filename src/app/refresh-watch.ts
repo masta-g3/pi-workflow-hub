@@ -125,6 +125,7 @@ export function createDashboardRefreshWatcher(options: CreateDashboardRefreshWat
 export async function readDashboardSourceFingerprint(projectRoot: string, options: { subagentJobsRoot?: string } = {}): Promise<string> {
   const entries: FingerprintEntry[] = [];
   entries.push(await statEntry(projectRoot, DEFAULT_FEATURES_PATH, { missingAllowed: true }));
+  entries.push(await statEntry(projectRoot, "agent-work/workflow.json", { missingAllowed: true }));
   entries.push(await statEntry(projectRoot, ".pi/sessions/skills.json", { missingAllowed: true }));
   entries.push(await statEntry(projectRoot, ".pi/sessions/mcp.json", { missingAllowed: true }));
   entries.push(...(await directEntries(projectRoot, "agent-work/plans", { optional: true })));

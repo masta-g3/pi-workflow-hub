@@ -78,6 +78,10 @@ export function projectMcpStatePath(projectRoot: string): string {
   return join(projectSessionsDir(projectRoot), "mcp.json");
 }
 
+export function projectWorkflowConfigPath(projectRoot: string): string {
+  return join(agentWorkDir(projectRoot), "workflow.json");
+}
+
 export function projectSkillsDir(projectRoot: string): string {
   return join(resolve(projectRoot), ".pi", "skills");
 }

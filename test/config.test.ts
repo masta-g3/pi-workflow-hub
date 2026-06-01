@@ -23,11 +23,17 @@ test("missing workflow config uses empty v1 defaults", async () => {
   assert.equal(await effectiveMcpCatalogPath(env), join(dir, "wf-pi", "mcp.json"));
 });
 
-test("workflow config resolves configured skill pool dirs and MCP catalog path", async () => {
-  const env = await envWithConfig(JSON.stringify({ version: 1, skills: { poolDirs: ["./relative-skills", "~/wf-skills", "  "] }, mcp: { catalogPath: "~/wf-mcp.json" } }));
+test("workflow config resolves configured skill pool dirs, MCP catalog path, and workflow actions", async () => {
+  const env = await envWithConfig(JSON.stringify({
+    version: 1,
+    skills: { poolDirs: ["./relative-skills", "~/wf-skills", "  "] },
+    mcp: { catalogPath: "~/wf-mcp.json" },
+    workflow: { actions: [{ id: "discover", skill: "discover", label: "discover", short: "DS", defaultForStages: ["init"] }] },
+  }));
 
   assert.deepEqual(await effectiveSkillPoolDirs(env), [resolve("relative-skills"), join(homedir(), "wf-skills")]);
   assert.equal(await effectiveMcpCatalogPath(env), join(homedir(), "wf-mcp.json"));
+  assert.deepEqual((await loadWorkflowConfig(env)).workflow?.actions, [{ id: "discover", skill: "discover", label: "discover", short: "DS", defaultForStages: ["init"] }]);
 });
 
 test("workflow config rejects invalid shapes with path context", async () => {
@@ -42,4 +48,10 @@ test("workflow config rejects invalid shapes with path context", async () => {
 
   const unknownMcp = await envWithConfig(JSON.stringify({ version: 1, mcp: { pool: true } }));
   await assert.rejects(() => loadWorkflowConfig(unknownMcp), /mcp\.pool.*not supported/);
+
+  const invalidWorkflow = await envWithConfig(JSON.stringify({ version: 1, workflow: { actions: "build" } }));
+  await assert.rejects(() => loadWorkflowConfig(invalidWorkflow), /workflow\.actions.*array/);
+
+  const unknownWorkflow = await envWithConfig(JSON.stringify({ version: 1, workflow: { promptTemplates: true } }));
+  await assert.rejects(() => loadWorkflowConfig(unknownWorkflow), /workflow\.promptTemplates.*not supported/);
 });

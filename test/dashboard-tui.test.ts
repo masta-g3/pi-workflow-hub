@@ -108,7 +108,7 @@ function dataWithActions(actions: readonly TicketArtifactAction[]): DashboardRef
   return result;
 }
 
-function workflowDispatchData(sessions: DashboardRefreshData["sessionsByTicketId"], planFile = "agent-work/plans/flow-007.md"): DashboardRefreshData {
+function workflowDispatchData(sessions: DashboardRefreshData["sessionsByTicketId"], planFile = "agent-work/plans/flow-007.md", workflowDefinition?: DashboardRefreshData["workflowDefinition"]): DashboardRefreshData {
   const state = { ...defaultDashboardState, selectedEpicId: "flow", selectedTicketId: "flow-007" };
   const yaml = `- id: flow-007
   status: in_progress
@@ -124,6 +124,7 @@ function workflowDispatchData(sessions: DashboardRefreshData["sessionsByTicketId
       showCompleted: state.showCompleted,
       stageArtifactsByTicketId: { "flow-007": { planFile: { path: planFile, exists: true, kind: "plan" } } },
     }),
+    ...(workflowDefinition ? { workflowDefinition } : {}),
   };
 }
 
@@ -598,6 +599,54 @@ test("dashboard TUI dispatches the default workflow action with optional custom 
   assert.deepEqual(dispatches, [{ ticketId: "flow-007", action: "review", customMessage: "please inspect footer", confirmed: undefined }]);
   assert.equal(sendCalls, 0);
   assert.match(stripAnsi(chunks.at(-1) ?? ""), /sent review → flow-007/);
+  controller.stop();
+});
+
+test("dashboard TUI cycles configured workflow actions and honors configured confirmation", async () => {
+  const chunks: string[] = [];
+  const input = new FakeInput();
+  const dispatches: Array<{ action: string; customMessage?: string; confirmed?: boolean; env?: Record<string, string | undefined> }> = [];
+  const refreshEnvs: Array<Record<string, string | undefined> | undefined> = [];
+  const env = { PI_CODING_AGENT_DIR: "/configured-pi" };
+  const workflowDefinition = {
+    version: 1 as const,
+    actions: [
+      { id: "spec", label: "spec", skill: "spec", short: "SP", requiresConfirmation: false, defaultForStages: ["execute" as const] },
+      { id: "ship", label: "ship", skill: "ship", short: "SH", requiresConfirmation: true, defaultForStages: ["commit" as const] },
+    ],
+  };
+  const controller = startDashboardTui({
+    cwd: "/repo",
+    columns: 150,
+    rows: 34,
+    input,
+    env,
+    output: { write: (chunk) => chunks.push(chunk) },
+    readData: async (input) => {
+      refreshEnvs.push(input.env);
+      return workflowDispatchData(new Map([["flow-007", [{ id: "session-1", status: "idle", tmuxSession: "wf-pi-ticket-session-1" }]]]), "agent-work/plans/flow-007.md", workflowDefinition);
+    },
+    createWatcher: () => ({ async start() {}, stop() {} }),
+    async dispatchWorkflowAction(options) {
+      dispatches.push({ action: options.action, customMessage: options.customMessage, confirmed: options.confirmed, env: options.env });
+      return { sent: true, ticketId: options.ticketId, action: options.action, tmuxSession: "wf-pi-ticket-session-1", prompt: "prompt" };
+    },
+  });
+
+  await controller.ready;
+  input.send("w");
+  assert.match(stripAnsi(chunks.at(-1) ?? ""), /action spec/);
+  input.send("\t");
+  assert.match(stripAnsi(chunks.at(-1) ?? ""), /action ship/);
+  input.send("release");
+  input.send("\r");
+  assert.equal(dispatches.length, 0);
+  assert.match(stripAnsi(chunks.at(-1) ?? ""), /press y to confirm/);
+  input.send("y");
+  await waitUntil(() => dispatches.length === 1);
+
+  assert.deepEqual(refreshEnvs, [env]);
+  assert.deepEqual(dispatches, [{ action: "ship", customMessage: "release", confirmed: true, env }]);
   controller.stop();
 });
 

@@ -171,7 +171,7 @@ Workflow dispatch mode:
 | `y` after Enter | Confirm and send `commit`. |
 | Esc | Cancel. |
 
-Dashboard `w` opens with the default next action for the selected ticket's durable workflow stage: `init → prime`, `prime/plan → plan-md`, `execute → review`, `review → reflect`, and `reflect/commit → commit`. The footer shows the ticket id, selected action, and optional message before sending. If the selected ticket has no sendable live session, the footer keeps the dashboard path primary by suggesting Enter to open or `r` to restart. The optional custom message is appended to the generated workflow prompt; it does not replace the standard workflow instructions. Dashboard dispatch records pending dispatch state in `session.json` only; it does not mutate `features.yaml`, update plan/history metadata, archive work, or mark tickets done.
+Dashboard `w` opens with the default next action for the selected ticket's durable workflow stage and loaded workflow definition. With no config, the mapping remains `init → prime`, `prime/plan → plan-md`, `execute → review`, `review → reflect`, and `reflect/commit → commit`; the timeline labels are `PR PL EX RV RF CM`. `next-feature`/`NX` is intentionally not part of the default per-ticket dashboard progression. The footer shows the ticket id, selected action, and optional message before sending. If the selected ticket has no sendable live session, the footer keeps the dashboard path primary by suggesting Enter to open or `r` to restart. The optional custom message is appended to the generated workflow prompt; it does not replace the standard workflow instructions. Dashboard dispatch records pending dispatch state in `session.json` only; it does not mutate `features.yaml`, update plan/history metadata, archive work, or mark tickets done.
 
 Restart choice mode:
 
@@ -232,7 +232,22 @@ wf-pi dispatch <ticket-id> reflect
 wf-pi dispatch <ticket-id> commit --yes
 ```
 
-Dashboard `w` is the primary interactive way to dispatch workflow actions. CLI `dispatch` is available for scripts and explicit shell use. Both require an existing workflow session registry row and a live/sendable tmux session. They send a generated prompt to that session and record the last pending dispatch in `session.json`. They do not start or restart sessions, select Skills/MCP, archive work, mark tickets done, mutate `features.yaml`, or mutate plan/history metadata. `commit` is confirmation-sensitive: dashboard dispatch requires Enter then `y`, and CLI dispatch requires `--yes`.
+Dashboard `w` is the primary interactive way to dispatch workflow actions. CLI `dispatch` is available for scripts and explicit shell use. Both require an existing workflow session registry row and a live/sendable tmux session. They send a generated prompt to that session and record the last pending dispatch in `session.json`. They do not start or restart sessions, select Skills/MCP, archive work, mark tickets done, mutate `features.yaml`, or mutate plan/history metadata. Actions marked `requiresConfirmation` are confirmation-sensitive: dashboard dispatch requires Enter then `y`, and CLI dispatch requires `--yes`.
+
+A project may replace the default action list with `agent-work/workflow.json`:
+
+```json
+{
+  "version": 1,
+  "actions": [
+    { "id": "discover", "skill": "discover", "label": "discover", "short": "DS", "defaultForStages": ["init", "prime"] },
+    { "id": "spec", "skill": "spec-md", "label": "spec", "short": "SP", "defaultForStages": ["plan"] },
+    { "id": "ship", "skill": "ship", "label": "ship", "short": "SH", "requiresConfirmation": true, "defaultForStages": ["reflect", "commit"] }
+  ]
+}
+```
+
+Custom workflow config is intentionally narrow: action id, skill name, dashboard label/short label, confirmation metadata, and fixed-stage `defaultForStages`. It does not add arbitrary durable stages or custom prompt templates. User defaults can also be set as `workflow.actions` in `$PI_CODING_AGENT_DIR/wf-pi/config.json` (or `~/.pi/agent/wf-pi/config.json`), but project-local `agent-work/workflow.json` takes precedence. The live dashboard watches `agent-work/workflow.json`; user-global `workflow.actions` changes are picked up on the next dashboard data refresh or process restart but are not watched as their own file-change trigger.
 
 ## Ticket session lifecycle
 

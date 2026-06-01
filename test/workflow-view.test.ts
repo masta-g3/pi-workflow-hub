@@ -379,7 +379,8 @@ test("workflow dashboard render shows help and legends only on supported layouts
     assert.match(output, /COMMITTED/);
     assert.match(output, /ABANDONED/);
     assert.match(output, /SUPERSEDED/);
-    assert.match(output, /I P E R F C/);
+    assert.match(output, /PR PL EX RV RF CM = prime · plan · execute · review · reflect · commit/);
+    assert.doesNotMatch(output, /I P E R F C/);
     assert.match(output, /● filled nodes show reached\/current stages/);
     assert.match(output, /✓ committed/);
     assert.match(output, /× abandoned/);
@@ -544,6 +545,23 @@ test("workflow dashboard styled render paints dark body surface and selected car
   assert.doesNotMatch(plain, /SUMMARY/);
   assert.match(plain, /AGENT SESSIONS \(TMUX\)/);
   assertNoFalseDashboardKeyHints(plain);
+});
+
+test("workflow dashboard render uses configured workflow timeline labels", () => {
+  const snapshot = buildWorkflowSnapshot(fixtureTickets, { showCompleted: true });
+  const workflowDefinition = {
+    version: 1 as const,
+    actions: [
+      { id: "discover", label: "discover", skill: "discover", short: "DS", requiresConfirmation: false, defaultForStages: ["init" as const] },
+      { id: "spec", label: "spec", skill: "spec", short: "SP", requiresConfirmation: false, defaultForStages: ["plan" as const] },
+      { id: "ship", label: "ship", skill: "ship", short: "SH", requiresConfirmation: true, defaultForStages: ["commit" as const] },
+    ],
+  };
+
+  const output = renderWorkflowDashboard({ snapshot, columns: 150, rows: 45, help: true, workflowDefinition });
+
+  assert.match(output, /DS SP SH = discover · spec · ship/);
+  assert.doesNotMatch(output, /PR PL EX RV RF CM/);
 });
 
 test("workflow dashboard render supports footer create form", () => {

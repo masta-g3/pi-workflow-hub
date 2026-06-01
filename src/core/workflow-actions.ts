@@ -1,18 +1,30 @@
 import type { FeatureTicket } from "./features.js";
-import type { WorkflowStage } from "./workflow-stage.js";
+import {
+  DEFAULT_WORKFLOW_ACTIONS,
+  DEFAULT_WORKFLOW_ACTION_SET,
+  DEFAULT_WORKFLOW_DEFINITION,
+  defaultWorkflowActionForStage,
+  getWorkflowActionDefinition,
+  isWorkflowActionId,
+  loadWorkflowDefinition,
+  type WorkflowActionDefinition,
+  type WorkflowActionId,
+  type WorkflowDefinition,
+} from "./workflow-definition.js";
 
-export const WORKFLOW_ACTIONS = ["prime", "plan-md", "execute", "review", "reflect", "commit"] as const;
-export type WorkflowActionId = (typeof WORKFLOW_ACTIONS)[number];
+export {
+  DEFAULT_WORKFLOW_DEFINITION,
+  defaultWorkflowActionForStage,
+  getWorkflowActionDefinition,
+  isWorkflowActionId,
+  loadWorkflowDefinition,
+  type WorkflowActionDefinition,
+  type WorkflowActionId,
+  type WorkflowDefinition,
+};
 
-export const WORKFLOW_ACTION_SET = new Set<string>(WORKFLOW_ACTIONS);
-
-export interface WorkflowActionDefinition {
-  id: WorkflowActionId;
-  label: string;
-  skill: WorkflowActionId;
-  requiresConfirmation: boolean;
-  confirmationReason?: string;
-}
+export const WORKFLOW_ACTIONS = DEFAULT_WORKFLOW_ACTIONS;
+export const WORKFLOW_ACTION_SET = DEFAULT_WORKFLOW_ACTION_SET;
 
 export interface BuildWorkflowActionPromptInput {
   action: WorkflowActionId;
@@ -20,53 +32,11 @@ export interface BuildWorkflowActionPromptInput {
   projectRoot: string;
   planPath?: string;
   customMessage?: string;
-}
-
-const DEFINITIONS: Record<WorkflowActionId, WorkflowActionDefinition> = {
-  prime: { id: "prime", label: "prime", skill: "prime", requiresConfirmation: false },
-  "plan-md": { id: "plan-md", label: "plan", skill: "plan-md", requiresConfirmation: false },
-  execute: { id: "execute", label: "execute", skill: "execute", requiresConfirmation: false },
-  review: { id: "review", label: "review", skill: "review", requiresConfirmation: false },
-  reflect: { id: "reflect", label: "reflect", skill: "reflect", requiresConfirmation: false },
-  commit: {
-    id: "commit",
-    label: "commit",
-    skill: "commit",
-    requiresConfirmation: true,
-    confirmationReason: "commit may archive workflow artifacts and mark the ticket complete",
-  },
-};
-
-export function isWorkflowActionId(value: string): value is WorkflowActionId {
-  return WORKFLOW_ACTION_SET.has(value);
-}
-
-export function getWorkflowActionDefinition(action: WorkflowActionId): WorkflowActionDefinition {
-  return DEFINITIONS[action];
-}
-
-export function defaultWorkflowActionForStage(stage: WorkflowStage): WorkflowActionId | undefined {
-  switch (stage) {
-    case "init":
-      return "prime";
-    case "prime":
-    case "plan":
-      return "plan-md";
-    case "execute":
-      return "review";
-    case "review":
-      return "reflect";
-    case "reflect":
-    case "commit":
-      return "commit";
-    case "blocked":
-    case "done":
-      return undefined;
-  }
+  definition?: WorkflowDefinition;
 }
 
 export function buildWorkflowActionPrompt(input: BuildWorkflowActionPromptInput): string {
-  const definition = getWorkflowActionDefinition(input.action);
+  const definition = getWorkflowActionDefinition(input.action, input.definition);
   const ticket = input.ticket;
   const planPath = input.planPath ?? (input.action === "plan-md" ? `agent-work/plans/${ticket.id}.md` : ticket.plan_file ?? `agent-work/plans/${ticket.id}.md`);
   const lines = [
@@ -79,7 +49,7 @@ export function buildWorkflowActionPrompt(input: BuildWorkflowActionPromptInput)
     ...contextLines(ticket),
     "",
     visualQaGateLine(ticket.id),
-    ...actionLines(input.action, planPath),
+    ...actionLines(definition, planPath),
     ...customMessageLines(input.customMessage),
   ];
 
@@ -104,20 +74,30 @@ function customMessageLines(message: string | undefined): string[] {
   return trimmed ? ["", "Additional caller message:", trimmed] : [];
 }
 
-function actionLines(action: WorkflowActionId, planPath: string): string[] {
-  switch (action) {
+function actionLines(action: WorkflowActionDefinition, planPath: string): string[] {
+  switch (action.id) {
     case "prime":
-      return ["", phaseGuard(action)];
+      return ["", phaseGuard(action.id)];
     case "plan-md":
-      return ["", `Create/update exactly this tracked plan path: ${planPath}, and set ticket plan_file if needed.`, `Preserve pending status. ${phaseGuard(action)}`];
+      return ["", `Create/update exactly this tracked plan path: ${planPath}, and set ticket plan_file if needed.`, `Preserve pending status. ${phaseGuard(action.id)}`];
     case "execute":
-      return ["", `Use the tracked plan at ${planPath}.`, `Execute owns any pending → in_progress transition. ${phaseGuard(action)}`];
+      return ["", `Use the tracked plan at ${planPath}.`, `Execute owns any pending → in_progress transition. ${phaseGuard(action.id)}`];
     case "review":
     case "reflect":
-      return ["", `Use the tracked plan or history context at ${planPath}.`, phaseGuard(action)];
+      return ["", `Use the tracked plan or history context at ${planPath}.`, phaseGuard(action.id)];
     case "commit":
-      return ["", `Use the tracked plan or history context at ${planPath}.`, "Proceed only because the caller explicitly confirmed this action.", phaseGuard(action)];
+      return ["", `Use the tracked plan or history context at ${planPath}.`, "Proceed only because the caller explicitly confirmed this action.", phaseGuard(action.id)];
+    default:
+      return genericActionLines(action, planPath);
   }
+}
+
+function genericActionLines(action: WorkflowActionDefinition, planPath: string): string[] {
+  return [
+    "",
+    `Use ticket context and, when relevant, the tracked plan/history path at ${planPath}.`,
+    `Run only this ${action.id} phase. Do not run unrelated workflow phases or mark the ticket done unless the ${action.skill} skill explicitly instructs you to do so.`,
+  ];
 }
 
 function phaseGuard(action: WorkflowActionId): string {
@@ -134,5 +114,7 @@ function phaseGuard(action: WorkflowActionId): string {
       return "Run only this reflect phase. Do not execute implementation, review, commit, archive, or mark in_progress/done.";
     case "commit":
       return "Run only this commit phase. Do not execute implementation, review, or reflect before committing.";
+    default:
+      return `Run only this ${action} phase. Do not run unrelated workflow phases.`;
   }
 }

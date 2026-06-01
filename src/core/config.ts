@@ -11,6 +11,19 @@ export interface WorkflowConfig {
   mcp?: {
     catalogPath?: string;
   };
+  workflow?: {
+    actions?: ConfiguredWorkflowConfigAction[];
+  };
+}
+
+export interface ConfiguredWorkflowConfigAction {
+  id: string;
+  skill?: string;
+  label?: string;
+  short: string;
+  requiresConfirmation?: boolean;
+  confirmationReason?: string;
+  defaultForStages?: string[];
 }
 
 export async function loadWorkflowConfig(env: Record<string, string | undefined> = process.env): Promise<WorkflowConfig> {
@@ -39,7 +52,7 @@ export async function effectiveMcpCatalogPath(env: Record<string, string | undef
 
 function parseWorkflowConfig(value: unknown, path: string): WorkflowConfig {
   if (!isRecord(value)) throw new Error(`${path} must be an object`);
-  assertKnownKeys(value, new Set(["version", "skills", "mcp"]), path);
+  assertKnownKeys(value, new Set(["version", "skills", "mcp", "workflow"]), path);
   if (value.version !== 1) throw new Error(`${path}.version must be 1`);
   if (value.skills !== undefined) {
     if (!isRecord(value.skills)) throw new Error(`${path}.skills must be an object`);
@@ -55,6 +68,13 @@ function parseWorkflowConfig(value: unknown, path: string): WorkflowConfig {
     assertKnownKeys(value.mcp, new Set(["catalogPath"]), `${path}.mcp`);
     if (value.mcp.catalogPath !== undefined && typeof value.mcp.catalogPath !== "string") {
       throw new Error(`${path}.mcp.catalogPath must be a string`);
+    }
+  }
+  if (value.workflow !== undefined) {
+    if (!isRecord(value.workflow)) throw new Error(`${path}.workflow must be an object`);
+    assertKnownKeys(value.workflow, new Set(["actions"]), `${path}.workflow`);
+    if (value.workflow.actions !== undefined && !Array.isArray(value.workflow.actions)) {
+      throw new Error(`${path}.workflow.actions must be an array`);
     }
   }
   return value as unknown as WorkflowConfig;

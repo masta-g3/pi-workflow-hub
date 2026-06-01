@@ -13,7 +13,7 @@ async function tempProject(): Promise<string> {
   return dir;
 }
 
-test("dashboard source fingerprint changes for features, plans, history, and ticket artifacts", async () => {
+test("dashboard source fingerprint changes for features, workflow config, plans, history, and ticket artifacts", async () => {
   const projectRoot = await tempProject();
   const initial = await readDashboardSourceFingerprint(projectRoot);
 
@@ -21,10 +21,14 @@ test("dashboard source fingerprint changes for features, plans, history, and tic
   const featuresChanged = await readDashboardSourceFingerprint(projectRoot);
   assert.notEqual(featuresChanged, initial);
 
+  await writeFile(join(projectRoot, "agent-work", "workflow.json"), JSON.stringify({ version: 1, actions: [{ id: "ship", short: "SH" }] }), "utf8");
+  const workflowConfigChanged = await readDashboardSourceFingerprint(projectRoot);
+  assert.notEqual(workflowConfigChanged, featuresChanged);
+
   await mkdir(join(projectRoot, "agent-work", "plans"), { recursive: true });
   await writeFile(join(projectRoot, "agent-work", "plans", "flow-007.md"), "# plan\n", "utf8");
   const planChanged = await readDashboardSourceFingerprint(projectRoot);
-  assert.notEqual(planChanged, featuresChanged);
+  assert.notEqual(planChanged, workflowConfigChanged);
 
   await mkdir(join(projectRoot, "agent-work", "history"), { recursive: true });
   await writeFile(join(projectRoot, "agent-work", "history", "20260531_flow-007.md"), "# history\n", "utf8");

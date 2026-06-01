@@ -1113,14 +1113,14 @@
   created_at: '2026-05-31'
   completed_at: '2026-06-01'
 - id: flow-009
-  status: pending
+  status: done
   description: Make wf-pi workflow actions configurable instead of hard-coding the
     rules-style prime/plan/execute/review/reflect/commit sequence, and align displayed
     step abbreviations with the rules workflow indicator.
   priority: 2
   depends_on: []
   created_at: '2026-06-01'
-  completed_at: null
+  completed_at: '2026-06-01'
   epic: flow
   discovered_from: User asked whether wf-pi can adapt to arbitrary custom workflow
     steps; current implementation has fixed workflow actions and stage labels.
@@ -1145,6 +1145,7 @@
   it_works_when: A project can define a custom workflow action set and wf-pi dispatches/renders
     those actions correctly, while existing projects continue to use the current rules-style
     defaults.
+  plan_file: agent-work/history/20260601_flow-009_configurable_workflow_actions.md
 - id: dash-014
   status: done
   title: Open and restart ticket sessions from dashboard

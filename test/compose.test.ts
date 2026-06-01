@@ -29,7 +29,11 @@ test("timeline nodes are fixed width and preserve stage order", () => {
     assert.equal(visibleWidth(line), 26);
     assert.match(stripAnsi(line), /[●○].*[●○].*[●○].*[●○].*[●○].*[●○]/);
   }
-  assert.equal(stripAnsi(timelineLabels(styles)), "I    P    E    R    F    C");
+  assert.equal(stripAnsi(timelineLabels(styles)), "PR  PL  EX  RV  RF  CM    ");
+  assert.equal(stripAnsi(timelineLabels(styles, { version: 1, actions: [
+    { id: "discover", label: "discover", skill: "discover", short: "DS", requiresConfirmation: false, defaultForStages: ["init"] },
+    { id: "ship", label: "ship", skill: "ship", short: "SH", requiresConfirmation: true, defaultForStages: ["commit"] },
+  ] })), "DS  SH                    ");
   assert.match(stripAnsi(timelineBadge({ stage: "commit", status: "done", blocked: false }, styles)), /✓/);
   assert.match(stripAnsi(timelineBadge({ stage: "init", status: "pending", blocked: true }, styles)), /!/);
 });

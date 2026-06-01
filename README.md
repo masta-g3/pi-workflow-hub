@@ -18,7 +18,7 @@ Feature-driven agent work often spreads across YAML tickets, plan files, history
 | tmux-native | Dashboard and ticket agents are normal tmux sessions you can attach, switch, restart, or recover manually. |
 | Stable dashboard | `wf-pi` brings you back to the same project dashboard session. |
 | Project Skills/MCP | Pick project-scoped Skills and MCP servers; new/restarted ticket sessions snapshot enabled selections. |
-| Workflow dispatch | Send generated prompts for `prime`, `plan-md`, `execute`, `review`, `reflect`, and guarded `commit` steps to live ticket sessions. |
+| Workflow dispatch | Send generated prompts for the default `prime`, `plan-md`, `execute`, `review`, `reflect`, and guarded `commit` steps, or configured custom workflow actions, to live ticket sessions. |
 | Read-only diagnostics | `wf-pi doctor` checks feature-file validity, package files, tmux/Pi availability, and stale session state. |
 
 ## Quick start
@@ -95,7 +95,22 @@ wf-pi --version
 wf-pi help
 ```
 
-Workflow actions are `prime`, `plan-md`, `execute`, `review`, `reflect`, and `commit`. Dashboard `w` defaults to the selected ticket's next action, shows the outgoing action/message before sending, and prompts you to press Enter to open or `r` to restart when no sendable session is available. Dashboard and CLI dispatch require an existing live ticket session; they do not create, attach, restart, mutate `features.yaml`, or mark work complete. `send` is for one-line ad hoc prompts and does not mutate workflow dispatch state.
+Default workflow actions are `prime`, `plan-md`, `execute`, `review`, `reflect`, and `commit`, with dashboard timeline labels `PR PL EX RV RF CM`. `next-feature`/`NX` is not part of the default per-ticket progression. Dashboard `w` defaults to the selected ticket's next configured action, shows the outgoing action/message before sending, and prompts you to press Enter to open or `r` to restart when no sendable session is available. Dashboard and CLI dispatch require an existing live ticket session; they do not create, attach, restart, mutate `features.yaml`, or mark work complete. `send` is for one-line ad hoc prompts and does not mutate workflow dispatch state.
+
+Projects can replace the dispatchable action list with `agent-work/workflow.json`:
+
+```json
+{
+  "version": 1,
+  "actions": [
+    { "id": "discover", "skill": "discover", "label": "discover", "short": "DS", "defaultForStages": ["init", "prime"] },
+    { "id": "spec", "skill": "spec-md", "label": "spec", "short": "SP", "defaultForStages": ["plan"] },
+    { "id": "ship", "skill": "ship", "label": "ship", "short": "SH", "requiresConfirmation": true, "defaultForStages": ["reflect", "commit"] }
+  ]
+}
+```
+
+Custom workflows are intentionally small: action id, skill, label, short dashboard label, confirmation metadata, and fixed-stage `defaultForStages`. Durable stage names remain the built-in wf-pi stages. User defaults can also be set as `workflow.actions` in `$PI_CODING_AGENT_DIR/wf-pi/config.json` (or `~/.pi/agent/wf-pi/config.json`); project-local `agent-work/workflow.json` takes precedence.
 
 ## How sessions work
 

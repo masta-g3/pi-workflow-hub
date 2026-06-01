@@ -21,7 +21,7 @@ import { doctorHasFailures, formatDoctorReport, runDoctor, type DoctorReport, ty
 import { DEFAULT_FEATURES_PATH, readFeaturesFile, type FeatureTicket } from "./core/features.js";
 import { CLI_COMMAND } from "./core/names.js";
 import { hasTmux } from "./core/tmux.js";
-import { isWorkflowActionId } from "./core/workflow-actions.js";
+import { isWorkflowActionId, loadWorkflowDefinition } from "./core/workflow-actions.js";
 
 export type OpenDashboardInput = OpenDashboardOptions;
 export type RunDashboardTuiInput = DashboardTuiInput;
@@ -197,7 +197,8 @@ async function runDispatch(input: CliInput, deps: CliDeps): Promise<void> {
   const ticketId = input.argv[1];
   const action = input.argv[2];
   if (!ticketId || !action) throw new Error("dispatch requires a ticket id and action");
-  if (!isWorkflowActionId(action)) throw new Error(`Unknown workflow action: ${action}`);
+  const definition = await loadWorkflowDefinition(input.cwd, input.env);
+  if (!isWorkflowActionId(action, definition)) throw new Error(`Unknown workflow action: ${action}`);
   if (!(await deps.hasTmux())) throw new Error(`tmux is required for ticket sessions; use \`${CLI_COMMAND} tui\` to run the dashboard directly`);
 
   const result = await deps.dispatchWorkflowAction({
@@ -205,6 +206,7 @@ async function runDispatch(input: CliInput, deps: CliDeps): Promise<void> {
     ticketId,
     action,
     confirmed: input.argv.includes("--yes"),
+    env: input.env,
   });
   deps.print(result.sent ? `sent ${result.action} to ${result.tmuxSession}` : `not sent: ${result.reason}`);
 }

@@ -10,7 +10,8 @@ import { UNGROUPED_EPIC } from "../core/features.js";
 import { sendPromptToTicketSession, isSendableSessionStatus, type SendPromptToTicketSessionResult } from "./session-send.js";
 import { dispatchWorkflowAction, type DispatchWorkflowActionResult } from "./workflow-dispatch.js";
 import { renderWorkflowDashboard, type DashboardFilterField, type DashboardFooterMode } from "../tui/workflow-view.js";
-import { WORKFLOW_ACTIONS, defaultWorkflowActionForStage, getWorkflowActionDefinition, type WorkflowActionId } from "../core/workflow-actions.js";
+import { defaultWorkflowActionForStage, getWorkflowActionDefinition, type WorkflowActionId } from "../core/workflow-actions.js";
+import { DEFAULT_WORKFLOW_DEFINITION, type WorkflowDefinition } from "../core/workflow-definition.js";
 import { dashboardStyles, dashboardThemeKey, loadEffectiveDashboardTheme, type DashboardStyles, type DashboardTheme } from "../tui/theme.js";
 import { listSkillPool, type SkillCatalogEntry } from "../skills/catalog.js";
 import { loadProjectSkillsState, setProjectSkills, type ProjectSkillSelection, type ProjectSkillsState } from "../skills/attach.js";
@@ -228,7 +229,7 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
     refreshState = reduceRefreshState(refreshState, { type: "refreshStarted", now: now() });
     try {
       const requestedState = dashboardState;
-      const data = await readData({ projectRoot: options.cwd, state: requestedState });
+      const data = await readData({ projectRoot: options.cwd, state: requestedState, env });
       const theme = await loadEffectiveDashboardTheme(data.activeTheme, { cwd: options.cwd });
       dashboardState = dashboardState === requestedState ? data.state : resolveDashboardView(data.snapshot, dashboardState, optionsFromData(data)).state;
       lastData = data;
@@ -266,6 +267,7 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
           picker: picker ? { state: picker, message: applyingPicker ? `applying ${pickerMode ?? "selection"}...` : undefined } : undefined,
           help: helpOpen,
           styles,
+          workflowDefinition: lastData.workflowDefinition,
         })
       : renderDashboardError({
           columns,
@@ -658,7 +660,8 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
       return;
     }
 
-    const action = defaultWorkflowActionForStage(ticket.stage.stage);
+    const definition = lastData?.workflowDefinition ?? DEFAULT_WORKFLOW_DEFINITION;
+    const action = defaultWorkflowActionForStage(ticket.stage.stage, definition);
     if (!action) {
       showMessage(`workflow unavailable: ticket is ${ticket.stage.stage}`);
       return;
@@ -678,7 +681,7 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
     }
 
     workflowTargetId = ticket.ticket.id;
-    footer = workflowFooter(ticket.ticket.id, action, "");
+    footer = workflowFooter(ticket.ticket.id, action, "", definition);
     render();
   }
 
@@ -691,7 +694,7 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
       return;
     }
     if (char === "\t" || char === "\u001b[A" || char === "\u001b[B") {
-      footer = workflowFooter(footer.target, cycleWorkflowAction(footer.action, char === "\u001b[A" ? -1 : 1), footer.value);
+      footer = workflowFooter(footer.target, cycleWorkflowAction(footer.action, char === "\u001b[A" ? -1 : 1, lastData?.workflowDefinition ?? DEFAULT_WORKFLOW_DEFINITION), footer.value, lastData?.workflowDefinition ?? DEFAULT_WORKFLOW_DEFINITION);
       render();
       return;
     }
@@ -732,7 +735,7 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
     const customMessage = footer.value.trim();
     footer = { type: "message", message: `sending ${action} workflow step...` };
     render();
-    void dispatchWorkflow({ cwd: options.cwd, ticketId, action, customMessage, ...(confirmed ? { confirmed } : {}) })
+    void dispatchWorkflow({ cwd: options.cwd, ticketId, action, customMessage, ...(confirmed ? { confirmed } : {}), ...(options.env ? { env } : {}) })
       .then((result) => {
         workflowDispatching = false;
         workflowTargetId = undefined;
@@ -1461,13 +1464,14 @@ function updateCreateField(footer: Extract<DashboardFooterMode, { type: "create"
   return { ...footer, priority: value, error: undefined };
 }
 
-function workflowFooter(target: string, action: WorkflowActionId, value: string): Extract<DashboardFooterMode, { type: "workflow" }> {
-  return { type: "workflow", target, action, value, requiresConfirmation: getWorkflowActionDefinition(action).requiresConfirmation };
+function workflowFooter(target: string, action: WorkflowActionId, value: string, definition: WorkflowDefinition): Extract<DashboardFooterMode, { type: "workflow" }> {
+  return { type: "workflow", target, action, value, requiresConfirmation: getWorkflowActionDefinition(action, definition).requiresConfirmation };
 }
 
-function cycleWorkflowAction(action: WorkflowActionId, delta: 1 | -1): WorkflowActionId {
-  const index = WORKFLOW_ACTIONS.indexOf(action);
-  return WORKFLOW_ACTIONS[(index + delta + WORKFLOW_ACTIONS.length) % WORKFLOW_ACTIONS.length] ?? action;
+function cycleWorkflowAction(action: WorkflowActionId, delta: 1 | -1, definition: WorkflowDefinition): WorkflowActionId {
+  const actions = definition.actions.map((item) => item.id);
+  const index = actions.indexOf(action);
+  return actions[(index + delta + actions.length) % actions.length] ?? action;
 }
 
 function lastRefreshHadSessionRows(data: DashboardRefreshData | undefined): boolean {

@@ -107,6 +107,63 @@ test("dispatchWorkflowAction sends fixture plan-md prompt and records pending de
   });
 });
 
+test("dispatchWorkflowAction sends configured custom action prompts and records pending delivery", async () => {
+  const project = await tempProject();
+  await writeFile(join(project, "agent-work", "workflow.json"), JSON.stringify({
+    version: 1,
+    actions: [{ id: "ship", skill: "ship-it", label: "ship", short: "SH", requiresConfirmation: true, confirmationReason: "ship finalizes work", defaultForStages: ["commit"] }],
+  }), "utf8");
+  const record = createWorkflowSessionRecord({ ticketId: "flow-003", projectCwd: project, sessionId: "session-1", now: 10 });
+  await saveTicketSessionRegistry(project, "flow-003", { version: 1, session: { ...record, status: "running" } });
+  const tmux = fakeTmux(() => ({ stdout: "", stderr: "" }));
+
+  assert.deepEqual(await dispatchWorkflowAction({ cwd: project, ticketId: "flow-003", action: "ship", customMessage: "release notes" }, tmux), {
+    sent: false,
+    ticketId: "flow-003",
+    action: "ship",
+    reason: "confirmation-required",
+  });
+
+  const result = await dispatchWorkflowAction({ cwd: project, ticketId: "flow-003", action: "ship", customMessage: "release notes", confirmed: true, now: () => 300 }, tmux);
+
+  assert.equal(result.sent, true);
+  if (result.sent) {
+    assert.match(result.prompt, /Run ONLY the ship-it workflow step/);
+    assert.match(result.prompt, /Use and follow: \$SKILLS_ROOT\/ship-it\/SKILL\.md/);
+    assert.match(result.prompt, /Run only this ship phase/);
+    assert.match(result.prompt, /Additional caller message:\nrelease notes/);
+  }
+  assert.deepEqual((await loadTicketSessionRegistry(project, "flow-003")).session?.lastDispatch, {
+    action: "ship",
+    status: "pending",
+    dispatchedAt: 300,
+    promptSummary: "sent ship; awaiting response",
+  });
+});
+
+test("dispatchWorkflowAction loads user workflow config from provided env", async () => {
+  const project = await tempProject();
+  const piDir = await mkdtemp(join(tmpdir(), "wf-pi-dispatch-env-"));
+  await mkdir(join(piDir, "wf-pi"), { recursive: true });
+  await writeFile(join(piDir, "wf-pi", "config.json"), JSON.stringify({ version: 1, workflow: { actions: [{ id: "ship", skill: "ship-it", label: "ship", short: "SH" }] } }), "utf8");
+  const record = createWorkflowSessionRecord({ ticketId: "flow-003", projectCwd: project, sessionId: "session-1", now: 10 });
+  await saveTicketSessionRegistry(project, "flow-003", { version: 1, session: { ...record, status: "running" } });
+  const tmux = fakeTmux(() => ({ stdout: "", stderr: "" }));
+
+  const result = await dispatchWorkflowAction({ cwd: project, ticketId: "flow-003", action: "ship", env: { PI_CODING_AGENT_DIR: piDir } }, tmux);
+
+  assert.equal(result.sent, true);
+  if (result.sent) assert.match(result.prompt, /Run ONLY the ship-it workflow step/);
+});
+
+test("dispatchWorkflowAction rejects actions outside the loaded workflow definition", async () => {
+  const project = await tempProject();
+  const tmux = fakeTmux(() => ({ stdout: "", stderr: "" }));
+
+  await assert.rejects(() => dispatchWorkflowAction({ cwd: project, ticketId: "flow-003", action: "ship" }, tmux), /Unknown workflow action: ship/);
+  assert.deepEqual(tmux.calls, []);
+});
+
 test("dispatchWorkflowAction appends optional custom messages and ignores blank ones", async () => {
   const project = await tempProject();
   const record = createWorkflowSessionRecord({ ticketId: "flow-003", projectCwd: project, sessionId: "session-1", now: 10 });

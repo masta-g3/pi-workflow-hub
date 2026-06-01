@@ -18,6 +18,7 @@ import {
 import { readProjectSkillsSummary, type ProjectSkillsSummary } from "../skills/attach.js";
 import { readProjectMcpSummary, type ProjectMcpSummary } from "../mcp/config.js";
 import { readWorkflowStageArtifactState, type WorkflowStageArtifactState } from "../core/workflow-stage.js";
+import { loadWorkflowDefinition, type WorkflowDefinition } from "../core/workflow-definition.js";
 import { WORKFLOW_HEARTBEAT_STALE_MS, readSubagentJobIndex, type DashboardSessionFreshness, type SubagentJobIndex } from "../core/subagent-jobs.js";
 import {
   resolveDashboardView,
@@ -39,6 +40,7 @@ export interface DashboardRefreshData {
   modelByTicketId: Map<string, string>;
   liveSessionCount: number;
   activeTheme?: WorkflowActiveThemeSnapshot;
+  workflowDefinition?: WorkflowDefinition;
 }
 
 export interface ReadDashboardRefreshDataInput {
@@ -46,11 +48,15 @@ export interface ReadDashboardRefreshDataInput {
   state: DashboardState;
   now?: number;
   subagentJobsRoot?: string;
+  env?: Record<string, string | undefined>;
 }
 
 export async function readDashboardRefreshData(input: ReadDashboardRefreshDataInput): Promise<DashboardRefreshData> {
   const sourcePath = DEFAULT_FEATURES_PATH;
-  const tickets = await readFeaturesFile(join(input.projectRoot, sourcePath));
+  const [tickets, workflowDefinition] = await Promise.all([
+    readFeaturesFile(join(input.projectRoot, sourcePath)),
+    loadWorkflowDefinition(input.projectRoot, input.env),
+  ]);
   const stageArtifactsByTicketId = await readStageArtifacts(input.projectRoot, tickets);
   const snapshot = buildWorkflowSnapshot(tickets, { showCompleted: input.state.showCompleted, stageArtifactsByTicketId });
   const artifactsByTicketId = new Map<string, TicketArtifactInventory>();
@@ -102,6 +108,7 @@ export async function readDashboardRefreshData(input: ReadDashboardRefreshDataIn
     mcpByTicketId,
     modelByTicketId,
     liveSessionCount,
+    workflowDefinition,
     ...(activeTheme ? { activeTheme } : {}),
   };
 }

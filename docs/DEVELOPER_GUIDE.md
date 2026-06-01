@@ -120,6 +120,8 @@ Important boundaries:
 - Dashboard Enter and `open-ticket` can create the first registry row and tmux session.
 - Dashboard `w` and CLI `dispatch` require an existing live/sendable session and never start/restart sessions.
 - Workflow dispatch sends generated prompts plus optional appended caller messages; it records `lastDispatch` in the session registry but does not mutate `features.yaml`, plan/history metadata, or terminal ticket statuses.
+- Load workflow definitions at app/CLI boundaries (`dashboard-refresh`, dashboard TUI, CLI dispatch, workflow dispatch) and inject them into pure render helpers. Do not read config from `src/tui/*` rendering code.
+- The configurable workflow surface is intentionally small: action id, skill, label, short label, confirmation metadata, and `defaultForStages`; durable stage derivation remains fixed unless a future ticket explicitly changes it. Project `agent-work/workflow.json` overrides user `workflow.actions`, and render helpers receive the resolved definition rather than loading either file.
 - `send` is separate from workflow dispatch and never mutates `lastDispatch`.
 - Dashboard `r` and `restart-ticket resume|new` are explicit selected-ticket restarts; a missing tmux session is not silently relaunched by open.
 - Dashboard `f` is explicit selected-ticket stale-state cleanup; it is confirmation-gated and clears only operational `session.json`/`heartbeat.json`, preserving feature metadata, plans, history, and ticket scratch artifacts.

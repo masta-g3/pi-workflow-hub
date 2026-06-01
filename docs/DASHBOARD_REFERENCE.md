@@ -65,7 +65,7 @@ Implemented normal-mode keys:
 
 The help overlay documents only implemented TUI keys, status labels, and workflow timeline grammar, including the compact filter footer.
 
-The live TUI hides the terminal cursor while it owns the terminal and restores it on exit. `Enter` and `r` are dashboard-first session controls backed by the same open/restart session seams as the CLI; restart choices apply only to the selected ticket. `f` opens a selected-ticket forget confirmation footer for stale or unwanted sessions; only `y` confirms, Enter does not confirm, and cleanup stops the recorded live tmux session when possible while clearing only `session.json`/`heartbeat.json`. Ticket metadata, active plans, archived history, summaries, visual QA files, notes, logs, and other ticket scratch artifacts remain intact. The `o` artifact shortcut uses existing artifact action descriptors, prefers an enabled active plan over an enabled archive, and reports missing artifacts only as concise footer messages. Artifact paths remain in the selected-ticket `ARTIFACTS` section; the detail pane does not render persistent open/unavailable action labels. Create-ticket mode uses a compact footer form: `epic` is the id prefix and defaults to the selected epic unless the selection is `Ungrouped`, `desc` is required, and `priority` is displayed as max priority for that epic prefix + 1 unless edited. Enter appends an intentionally minimal `pending` row with `depends_on: []`, `created_at`, and `epic`, refreshes, and selects/confirms the created ticket; dependencies, references, steps, `it_works_when`, and other metadata are refined later in the ticket session or planning flow. Esc cancels. Workflow dispatch mode opens with the selected ticket's default next action from durable stage evidence, displays the action and optional one-line custom message before sending, and appends that custom message to the standard workflow prompt without replacing it. Non-commit actions send with Enter; `commit` requires Enter to arm confirmation, then `y` to confirm. If no sendable live session is available, footer copy points back to dashboard actions such as Enter to open or `r` to restart. Dispatch records pending session dispatch state only; it does not mutate `features.yaml`, plan/history metadata, or terminal ticket statuses. Filter mode uses printable text/Backspace to edit the active `search`, `status`, or `model` field, Tab or `↑/↓` to cycle fields, Enter to apply, `x` to clear filters, and Esc to cancel draft changes. Picker mode uses `↑/↓` or `j/k` to move, `←/→` or Tab to switch columns, Space to toggle, printable text/Backspace to filter, Enter to apply, and Esc to cancel. Send prompt mode uses printable text/Backspace to edit the one-line prompt, Enter to send, and Esc to cancel. In filter, picker, workflow dispatch, send, create, restart, and forget modes, normal dashboard keys are scoped to the active mode rather than firing global actions.
+The live TUI hides the terminal cursor while it owns the terminal and restores it on exit. `Enter` and `r` are dashboard-first session controls backed by the same open/restart session seams as the CLI; restart choices apply only to the selected ticket. `f` opens a selected-ticket forget confirmation footer for stale or unwanted sessions; only `y` confirms, Enter does not confirm, and cleanup stops the recorded live tmux session when possible while clearing only `session.json`/`heartbeat.json`. Ticket metadata, active plans, archived history, summaries, visual QA files, notes, logs, and other ticket scratch artifacts remain intact. The `o` artifact shortcut uses existing artifact action descriptors, prefers an enabled active plan over an enabled archive, and reports missing artifacts only as concise footer messages. Artifact paths remain in the selected-ticket `ARTIFACTS` section; the detail pane does not render persistent open/unavailable action labels. Create-ticket mode uses a compact footer form: `epic` is the id prefix and defaults to the selected epic unless the selection is `Ungrouped`, `desc` is required, and `priority` is displayed as max priority for that epic prefix + 1 unless edited. Enter appends an intentionally minimal `pending` row with `depends_on: []`, `created_at`, and `epic`, refreshes, and selects/confirms the created ticket; dependencies, references, steps, `it_works_when`, and other metadata are refined later in the ticket session or planning flow. Esc cancels. Workflow dispatch mode opens with the selected ticket's default next action from durable stage evidence and the loaded workflow definition, displays the action and optional one-line custom message before sending, and appends that custom message to the standard workflow prompt without replacing it. Actions marked `requiresConfirmation` in the workflow definition require Enter to arm confirmation, then `y` to confirm. If no sendable live session is available, footer copy points back to dashboard actions such as Enter to open or `r` to restart. Dispatch records pending session dispatch state only; it does not mutate `features.yaml`, plan/history metadata, or terminal ticket statuses. Filter mode uses printable text/Backspace to edit the active `search`, `status`, or `model` field, Tab or `↑/↓` to cycle fields, Enter to apply, `x` to clear filters, and Esc to cancel draft changes. Picker mode uses `↑/↓` or `j/k` to move, `←/→` or Tab to switch columns, Space to toggle, printable text/Backspace to filter, Enter to apply, and Esc to cancel. Send prompt mode uses printable text/Backspace to edit the one-line prompt, Enter to send, and Esc to cancel. In filter, picker, workflow dispatch, send, create, restart, and forget modes, normal dashboard keys are scoped to the active mode rather than firing global actions.
 
 Empty and filtered states render explicit empty copy in the same three-pane structure: no epics, completed-hidden, filter-no-match, no visible tickets, missing preview/artifacts, and no active session are shown as section-level messages rather than blank panels.
 
@@ -186,29 +186,29 @@ The displayed workflow stage should come from durable project evidence, not live
 
 ### Workflow progress timeline
 
-Ticket rows render the workflow stage as a deterministic six-slot node timeline with labels on the following row:
+Ticket rows render the workflow stage as a deterministic node timeline with labels on the following row. The default labels match the rules workflow rail and intentionally exclude `NX`/`next-feature` because the dashboard timeline is per selected ticket, after work selection. Configured workflow actions may replace the label text/order, but the durable stage model remains the built-in wf-pi stage set:
 
 ```text
 ●────●────●────○────○────○
-I    P    E    R    F    C
+PR  PL  EX  RV  RF  CM
 ```
 
-Slot meanings:
+Default slot meanings:
 
 | Slot | Meaning | Core stage mapping |
 | --- | --- | --- |
-| `I` | Init / prime | `init`, `prime` |
-| `P` | Plan | `plan` |
-| `E` | Execute | `execute` |
-| `R` | Review | `review` |
-| `F` | Reflect | `reflect` |
-| `C` | Commit | `commit`, successful terminal `done` |
+| `PR` | Prime | `init`, `prime` |
+| `PL` | Plan | `plan` |
+| `EX` | Execute | `execute` |
+| `RV` | Review | `review` |
+| `RF` | Reflect | `reflect` |
+| `CM` | Commit | `commit`, successful terminal `done` |
 
 Rendering grammar:
 
 - Filled nodes (`●`) show reached stages, including the current durable stage.
 - Empty/dim nodes (`○`) show future, blocked, or dropped stages.
-- Pending work with no durable artifact fills only the `I` node.
+- Pending work with no durable artifact fills only the first/default `PR` node.
 - Committed work fills all six nodes and shows a `✓` status badge.
 - Abandoned or superseded work shows dim empty nodes and a `×` status badge.
 - Blocked work shows dim empty nodes and a `!` status badge because blocked interrupts progress before the next durable phase.

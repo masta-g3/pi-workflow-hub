@@ -26,17 +26,19 @@ test("workflow action definitions expose the six user-driven workflow steps", ()
   assert.deepEqual(
     WORKFLOW_ACTIONS.map((action) => getWorkflowActionDefinition(action)),
     [
-      { id: "prime", label: "prime", skill: "prime", requiresConfirmation: false },
-      { id: "plan-md", label: "plan", skill: "plan-md", requiresConfirmation: false },
-      { id: "execute", label: "execute", skill: "execute", requiresConfirmation: false },
-      { id: "review", label: "review", skill: "review", requiresConfirmation: false },
-      { id: "reflect", label: "reflect", skill: "reflect", requiresConfirmation: false },
+      { id: "prime", label: "prime", skill: "prime", short: "PR", requiresConfirmation: false, defaultForStages: ["init"] },
+      { id: "plan-md", label: "plan", skill: "plan-md", short: "PL", requiresConfirmation: false, defaultForStages: ["prime", "plan"] },
+      { id: "execute", label: "execute", skill: "execute", short: "EX", requiresConfirmation: false, defaultForStages: [] },
+      { id: "review", label: "review", skill: "review", short: "RV", requiresConfirmation: false, defaultForStages: ["execute"] },
+      { id: "reflect", label: "reflect", skill: "reflect", short: "RF", requiresConfirmation: false, defaultForStages: ["review"] },
       {
         id: "commit",
         label: "commit",
         skill: "commit",
+        short: "CM",
         requiresConfirmation: true,
         confirmationReason: "commit may archive workflow artifacts and mark the ticket complete",
+        defaultForStages: ["reflect", "commit"],
       },
     ],
   );
@@ -103,6 +105,21 @@ test("workflow prompts include optional custom caller messages without replacing
 
   const blank = buildWorkflowActionPrompt({ action: "review", ticket, projectRoot: "/repo/project", customMessage: "   " });
   assert.doesNotMatch(blank, /Additional caller message/);
+});
+
+test("custom workflow prompts use configured skills and generic phase guards", () => {
+  const definition = {
+    version: 1 as const,
+    actions: [{ id: "ship", label: "ship", skill: "ship-it", short: "SH", requiresConfirmation: true, defaultForStages: ["commit" as const] }],
+  };
+
+  const prompt = buildWorkflowActionPrompt({ action: "ship", ticket, projectRoot: "/repo/project", definition, customMessage: "Use release notes." });
+
+  assert.match(prompt, /^Run ONLY the ship-it workflow step for tracked ticket flow-003\./);
+  assert.match(prompt, /Use and follow: \$SKILLS_ROOT\/ship-it\/SKILL\.md\./);
+  assert.match(prompt, /Use ticket context and, when relevant, the tracked plan\/history path at agent-work\/plans\/flow-003\.md\./);
+  assert.match(prompt, /Run only this ship phase\. Do not run unrelated workflow phases/);
+  assert.match(prompt, /Additional caller message:\nUse release notes\./);
 });
 
 test("workflow prompts fail closed on missing visual QA for UI tickets", () => {

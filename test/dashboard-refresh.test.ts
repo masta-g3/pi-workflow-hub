@@ -36,9 +36,10 @@ async function tempProject(features: string): Promise<string> {
   return dir;
 }
 
-test("dashboard refresh data reads realistic fixture project artifacts, actions, and session rows", async (t) => {
+test("dashboard refresh data reads realistic fixture project artifacts, actions, session rows, and workflow definition", async (t) => {
   const { projectRoot, tickets, cleanup } = await createWorkflowProjectFixture();
   t.after(cleanup);
+  await writeFile(join(projectRoot, "agent-work", "workflow.json"), JSON.stringify({ version: 1, actions: [{ id: "ship", skill: "ship", label: "ship", short: "SH", defaultForStages: ["commit"] }] }), "utf8");
   await writePlan(projectRoot, tickets.activeSession, "# agents plan\n");
   await writePlan(projectRoot, tickets.readyAction, "# planner plan\n");
   await mkdir(join(projectRoot, "agent-work", "tickets", tickets.activeSession), { recursive: true });
@@ -72,6 +73,7 @@ test("dashboard refresh data reads realistic fixture project artifacts, actions,
   assert.equal(data.outcomeByTicketId.get(tickets.activeSession)?.sections.outcome[0], "Session data is visible");
   assert.equal(data.modelByTicketId.get(tickets.activeSession), "opus");
   assert.equal(data.liveSessionCount, 1);
+  assert.deepEqual(data.workflowDefinition?.actions.map((action) => [action.id, action.short]), [["ship", "SH"]]);
   assert.deepEqual(data.skillsByTicketId.get(tickets.activeSession), {
     statePath: projectSkillsStatePath(projectRoot),
     names: ["docs", "tests"],

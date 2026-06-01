@@ -16,6 +16,7 @@ import {
   defaultSkillPoolDir,
   projectMcpStatePath,
   projectSessionsDir,
+  projectWorkflowConfigPath,
   projectSkillsDir,
   projectSkillsStatePath,
   workflowConfigPath,
@@ -67,12 +68,13 @@ test("accepts safe flat ticket ids", () => {
   assert.equal(assertSafeTicketId("flow_alpha"), "flow_alpha");
 });
 
-test("derives project-local skill and MCP state paths", () => {
+test("derives project-local skill, MCP, and workflow config paths", () => {
   const root = join(tmpdir(), "wf-pi-project");
   assert.equal(projectSessionsDir(root), join(root, ".pi", "sessions"));
   assert.equal(projectSkillsStatePath(root), join(root, ".pi", "sessions", "skills.json"));
   assert.equal(projectMcpStatePath(root), join(root, ".pi", "sessions", "mcp.json"));
   assert.equal(projectSkillsDir(root), join(root, ".pi", "skills"));
+  assert.equal(projectWorkflowConfigPath(root), join(root, "agent-work", "workflow.json"));
 });
 
 test("derives workflow config, skill pool, and MCP catalog paths", () => {

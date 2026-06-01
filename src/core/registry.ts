@@ -5,7 +5,7 @@ import { readJson, writeJsonAtomic } from "./atomic-json.js";
 import { assertMcpServerId } from "./mcp-server-id.js";
 import { ticketTmuxSessionName } from "./names.js";
 import { assertSafeTicketId, ticketHeartbeatPath, ticketSessionLockPath, ticketSessionPath } from "./paths.js";
-import { WORKFLOW_ACTION_SET, type WorkflowActionId } from "./workflow-actions.js";
+import { assertSafeWorkflowActionId, type WorkflowActionId } from "./workflow-definition.js";
 
 export const WORKFLOW_SESSION_STATUSES = ["starting", "running", "waiting", "idle", "error", "stopped"] as const;
 export type WorkflowSessionStatus = (typeof WORKFLOW_SESSION_STATUSES)[number];
@@ -368,7 +368,8 @@ function optionalWorkflowDispatchStatus(value: unknown, path: string): void {
   if (value === undefined) return;
   if (!isRecord(value)) throw new Error(`${path} must be an object`);
   assertKnownKeys(value, DISPATCH_KEYS, path);
-  if (typeof value.action !== "string" || !WORKFLOW_ACTION_SET.has(value.action)) throw new Error(`${path}.action must be a workflow action`);
+  if (typeof value.action !== "string") throw new Error(`${path}.action must be a workflow action`);
+  assertSafeWorkflowActionId(value.action, `${path}.action`);
   if (value.status !== "pending") throw new Error(`${path}.status must be pending`);
   requiredNumber(value.dispatchedAt, path, "dispatchedAt");
   requiredString(value.promptSummary, path, "promptSummary");

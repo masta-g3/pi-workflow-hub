@@ -1,5 +1,6 @@
 import { visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import type { WorkflowTicket } from "../core/features.js";
+import { DEFAULT_WORKFLOW_DEFINITION, workflowTimelineIndex, workflowTimelineShorts, type WorkflowDefinition } from "../core/workflow-definition.js";
 import { fit } from "./layout.js";
 import { SPACING, type DashboardStyles } from "./theme.js";
 
@@ -15,6 +16,7 @@ export interface TimelineSpec {
   stage: WorkflowTicket["stage"]["stage"];
   status: WorkflowTicket["ticket"]["status"];
   blocked: boolean;
+  definition?: WorkflowDefinition;
 }
 
 export function wrapInner(text: string, innerWidth: number): string[] {
@@ -88,9 +90,10 @@ export function sessionTableWidths(innerWidth: number): number[] {
 }
 
 export function timelineNodes(spec: TimelineSpec, styles: DashboardStyles): string {
-  const activeIndex = workflowSlotIndex(spec.stage);
+  const definition = spec.definition ?? DEFAULT_WORKFLOW_DEFINITION;
+  const activeIndex = workflowTimelineIndex(spec.stage, definition);
   const terminal = spec.status === "done" ? "committed" : spec.status === "abandoned" || spec.status === "superseded" ? "dropped" : spec.blocked ? "blocked" : undefined;
-  const graph = TIMELINE_SLOTS.map((_, index) => {
+  const graph = workflowTimelineShorts(definition).map((_, index) => {
     if (terminal === "committed") return styles.success("●");
     if (terminal === "dropped" || terminal === "blocked") return styles.dim("○");
     if (index <= activeIndex) return index === activeIndex ? styles.accent("●") : styles.text("●");
@@ -99,8 +102,8 @@ export function timelineNodes(spec: TimelineSpec, styles: DashboardStyles): stri
   return padInner(graph, TIMELINE_WIDTH);
 }
 
-export function timelineLabels(styles: DashboardStyles): string {
-  return padInner(TIMELINE_SLOTS.map((slot) => styles.muted(slot.done)).join("    "), TIMELINE_WIDTH);
+export function timelineLabels(styles: DashboardStyles, definition: WorkflowDefinition = DEFAULT_WORKFLOW_DEFINITION): string {
+  return padInner(workflowTimelineShorts(definition).map((short) => styles.muted(short)).join("  "), TIMELINE_WIDTH);
 }
 
 export function timelineBadge(spec: TimelineSpec, styles: DashboardStyles): string {
@@ -177,21 +180,3 @@ function alignCell(text: string, width: number, align: "left" | "right"): string
   const pad = " ".repeat(Math.max(0, width - visibleWidth(fitted)));
   return align === "right" ? `${pad}${fitted}` : `${fitted}${pad}`;
 }
-
-function workflowSlotIndex(stage: WorkflowTicket["stage"]["stage"]): number {
-  if (stage === "plan") return 1;
-  if (stage === "execute") return 2;
-  if (stage === "review") return 3;
-  if (stage === "reflect") return 4;
-  if (stage === "commit") return 5;
-  return 0;
-}
-
-const TIMELINE_SLOTS = [
-  { done: "I", future: "i" },
-  { done: "P", future: "p" },
-  { done: "E", future: "e" },
-  { done: "R", future: "r" },
-  { done: "F", future: "f" },
-  { done: "C", future: "c" },
-] as const;

@@ -413,7 +413,7 @@ test("fixture CLI flows dispatch actions and resolve workflow artifacts", async 
   await runCli({ argv: ["open-plan", tickets.readyAction], cwd: projectRoot, env: {}, nodePath: "/node", cliFile: "/cli.js" }, fake);
   await runCli({ argv: ["open-archive", tickets.completedTui], cwd: projectRoot, env: {}, nodePath: "/node", cliFile: "/cli.js" }, fake);
 
-  assert.deepEqual(fake.dispatches, [{ cwd: projectRoot, ticketId: tickets.readyAction, action: "plan-md", confirmed: false }]);
+  assert.deepEqual(fake.dispatches, [{ cwd: projectRoot, ticketId: tickets.readyAction, action: "plan-md", confirmed: false, env: {} }]);
   assert.deepEqual(fake.sends, [{ cwd: projectRoot, ticketId: tickets.activeSession, prompt: "please sync" }]);
   assert.deepEqual(fake.output, [
     "sent plan-md to wf-pi-ticket-session-1",
@@ -429,8 +429,19 @@ test("dispatch command sends a workflow action to the selected ticket session", 
 
   await runCli({ argv: ["dispatch", "infra-004", "execute"], cwd: project, env: {}, nodePath: "/node", cliFile: "/cli.js" }, fake);
 
-  assert.deepEqual(fake.dispatches, [{ cwd: project, ticketId: "infra-004", action: "execute", confirmed: false }]);
+  assert.deepEqual(fake.dispatches, [{ cwd: project, ticketId: "infra-004", action: "execute", confirmed: false, env: {} }]);
   assert.deepEqual(fake.output, ["sent execute to wf-pi-ticket-session-1"]);
+});
+
+test("dispatch command accepts configured custom workflow actions", async () => {
+  const project = await tempProject();
+  await writeFile(join(project, "agent-work", "workflow.json"), JSON.stringify({ version: 1, actions: [{ id: "ship", skill: "ship-it", label: "ship", short: "SH" }] }), "utf8");
+  const fake = deps();
+
+  await runCli({ argv: ["dispatch", "infra-004", "ship"], cwd: project, env: {}, nodePath: "/node", cliFile: "/cli.js" }, fake);
+
+  assert.deepEqual(fake.dispatches, [{ cwd: project, ticketId: "infra-004", action: "ship", confirmed: false, env: {} }]);
+  assert.deepEqual(fake.output, ["sent ship to wf-pi-ticket-session-1"]);
 });
 
 test("dispatch command forwards explicit confirmation", async () => {
@@ -439,7 +450,7 @@ test("dispatch command forwards explicit confirmation", async () => {
 
   await runCli({ argv: ["dispatch", "infra-004", "commit", "--yes"], cwd: project, env: {}, nodePath: "/node", cliFile: "/cli.js" }, fake);
 
-  assert.deepEqual(fake.dispatches, [{ cwd: project, ticketId: "infra-004", action: "commit", confirmed: true }]);
+  assert.deepEqual(fake.dispatches, [{ cwd: project, ticketId: "infra-004", action: "commit", confirmed: true, env: {} }]);
 });
 
 test("dispatch command reports not-sent reasons and validates args", async () => {

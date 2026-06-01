@@ -1,0 +1,1 @@
+Before/current behavior: wf-pi rendered the workflow timeline help legend and ticket timeline labels as I P E R F C, representing init/prime, plan, execute, review, reflect, commit. This did not match the rules workflow indicator abbreviations.
