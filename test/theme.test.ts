@@ -6,10 +6,12 @@ import { mkdtemp } from "node:fs/promises";
 import { test } from "node:test";
 import {
   dashboardStyles,
+  dashboardThemeKey,
   darkTheme,
   lightTheme,
   loadActiveDashboardTheme,
   loadDashboardTheme,
+  loadEffectiveDashboardTheme,
   plainStyles,
   stripAnsi,
   styleToken,
@@ -97,4 +99,37 @@ test("loadActiveDashboardTheme overlays heartbeat tokens onto resolved active th
   assert.equal(theme?.border, "#654321");
   assert.equal(theme?.statusLineBg, "#010203");
   assert.equal(stripAnsi(dashboardStyles(theme).accent("ACTIVE")), "ACTIVE");
+});
+
+test("loadEffectiveDashboardTheme prefers active heartbeat tokens before project settings", async () => {
+  const project = await mkdtemp(join(tmpdir(), "wf-pi-effective-theme-"));
+  await mkdir(join(project, ".pi"), { recursive: true });
+  await writeFile(join(project, ".pi", "settings.json"), JSON.stringify({ theme: "light" }), "utf8");
+
+  const theme = await loadEffectiveDashboardTheme({ tokens: { accent: "#123456", statusLineBg: "#010203" } }, { cwd: project });
+
+  assert.equal(theme.accent, "#123456");
+  assert.equal(theme.statusLineBg, "#010203");
+  assert.notEqual(theme.accent, lightTheme.accent);
+});
+
+test("loadEffectiveDashboardTheme falls back through project and global settings", async () => {
+  const root = await mkdtemp(join(tmpdir(), "wf-pi-effective-theme-fallback-"));
+  const project = join(root, "project");
+  const agent = join(root, "agent");
+  await mkdir(join(project, ".pi"), { recursive: true });
+  await mkdir(agent, { recursive: true });
+  await writeFile(join(project, ".pi", "settings.json"), JSON.stringify({ theme: "light" }), "utf8");
+  await writeFile(join(agent, "settings.json"), JSON.stringify({ theme: "dark" }), "utf8");
+
+  assert.equal((await loadEffectiveDashboardTheme(undefined, { cwd: project, env: { PI_CODING_AGENT_DIR: agent } })).statusLineBg, lightTheme.statusLineBg);
+
+  const projectWithoutSettings = join(root, "project-no-settings");
+  await mkdir(join(projectWithoutSettings, ".pi"), { recursive: true });
+  assert.equal((await loadEffectiveDashboardTheme(undefined, { cwd: projectWithoutSettings, env: { PI_CODING_AGENT_DIR: agent } })).statusLineBg, darkTheme.statusLineBg);
+});
+
+test("dashboardThemeKey is stable and changes when a theme token changes", () => {
+  assert.equal(dashboardThemeKey({ ...darkTheme }), dashboardThemeKey({ ...darkTheme }));
+  assert.notEqual(dashboardThemeKey(darkTheme), dashboardThemeKey({ ...darkTheme, accent: "#123456" }));
 });

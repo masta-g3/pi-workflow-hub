@@ -88,7 +88,7 @@ export async function readDashboardRefreshData(input: ReadDashboardRefreshDataIn
   const options: ResolveDashboardViewOptions = { artifactsByTicketId, outcomeByTicketId, actionsByTicketId, sessionsByTicketId, skillsByTicketId, mcpByTicketId, modelByTicketId };
   const state = resolveDashboardView(snapshot, input.state, options).state;
   const liveSessionCount = [...sessionsByTicketId.values()].flat().filter((session) => isLiveSessionStatus(session.status) && session.freshness === "fresh").length;
-  const activeTheme = await readSelectedActiveTheme(input.projectRoot, state.selectedTicketId);
+  const activeTheme = await readSelectedDashboardActiveTheme(input.projectRoot, state.selectedTicketId);
 
   return {
     snapshot,
@@ -111,7 +111,7 @@ async function readStageArtifacts(projectRoot: string, tickets: FeatureTicket[])
   return new Map(entries);
 }
 
-async function readSelectedActiveTheme(projectRoot: string, selectedTicketId: string | undefined): Promise<WorkflowActiveThemeSnapshot | undefined> {
+export async function readSelectedDashboardActiveTheme(projectRoot: string, selectedTicketId: string | undefined): Promise<WorkflowActiveThemeSnapshot | undefined> {
   if (!selectedTicketId) return undefined;
   const [registry, heartbeat] = await Promise.all([loadTicketSessionRegistry(projectRoot, selectedTicketId), readWorkflowHeartbeat(projectRoot, selectedTicketId)]);
   if (!registry.session || !heartbeat || heartbeat.workflowSessionId !== registry.session.id || heartbeat.state === "shutdown") return undefined;

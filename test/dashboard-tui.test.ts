@@ -19,6 +19,20 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
+class FakeTimers {
+  intervals: Array<() => void> = [];
+  cleared: unknown[] = [];
+
+  setInterval(callback: () => void): unknown {
+    this.intervals.push(callback);
+    return Symbol(`interval-${this.intervals.length}`);
+  }
+
+  clearInterval(handle: unknown): void {
+    this.cleared.push(handle);
+  }
+}
+
 class FakeInput extends EventEmitter implements DashboardTuiInputStream {
   isTTY = true;
   rawModes: boolean[] = [];
@@ -944,6 +958,186 @@ test("dashboard TUI shows send failure and exits on raw ctrl-c", async () => {
   assert.deepEqual(input.rawModes, [true, false]);
 });
 
+test("dashboard TUI live theme timer rerenders changed project settings without reloading data", async () => {
+  const project = await mkdtemp(join(tmpdir(), "wf-pi-dashboard-live-theme-"));
+  await mkdir(join(project, ".pi"), { recursive: true });
+  await writeFile(join(project, ".pi", "settings.json"), JSON.stringify({ theme: "dark" }), "utf8");
+  const timers = new FakeTimers();
+  const chunks: string[] = [];
+  let dataLoads = 0;
+  let themeReads = 0;
+  const controller = startDashboardTui({
+    cwd: project,
+    columns: 120,
+    rows: 30,
+    output: { write: (chunk) => chunks.push(chunk) },
+    readData: async () => {
+      dataLoads += 1;
+      return data();
+    },
+    readActiveTheme: async () => {
+      themeReads += 1;
+      return undefined;
+    },
+    createWatcher: () => ({ async start() {}, stop() {} }),
+    timers,
+  });
+
+  await controller.ready;
+  assert.equal(dataLoads, 1);
+  assert.match(chunks.at(-1) ?? "", /\u001b\[38;2;122;162;247mACTIVE\u001b\[39m/);
+
+  await writeFile(join(project, ".pi", "settings.json"), JSON.stringify({ theme: "light" }), "utf8");
+  timers.intervals[1]?.();
+  await waitUntil(() => /\u001b\[38;2;90;128;128mACTIVE\u001b\[39m/.test(chunks.at(-1) ?? ""));
+
+  assert.equal(themeReads, 1);
+  assert.equal(dataLoads, 1);
+  assert.match(chunks.at(-1) ?? "", /\u001b\[38;2;90;128;128mACTIVE\u001b\[39m/);
+  controller.stop();
+});
+
+test("dashboard TUI live theme timer skips unchanged tokens and serializes overlapping loads", async () => {
+  const timers = new FakeTimers();
+  const activeRead = deferred<undefined>();
+  const chunks: string[] = [];
+  let themeReads = 0;
+  const controller = startDashboardTui({
+    cwd: "/repo",
+    columns: 120,
+    rows: 30,
+    output: { write: (chunk) => chunks.push(chunk) },
+    readData: async () => data(),
+    readActiveTheme: async () => {
+      themeReads += 1;
+      return activeRead.promise;
+    },
+    createWatcher: () => ({ async start() {}, stop() {} }),
+    timers,
+  });
+
+  await controller.ready;
+  const renderCount = chunks.length;
+  timers.intervals[1]?.();
+  timers.intervals[1]?.();
+  assert.equal(themeReads, 1);
+
+  activeRead.resolve(undefined);
+  await waitUntil(() => themeReads === 1);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(chunks.length, renderCount);
+  controller.stop();
+});
+
+test("dashboard TUI live theme timer ignores in-flight themes after stop", async () => {
+  const timers = new FakeTimers();
+  const activeRead = deferred<undefined>();
+  const chunks: string[] = [];
+  const controller = startDashboardTui({
+    cwd: "/repo",
+    columns: 120,
+    rows: 30,
+    output: { write: (chunk) => chunks.push(chunk) },
+    readData: async () => data(),
+    readActiveTheme: async () => activeRead.promise,
+    createWatcher: () => ({ async start() {}, stop() {} }),
+    timers,
+  });
+
+  await controller.ready;
+  timers.intervals[1]?.();
+  controller.stop();
+  const chunksAfterStop = chunks.length;
+  activeRead.resolve(undefined);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(chunks.length, chunksAfterStop);
+});
+
+test("dashboard TUI live theme timer keeps active heartbeat theme above project settings", async () => {
+  const project = await mkdtemp(join(tmpdir(), "wf-pi-dashboard-active-theme-"));
+  await mkdir(join(project, ".pi"), { recursive: true });
+  await writeFile(join(project, ".pi", "settings.json"), JSON.stringify({ theme: "light" }), "utf8");
+  const timers = new FakeTimers();
+  const chunks: string[] = [];
+  const controller = startDashboardTui({
+    cwd: project,
+    columns: 120,
+    rows: 30,
+    output: { write: (chunk) => chunks.push(chunk) },
+    readData: async () => data(),
+    readActiveTheme: async () => ({ tokens: { accent: "#123456", statusLineBg: "#010203" } }),
+    createWatcher: () => ({ async start() {}, stop() {} }),
+    timers,
+  });
+
+  await controller.ready;
+  timers.intervals[1]?.();
+  await waitUntil(() => /\u001b\[38;2;18;52;86mACTIVE\u001b\[39m/.test(chunks.at(-1) ?? ""));
+  assert.doesNotMatch(chunks.at(-1) ?? "", /\u001b\[38;2;90;128;128mACTIVE\u001b\[39m/);
+  controller.stop();
+});
+
+test("dashboard TUI syncs tmux chrome on initial and changed effective themes", async () => {
+  const project = await mkdtemp(join(tmpdir(), "wf-pi-dashboard-chrome-theme-"));
+  await mkdir(join(project, ".pi"), { recursive: true });
+  await writeFile(join(project, ".pi", "settings.json"), JSON.stringify({ theme: "dark" }), "utf8");
+  const timers = new FakeTimers();
+  const chromeSyncs: Array<{ accent: string | number; ticketId?: string; tmuxSession?: string; title?: string }> = [];
+  const controller = startDashboardTui({
+    cwd: project,
+    columns: 120,
+    rows: 30,
+    output: { write: () => undefined },
+    readData: async () =>
+      data(
+        "Chrome target",
+        new Map([["flow-007", [{ id: "session-1", kind: "main", agentName: "worker", status: "waiting", tmuxSession: "wf-pi-ticket-session-1" }]]]),
+      ),
+    readActiveTheme: async () => undefined,
+    syncThemeChrome: async ({ theme, selectedTicket, selectedSession }) => {
+      chromeSyncs.push({ accent: theme.accent, ticketId: selectedTicket?.id, tmuxSession: selectedSession?.tmuxSession, title: selectedTicket?.description });
+    },
+    createWatcher: () => ({ async start() {}, stop() {} }),
+    timers,
+  });
+
+  await controller.ready;
+  assert.deepEqual(chromeSyncs, [{ accent: "#7aa2f7", ticketId: "flow-007", tmuxSession: "wf-pi-ticket-session-1", title: "Chrome target" }]);
+
+  await writeFile(join(project, ".pi", "settings.json"), JSON.stringify({ theme: "light" }), "utf8");
+  timers.intervals[1]?.();
+  await waitUntil(() => chromeSyncs.length === 2);
+  assert.deepEqual(chromeSyncs[1], { accent: "#5a8080", ticketId: "flow-007", tmuxSession: "wf-pi-ticket-session-1", title: "Chrome target" });
+  controller.stop();
+});
+
+test("dashboard TUI chrome sync errors do not block theme rerender", async () => {
+  const project = await mkdtemp(join(tmpdir(), "wf-pi-dashboard-chrome-error-"));
+  await mkdir(join(project, ".pi"), { recursive: true });
+  await writeFile(join(project, ".pi", "settings.json"), JSON.stringify({ theme: "dark" }), "utf8");
+  const timers = new FakeTimers();
+  const chunks: string[] = [];
+  const controller = startDashboardTui({
+    cwd: project,
+    columns: 120,
+    rows: 30,
+    output: { write: (chunk) => chunks.push(chunk) },
+    readData: async () => data(),
+    readActiveTheme: async () => undefined,
+    syncThemeChrome: () => {
+      throw new Error("tmux failed");
+    },
+    createWatcher: () => ({ async start() {}, stop() {} }),
+    timers,
+  });
+
+  await controller.ready;
+  await writeFile(join(project, ".pi", "settings.json"), JSON.stringify({ theme: "light" }), "utf8");
+  timers.intervals[1]?.();
+  await waitUntil(() => /\u001b\[38;2;90;128;128mACTIVE\u001b\[39m/.test(chunks.at(-1) ?? ""));
+  controller.stop();
+});
+
 test("dashboard TUI keeps last synced render during debounced reload and keeps last data on errors", async () => {
   const chunks: string[] = [];
   let callbacks: DashboardTuiWatcherInput | undefined;
@@ -1014,7 +1208,7 @@ test("dashboard TUI periodically refreshes while session rows are present so fre
   await waitUntil(() => calls === 2);
   assert.equal(calls, 2);
   controller.stop();
-  assert.equal(cleared.length, 1);
+  assert.equal(cleared.length, 2);
 });
 
 test("dashboard TUI status refresh interval skips reloads before session rows exist", async () => {

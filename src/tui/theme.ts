@@ -5,6 +5,8 @@ import type { WorkflowActiveThemeSnapshot } from "../core/registry.js";
 
 export type DashboardThemeToken = "accent" | "success" | "warning" | "error" | "muted" | "dim" | "text" | "border" | "statusLineBg";
 
+export const DASHBOARD_THEME_TOKENS: readonly DashboardThemeToken[] = ["accent", "success", "warning", "error", "muted", "dim", "text", "border", "statusLineBg"];
+
 export type DashboardTheme = Record<DashboardThemeToken, string | number>;
 
 export interface DashboardStyles {
@@ -158,6 +160,17 @@ export async function loadActiveDashboardTheme(
 
   if (activeTheme.tokens && Object.keys(activeTheme.tokens).length > 0) return { ...(resolved ?? darkTheme), ...activeTheme.tokens };
   return resolved;
+}
+
+export async function loadEffectiveDashboardTheme(
+  activeTheme: WorkflowActiveThemeSnapshot | undefined,
+  options: { cwd?: string; env?: Record<string, string | undefined> } = {},
+): Promise<DashboardTheme> {
+  return (await loadActiveDashboardTheme(activeTheme, options)) ?? (await loadDashboardTheme(options));
+}
+
+export function dashboardThemeKey(theme: DashboardTheme): string {
+  return JSON.stringify(DASHBOARD_THEME_TOKENS.map((token) => [token, theme[token]]));
 }
 
 export function themeFromPiTheme(theme: PiThemeFile): DashboardTheme {

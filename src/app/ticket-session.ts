@@ -32,7 +32,7 @@ import {
 } from "../core/registry.js";
 import { loadProjectSkillsState, skillsSummary } from "../skills/attach.js";
 import { loadProjectMcpState, mcpSummary } from "../mcp/config.js";
-import { loadActiveDashboardTheme, loadDashboardTheme, type DashboardTheme } from "../tui/theme.js";
+import { loadEffectiveDashboardTheme, type DashboardTheme } from "../tui/theme.js";
 import {
   attachSessionArgs,
   configureTicketSessionStatusBar,
@@ -310,11 +310,8 @@ async function ticketSessionTheme(
   env: Record<string, string | undefined> | undefined,
 ): Promise<DashboardTheme> {
   const heartbeat = await readWorkflowHeartbeat(projectRoot, ticketId);
-  if (heartbeat?.workflowSessionId === record.id && heartbeat.state !== "shutdown") {
-    const active = await loadActiveDashboardTheme(heartbeat.activeTheme, { cwd: projectRoot, env: { ...process.env, ...env } });
-    if (active) return active;
-  }
-  return loadDashboardTheme({ cwd: projectRoot, env: { ...process.env, ...env } });
+  const activeTheme = heartbeat?.workflowSessionId === record.id && heartbeat.state !== "shutdown" ? heartbeat.activeTheme : undefined;
+  return loadEffectiveDashboardTheme(activeTheme, { cwd: projectRoot, env: { ...process.env, ...env } });
 }
 
 async function currentMcpSnapshot(projectRoot: string): Promise<WorkflowSessionMcpSnapshot> {

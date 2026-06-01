@@ -1,10 +1,11 @@
 import { basename, resolve } from "node:path";
+import { DASHBOARD_SESSION_NAME, ticketSessionDisplayTitle } from "../core/names.js";
 import { formatSyncLabel, initialRefreshState, reduceRefreshState, type RefreshState } from "../core/refresh.js";
 import { blank, fit } from "../tui/layout.js";
-import { defaultDashboardState, reduceDashboardState, resolveDashboardView, type DashboardAction, type DashboardState, type ResolveDashboardViewOptions } from "../tui/dashboard-state.js";
+import { defaultDashboardState, reduceDashboardState, resolveDashboardView, type DashboardAction, type DashboardState, type DashboardTicketSessionRow, type ResolveDashboardViewOptions } from "../tui/dashboard-state.js";
 import { sendPromptToTicketSession, isSendableSessionStatus, type SendPromptToTicketSessionResult } from "./session-send.js";
 import { renderWorkflowDashboard, type DashboardFooterMode } from "../tui/workflow-view.js";
-import { dashboardStyles, loadActiveDashboardTheme, loadDashboardTheme, type DashboardStyles } from "../tui/theme.js";
+import { dashboardStyles, dashboardThemeKey, loadEffectiveDashboardTheme, type DashboardStyles, type DashboardTheme } from "../tui/theme.js";
 import { listSkillPool, type SkillCatalogEntry } from "../skills/catalog.js";
 import { loadProjectSkillsState, setProjectSkills, type ProjectSkillSelection, type ProjectSkillsState } from "../skills/attach.js";
 import { loadMcpCatalog, loadProjectMcpState, setProjectMcpServers, type McpCatalog, type ProjectMcpState } from "../mcp/config.js";
@@ -16,7 +17,8 @@ import {
   type PickerItem,
   type PickerState,
 } from "../tui/two-column-picker.js";
-import { readDashboardRefreshData, type DashboardRefreshData, type ReadDashboardRefreshDataInput } from "./dashboard-refresh.js";
+import { readDashboardRefreshData, readSelectedDashboardActiveTheme, type DashboardRefreshData, type ReadDashboardRefreshDataInput } from "./dashboard-refresh.js";
+import { configureDashboardStatusBar, configureTicketSessionStatusBar } from "../core/tmux.js";
 import { createDashboardRefreshWatcher, type DashboardRefreshWatcher, type RefreshTimerApi } from "./refresh-watch.js";
 
 export interface RunDashboardTuiInput {
@@ -59,6 +61,16 @@ export interface DashboardMcpDeps {
 }
 
 export const DEFAULT_DASHBOARD_STATUS_REFRESH_MS = 15_000;
+export const DEFAULT_DASHBOARD_THEME_REFRESH_MS = 1_000;
+
+export interface DashboardThemeChromeSyncInput {
+  cwd: string;
+  theme: DashboardTheme;
+  data?: DashboardRefreshData;
+  state: DashboardState;
+  selectedTicket?: { id: string; description: string };
+  selectedSession?: DashboardTicketSessionRow;
+}
 
 export interface StartDashboardTuiOptions {
   cwd: string;
@@ -70,6 +82,9 @@ export interface StartDashboardTuiOptions {
   createWatcher?: (input: DashboardTuiWatcherInput) => DashboardTuiWatcher;
   timers?: Pick<RefreshTimerApi, "setInterval" | "clearInterval">;
   statusRefreshIntervalMs?: number;
+  themeRefreshIntervalMs?: number;
+  readActiveTheme?: typeof readSelectedDashboardActiveTheme;
+  syncThemeChrome?: (input: DashboardThemeChromeSyncInput) => void | Promise<void>;
   input?: DashboardTuiInputStream;
   sendPromptToTicketSession?: typeof sendPromptToTicketSession;
   skills?: DashboardSkillsDeps;
@@ -95,7 +110,9 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
   const output = options.output ?? process.stdout;
   const now = options.now ?? Date.now;
   const readData = options.readData ?? readDashboardRefreshData;
+  const readActiveTheme = options.readActiveTheme ?? readSelectedDashboardActiveTheme;
   const sendPrompt = options.sendPromptToTicketSession ?? sendPromptToTicketSession;
+  const syncThemeChrome = options.syncThemeChrome ?? defaultThemeChromeSync;
   const timers = options.timers ?? realStatusRefreshTimers;
   const skillsDeps = options.skills ?? defaultSkillsDeps;
   const mcpDeps = options.mcp ?? defaultMcpDeps;
@@ -103,8 +120,11 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
   let refreshState: RefreshState = initialRefreshState;
   let lastData: DashboardRefreshData | undefined;
   let styles: DashboardStyles = dashboardStyles();
+  let activeThemeKey: string | undefined;
   let stopped = false;
   let loading = false;
+  let themeLoading = false;
+  let initialChromeSynced = false;
   let reloadRequested = false;
   let footer: DashboardFooterMode = { type: "normal" };
   let helpOpen = false;
@@ -115,6 +135,7 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
   let picker: PickerState | undefined;
   let applyingPicker = false;
   let statusRefreshInterval: unknown;
+  let themeRefreshInterval: unknown;
   let resolveDone!: () => void;
   const done = new Promise<void>((resolve) => {
     resolveDone = resolve;
@@ -144,10 +165,10 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
     try {
       const requestedState = dashboardState;
       const data = await readData({ projectRoot: options.cwd, state: requestedState });
-      const theme = (await loadActiveDashboardTheme(data.activeTheme, { cwd: options.cwd })) ?? (await loadDashboardTheme({ cwd: options.cwd }));
-      styles = dashboardStyles(theme);
+      const theme = await loadEffectiveDashboardTheme(data.activeTheme, { cwd: options.cwd });
       dashboardState = dashboardState === requestedState ? data.state : resolveDashboardView(data.snapshot, dashboardState, optionsFromData(data)).state;
       lastData = data;
+      applyTheme(theme, { forceChrome: !initialChromeSynced, render: false });
       if (!reloadRequested) refreshState = reduceRefreshState(refreshState, { type: "refreshSucceeded", now: now() });
     } catch (error) {
       if (!reloadRequested) refreshState = reduceRefreshState(refreshState, { type: "refreshFailed", now: now(), error: errorMessage(error) });
@@ -190,6 +211,48 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
     return lastData ? optionsFromData(lastData) : {};
   }
 
+  function applyTheme(theme: DashboardTheme, applyOptions: { forceChrome?: boolean; render?: boolean } = {}): void {
+    const nextThemeKey = dashboardThemeKey(theme);
+    const changed = nextThemeKey !== activeThemeKey;
+    if (changed) {
+      activeThemeKey = nextThemeKey;
+      styles = dashboardStyles(theme);
+    }
+    if (changed || applyOptions.forceChrome) {
+      initialChromeSynced = true;
+      const target = selectedThemeChromeTarget();
+      void (async () => {
+        try {
+          await syncThemeChrome({ cwd: options.cwd, theme, data: lastData, state: dashboardState, ...target });
+        } catch {
+          // Theme chrome refresh should not crash the dashboard.
+        }
+      })();
+    }
+    if (changed && applyOptions.render) render();
+  }
+
+  async function refreshTheme(): Promise<void> {
+    if (stopped || themeLoading || !lastData) return;
+    themeLoading = true;
+    try {
+      const activeTheme = await readActiveTheme(options.cwd, dashboardState.selectedTicketId);
+      const theme = await loadEffectiveDashboardTheme(activeTheme, { cwd: options.cwd });
+      if (!stopped) applyTheme(theme, { render: true });
+    } catch {
+      // Keep the last good theme if settings/theme files are observed mid-write.
+    } finally {
+      themeLoading = false;
+    }
+  }
+
+  function selectedThemeChromeTarget(): Pick<DashboardThemeChromeSyncInput, "selectedTicket" | "selectedSession"> {
+    const ticket = selectedTicket();
+    if (!ticket || !lastData) return {};
+    const selectedSession = lastData.sessionsByTicketId.get(ticket.id)?.find((session) => session.kind === "main" || !session.kind);
+    return { selectedTicket: { id: ticket.id, description: ticket.description }, ...(selectedSession ? { selectedSession } : {}) };
+  }
+
   function applyDashboardAction(action: DashboardAction): void {
     if (!lastData) return;
     dashboardState = reduceDashboardState(lastData.snapshot, dashboardState, action, dashboardOptions());
@@ -214,6 +277,10 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
   statusRefreshInterval = timers.setInterval(() => {
     if (!stopped && lastRefreshHadSessionRows(lastData)) void requestLoad();
   }, options.statusRefreshIntervalMs ?? DEFAULT_DASHBOARD_STATUS_REFRESH_MS);
+
+  themeRefreshInterval = timers.setInterval(() => {
+    void refreshTheme();
+  }, options.themeRefreshIntervalMs ?? DEFAULT_DASHBOARD_THEME_REFRESH_MS);
 
   const watcher = (options.createWatcher ?? defaultWatcherFactory(options.cwd))({
     onChange() {
@@ -518,7 +585,7 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
       });
   }
 
-  function selectedTicket(): { id: string } | undefined {
+  function selectedTicket(): { id: string; description: string } | undefined {
     const ticketId = dashboardState.selectedTicketId;
     if (!ticketId) return undefined;
     return lastData?.snapshot.tickets.find((ticket) => ticket.ticket.id === ticketId)?.ticket;
@@ -535,6 +602,8 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
     watcher.stop();
     if (statusRefreshInterval !== undefined) timers.clearInterval(statusRefreshInterval);
     statusRefreshInterval = undefined;
+    if (themeRefreshInterval !== undefined) timers.clearInterval(themeRefreshInterval);
+    themeRefreshInterval = undefined;
     output.write("\x1b[?25h");
     if (options.input) {
       options.input.off("data", onInput);
@@ -574,6 +643,20 @@ export async function runDashboardTui(input: RunDashboardTuiInput): Promise<void
 
 function lastRefreshHadSessionRows(data: DashboardRefreshData | undefined): boolean {
   return [...(data?.sessionsByTicketId.values() ?? [])].some((sessions) => sessions.length > 0);
+}
+
+async function defaultThemeChromeSync(input: DashboardThemeChromeSyncInput): Promise<void> {
+  if (!process.env.TMUX) return;
+  const tasks: Promise<void>[] = [configureDashboardStatusBar({ name: DASHBOARD_SESSION_NAME, cwd: input.cwd, theme: input.theme })];
+  if (input.selectedTicket && input.selectedSession) {
+    tasks.push(configureTicketSessionStatusBar({
+      name: input.selectedSession.tmuxSession,
+      title: ticketSessionDisplayTitle({ ticketId: input.selectedTicket.id, agent: input.selectedSession.agentName, description: input.selectedTicket.description }),
+      cwd: input.cwd,
+      theme: input.theme,
+    }));
+  }
+  await Promise.allSettled(tasks);
 }
 
 function defaultWatcherFactory(projectRoot: string): (input: DashboardTuiWatcherInput) => DashboardTuiWatcher {

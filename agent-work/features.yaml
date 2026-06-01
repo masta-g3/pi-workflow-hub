@@ -976,7 +976,7 @@
   completed_at: '2026-05-31'
 - id: infra-007
   epic: infra
-  status: pending
+  status: done
   title: Inherit automatic Pi theme sync
   description: Dashboard and ticket-session chrome stay aligned with the active Pi
     theme automatically, like the Agent Hub/command-center dashboard does, without
@@ -999,7 +999,7 @@
   - sess-007
   discovered_from: User requested inheriting auto Pi theme sync similar to the neighboring
     Agent Hub implementation.
-  plan_file: null
+  plan_file: agent-work/history/20260531_infra-007_theme_sync.md
   references:
   - ../pi-command-center/docs/history/20260504_dashboard-theme-sync_dashboard_theme_sync.md
   - ../pi-command-center/src/app/run-tui.ts
@@ -1009,6 +1009,7 @@
   - src/tui/theme.ts
   - src/core/tmux.ts
   created_at: '2026-05-31'
+  completed_at: '2026-05-31'
 - id: dash-012
   epic: dash
   status: pending
