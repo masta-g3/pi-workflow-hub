@@ -102,7 +102,7 @@ function renderTopStrip(input: DashboardRenderInput, view: DashboardView, styles
   const filter = filterSummary(view.state.filter);
   const filterPart = filter ? `  filter: ${styles.muted(filter)}` : "";
   const sync = syncLabel.startsWith("error:") ? styles.error(syncLabel) : syncLabel.startsWith("stale") ? styles.warning(syncLabel) : styles.muted(syncLabel);
-  const live = liveSessionCount > 0 ? styles.accent(String(liveSessionCount)) : styles.muted(String(liveSessionCount));
+  const live = liveSessionCount > 0 ? `${styles.success("●")} ${styles.accent(String(liveSessionCount))}` : styles.muted(String(liveSessionCount));
   const left = `${styles.accent("wf")} dashboard`;
   const center = `source: ${styles.muted(sourcePath)}`;
   const right = `sync: ${sync}  live: ${live}  completed: ${completed}${filterPart}`;
@@ -224,7 +224,7 @@ function renderResizeBody(columns: number, rows: number, reason: "too-narrow" | 
 }
 
 function renderThreePaneBody(view: DashboardView, layout: ThreePaneLayout, styles: DashboardStyles): string[] {
-  const epicLines = padPane(renderEpicPane(view, styles), layout.epicWidth, layout.bodyRows);
+  const epicLines = padPane(renderEpicPane(view, styles, layout.epicWidth), layout.epicWidth, layout.bodyRows);
   const ticketLines = padPane(renderTicketPane(view, layout, styles), layout.ticketWidth, layout.bodyRows);
   const detailLines = padPane(renderDetailPane(view, styles, layout.detailWidth, layout.bodyRows <= 28), layout.detailWidth, layout.bodyRows);
   const separator = styles.border("│");
@@ -232,7 +232,7 @@ function renderThreePaneBody(view: DashboardView, layout: ThreePaneLayout, style
   return Array.from({ length: layout.bodyRows }, (_, index) => `${epicLines[index] ?? blank(layout.epicWidth)}${separator}${ticketLines[index] ?? blank(layout.ticketWidth)}${separator}${detailLines[index] ?? blank(layout.detailWidth)}`);
 }
 
-function renderEpicPane(view: DashboardView, styles: DashboardStyles): string[] {
+function renderEpicPane(view: DashboardView, styles: DashboardStyles, width: number): string[] {
   const lines = ["", section("EPICS", styles), ""];
 
   if (view.epics.length === 0) {
@@ -244,10 +244,22 @@ function renderEpicPane(view: DashboardView, styles: DashboardStyles): string[] 
     const marker = epic.selected ? "▶" : " ";
     const active = epic.activeCount > 0 ? `  ${epic.activeCount}a` : "";
     const completed = view.state.showCompleted ? `  ${epic.doneCount}/${epic.totalCount}d` : epic.hiddenCompletedCount > 0 ? `  ${epic.hiddenCompletedCount}h` : "";
-    lines.push(` ${marker} ${epic.title}  ${epic.visibleCount}v${styles.accent(active)}${styles.dim(completed)}`);
+    const row = ` ${marker} ${epic.title}  ${epic.visibleCount}v${styles.accent(active)}${styles.dim(completed)}`;
+    lines.push(epic.selected ? selectedEpicSurface(row, width, styles) : paneSurface(row, width, styles));
   }
 
   return lines;
+}
+
+function selectedEpicSurface(line: string, width: number, styles: DashboardStyles): string {
+  const accented = `${selectedBorder("│", styles)}${line.slice(1)}`;
+  const fitted = fit(accented, width);
+  return styles.selected?.(fitted) ?? fitted;
+}
+
+function paneSurface(line: string, width: number, styles: DashboardStyles): string {
+  const fitted = fit(line, width);
+  return styles.pane?.(fitted) ?? fitted;
 }
 
 function renderTicketPane(view: DashboardView, layout: ThreePaneLayout, styles: DashboardStyles): string[] {

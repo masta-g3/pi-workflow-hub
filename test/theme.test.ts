@@ -25,7 +25,7 @@ test("plainStyles leaves dashboard text unchanged", () => {
 test("dashboardStyles applies ANSI semantic theme tokens and resets", () => {
   const styles = dashboardStyles(darkTheme);
 
-  assert.match(styles.accent("ACTIVE"), /^\u001b\[38;2;122;162;247mACTIVE\u001b\[0m$/);
+  assert.match(styles.accent("ACTIVE"), /^\u001b\[38;2;122;162;247mACTIVE\u001b\[39m$/);
   assert.match(styles.statusLineBg(" footer "), /^\u001b\[48;2;26;27;38m footer \u001b\[0m$/);
 });
 
@@ -35,9 +35,10 @@ test("dashboardStyles applies dashboard surface backgrounds across nested resets
   assert.match(styles.surface?.(" body ") ?? "", /^\u001b\[48;2;7;11;16m body \u001b\[0m$/);
   assert.equal(stripAnsi(styles.surface?.(" body ") ?? ""), " body ");
 
-  const nested = styles.surface?.(`${styles.accent("ACTIVE")} tail`) ?? "";
+  const nested = styles.surface?.(`${styles.card?.(` ${styles.accent("ACTIVE")} `)} tail`) ?? "";
+  assert.match(nested, /\u001b\[48;2;15;23;34m \u001b\[38;2;122;162;247mACTIVE\u001b\[39m /);
   assert.match(nested, /\u001b\[0m\u001b\[48;2;7;11;16m tail/);
-  assert.equal(stripAnsi(nested), "ACTIVE tail");
+  assert.equal(stripAnsi(nested), " ACTIVE  tail");
 });
 
 test("styleToken leaves empty tokens and empty text unchanged", () => {

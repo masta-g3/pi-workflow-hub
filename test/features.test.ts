@@ -55,6 +55,19 @@ test("parses canonical feature rows with known optional fields", () => {
   });
 });
 
+test("parses null plan_file as missing", () => {
+  const features = parseFeaturesYaml(`
+- id: wf-001
+  status: pending
+  description: Build dashboard shell
+  priority: 1
+  depends_on: []
+  plan_file: null
+`);
+
+  assert.equal(features[0]?.plan_file, undefined);
+});
+
 test("rejects syntactically malformed YAML with the source label", () => {
   assert.throws(
     () => parseFeaturesYaml("- id: wf-001\n  status: [pending\n", { path: "custom/features.yaml" }),

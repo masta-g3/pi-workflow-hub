@@ -1,0 +1,45 @@
+ wf dashboard                                              source: agent-work/features.yaml               sync: synced now  live: 0  completed: hidden
+                              │                                                                │
+ EPICS                        │ EPIC: dash                                                     │ TICKET dash-010 ACTIVE
+                              │ 1 tickets • 0 blocked • 9 hidden                               │ User can see a workflow dashboard that closely match…
+│▶ dash  1v  1a  9h           │                                                                │ in actual captured images, not just ANSI/text artifa…
+   ship  1v  6h               │ TICKETS (1)                                                    │ model: —  stage: execute  artifact: active_plan
+                              │ ──────────────────────────────────────────────────────────────…│ ─ SUMMARY ──────────────────────────────────────────
+                              │ ╭─ dash-010 ──────────────────────────────────────────────────╮│ Current artifact agent-work/plans/dash-010.md
+                              │ │ > dash-010  P1  I→P→[E]→r→f→c  ACTIVE   model: —             │ Outcome: no archive or summary artifact linked
+                              │ │   ready  plan  User can see a workflow dashboard that closel…│ ACTIONS CLI open-plan agent-work/plans/dash-010.md
+                              │ ╰─────────────────────────────────────────────────────────────╯│         CLI open-archive unavailable: no archive lin…
+                              │                                                                │ ─ WORKFLOW ─────────────────────────────────────────
+                              │                                                                │ timeline I→P→[E]→r→f→c
+                              │                                                                │ status ACTIVE  stage execute
+                              │                                                                │ evidence active plan file exists
+                              │                                                                │ ─ PREVIEW ──────────────────────────────────────────
+                              │                                                                │ No preview available
+                              │                                                                │ ─ ARTIFACTS ────────────────────────────────────────
+                              │                                                                │ active_plan agent-work/plans/dash-010.md
+                              │                                                                │ ticket_scratch agent-work/tickets/dash-010/after-liv…
+                              │                                                                │ ticket_scratch agent-work/tickets/dash-010/after-liv…
+                              │                                                                │ ticket_scratch agent-work/tickets/dash-010/after-liv…
+                              │                                                                │ ─ AGENT SESSIONS (tmux) ────────────────────────────
+                              │                                                                │ No active session
+                              │                                                                │ ─ SKILLS ───────────────────────────────────────────
+                              │                                                                │ 0 enabled (project)   s edit
+                              │                                                                │ ─ MCP ──────────────────────────────────────────────
+                              │                                                                │ 0 enabled (project)   m edit
+                              │                                                                │ ─ METADATA ─────────────────────────────────────────
+                              │                                                                │ Priority P1  Created 2026-06-01  Completed —
+                              │                                                                │ Dependencies dash-009, ship-006
+                              │                                                                │ References 4  Plan file agent-work/plans/dash-010.md
+                              │                                                                │
+                              │                                                                │
+                              │                                                                │
+                              │                                                                │
+                              │                                                                │
+                              │                                                                │
+                              │                                                                │
+                              │                                                                │
+                              │                                                                │
+                              │                                                                │
+                              │                                                                │
+                              │                                                                │
+ ? help   ↑↓/jk move   ←→ epic   c completed   p send   s skills   m mcp   q/Ctrl-C quit

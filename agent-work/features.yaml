@@ -883,7 +883,7 @@
   completed_at: '2026-05-31'
 - id: dash-010
   epic: dash
-  status: pending
+  status: done
   title: Reach screenshot-level visual parity
   description: User can see a workflow dashboard that closely matches the reference
     screenshot in actual captured images, not just ANSI/text artifacts.
@@ -901,13 +901,14 @@
   - ship-006
   discovered_from: User smoke test reported the TUI style is still way off the reference
     image after dash-008.
-  plan_file: null
+  plan_file: agent-work/history/20260531_dash-010_screenshot_visual_parity.md
   references:
   - agent-work/wf-pi-extension.png
   - agent-work/wf-pi-current.png
   - agent-work/tickets/dash-008/visual-notes.md
   - docs/DASHBOARD_REFERENCE.md
   created_at: '2026-06-01'
+  completed_at: '2026-05-31'
 - id: ship-007
   epic: ship
   status: pending

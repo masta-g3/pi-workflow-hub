@@ -165,8 +165,8 @@ test("dashboard TUI applies active heartbeat theme before project settings", asy
   await controller.ready;
   const output = chunks.at(-1) ?? "";
   assert.match(output, /\u001b\[48;2;1;2;3m/);
-  assert.match(output, /\u001b\[38;2;18;52;86mACTIVE\u001b\[0m/);
-  assert.doesNotMatch(output, /\u001b\[38;2;90;128;128mACTIVE\u001b\[0m/);
+  assert.match(output, /\u001b\[38;2;18;52;86mACTIVE\u001b\[39m/);
+  assert.doesNotMatch(output, /\u001b\[38;2;90;128;128mACTIVE\u001b\[39m/);
   controller.stop();
 });
 

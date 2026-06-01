@@ -256,7 +256,7 @@ function parseFeatureRow(row: unknown, index: number, sourceLabel: string): Feat
   assignOptionalNullableString(ticket, "created_at", row.created_at, sourceLabel, index);
   assignOptionalNullableString(ticket, "completed_at", row.completed_at, sourceLabel, index);
   assignOptionalString(ticket, "epic", row.epic, sourceLabel, index, { allowBlank: true });
-  assignOptionalString(ticket, "plan_file", row.plan_file, sourceLabel, index);
+  assignOptionalString(ticket, "plan_file", row.plan_file, sourceLabel, index, { allowNullAsMissing: true });
   assignOptionalString(ticket, "it_works_when", row.it_works_when, sourceLabel, index);
   assignOptionalStringArray(ticket, "references", row.references, sourceLabel, index);
   assignOptionalStringArray(ticket, "steps", row.steps, sourceLabel, index);
@@ -319,9 +319,9 @@ function assignOptionalString(
   value: unknown,
   sourceLabel: string,
   index: number,
-  options: { allowBlank?: boolean } = {},
+  options: { allowBlank?: boolean; allowNullAsMissing?: boolean } = {},
 ): void {
-  if (value === undefined) return;
+  if (value === undefined || (options.allowNullAsMissing && value === null)) return;
   if (typeof value !== "string" || (!options.allowBlank && value.trim() === "")) {
     throw featureError(sourceLabel, index, field, options.allowBlank ? "must be a string" : "must be a non-empty string");
   }

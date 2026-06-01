@@ -32,6 +32,12 @@ The UI borrows infrastructure ideas from Agent Hub (`../pi-command-center`, pack
 
 The screenshot currently contains some inherited Agent Hub labels. During implementation, remove dashboard labels that do not vary or do not add workflow meaning, especially the redundant `Agent` heading shown at the top of multiple panels.
 
+## Current visual language
+
+The live TUI should render as a cohesive dark, full-screen dashboard: the app surface spans every body cell, top/bottom chrome is dark, panes use subtle separators, and selected work is emphasized with a blue accent plus an elevated fill. Ticket rows should read as dense terminal cards rather than raw tables; the selected ticket gets a visible border/card treatment, while the detail pane uses compact section dividers for Summary, Workflow, Preview, Artifacts, Agent Sessions, Skills, MCP, and Metadata.
+
+Semantic color remains an enhancement over readable text labels: ACTIVE/PENDING/BLOCKED/COMMITTED labels, workflow timelines, dependency state, and session state must still make sense when ANSI is stripped. Renderer styling should preserve background layers across foreground-color changes; foreground tokens should not reset the selected/card/app background unexpectedly.
+
 ## Current implemented TUI affordances
 
 `wf-pi tui` currently supports the three-pane dashboard only on terminals at least 96 columns wide and 12 rows tall. Wider layouts use the `xl` tier at 120+ columns; 96–119 columns use the `lg` tier. Narrower or shorter terminals show resize guidance rather than a compact one-column dashboard.
@@ -373,18 +379,23 @@ Required evidence:
 - an after/result capture;
 - `visual-notes.md` describing the reference inspected, baseline/current state, after capture, comparison result, and intentional differences.
 
-ANSI/text tmux captures are acceptable when PNG capture is impractical. `agent-work/tickets/dash-008/` is the exemplar; it includes reference, before, after, and visual notes. A non-hanging after-capture recipe is:
+Prefer a real terminal PNG or equivalent image for visual-parity tickets. When native screenshot capture is unavailable in an automation environment, document the exact blocker and provide the closest image artifact, such as a PNG rendered from the tmux ANSI capture. Keep the ANSI/text captures too because they are useful diagnostics, but do not use ANSI/text alone to claim screenshot-level parity.
+
+A non-hanging after-capture recipe is:
 
 ```bash
 npm run build
 SESSION=wf-pi-<ticket-id>-after
 tmux kill-session -t "$SESSION" 2>/dev/null || true
-tmux new-session -d -x 150 -y 45 -s "$SESSION" 'node dist/cli.js tui'
+tmux new-session -d -s "$SESSION" 'node dist/cli.js tui'
+tmux resize-window -t "$SESSION" -x 150 -y 45
 sleep 2
-tmux capture-pane -t "$SESSION" -e -p -S -45 > agent-work/tickets/<ticket-id>/after-live.ansi
-tmux capture-pane -t "$SESSION" -p -S -45 > agent-work/tickets/<ticket-id>/after-live.txt
+tmux capture-pane -t "$SESSION" -e -p > agent-work/tickets/<ticket-id>/after-live.ansi
+tmux capture-pane -t "$SESSION" -p > agent-work/tickets/<ticket-id>/after-live.txt
 tmux kill-session -t "$SESSION"
 ```
+
+If a rendered PNG fallback is used, keep the renderer script or command in the ticket scratch directory and explain that it is fallback evidence, not proof that native screenshots always work.
 
 If the gate is missing, was not run, or exits non-zero for a UI ticket, report `BLOCKED` instead of approving, committing, or marking the ticket done.
 

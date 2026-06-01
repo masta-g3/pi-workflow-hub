@@ -42,6 +42,7 @@ interface ThemeScope {
 }
 
 const RESET = "\u001b[0m";
+const FOREGROUND_RESET = "\u001b[39m";
 
 export const darkTheme: DashboardTheme = {
   accent: "#7aa2f7",
@@ -119,7 +120,7 @@ export function styleToken(theme: DashboardTheme, token: DashboardThemeToken, te
   const value = theme[token];
   if (value === "" || text === "") return text;
   const code = ansi(value, false);
-  return code ? `${code}${text}${RESET}` : text;
+  return code ? `${code}${text}${FOREGROUND_RESET}` : text;
 }
 
 export function stripAnsi(text: string): string {
@@ -243,7 +244,7 @@ function styleBackground(value: string | number, text: string): string {
 function styleColor(value: string | number, text: string): string {
   if (value === "" || text === "") return text;
   const color = ansi(value, false);
-  return color ? `${color}${text}${RESET}` : text;
+  return color ? `${color}${text}${FOREGROUND_RESET}` : text;
 }
 
 function ansi(value: string | number, background: boolean): string {

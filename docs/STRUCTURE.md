@@ -138,6 +138,8 @@ export interface FeatureTicket {
 }
 ```
 
+`plan_file: null` in YAML is treated the same as a missing plan file because backlog/workflow helpers can emit null for unplanned tickets; once parsed, the TypeScript model keeps `plan_file` as an optional string only.
+
 ### Workflow view model
 
 `src/core/features.ts` also derives dashboard-ready workflow data without reading tmux/session state:

@@ -219,6 +219,34 @@ test("workflow dashboard render keeps exact dimensions for supported and resize 
   }
 });
 
+test("workflow dashboard styled render paints dark chrome, surface, cards, and selected emphasis", () => {
+  const snapshot = buildWorkflowSnapshot(fixtureTickets, { showCompleted: true });
+  const lines = renderWorkflowDashboardLines({
+    snapshot,
+    columns: 150,
+    rows: 45,
+    sourcePath: "agent-work/features.yaml",
+    syncLabel: "synced 12s ago",
+    liveSessionCount: 3,
+    selectedEpicId: "dash",
+    selectedTicketId: "dash-002",
+    styles: dashboardStyles(darkTheme),
+  });
+
+  assert.match(lines[0] ?? "", /^\u001b\[48;2;26;27;38m/);
+  assert.match(lines.at(-1) ?? "", /^\u001b\[48;2;26;27;38m/);
+  assert.equal(lines.slice(1, -1).every((line) => line.startsWith("\u001b[48;2;7;11;16m")), true);
+  assert.match(lines.join("\n"), /\u001b\[48;2;16;35;58m/);
+  assert.match(lines.join("\n"), /\u001b\[48;2;15;23;34m/);
+  assert.match(lines.join("\n"), /\u001b\[38;2;59;130;246m/);
+  assert.match(lines.join("\n"), /\u001b\[48;2;7;11;16m.*\u001b\[48;2;16;35;58m/s);
+  const stripped = stripAnsi(lines.join("\n"));
+  assert.match(stripped, /TICKET dash-002/);
+  assert.match(stripped, /ACTIVE/);
+  assert.match(stripped, /I→\[P\]→e→r→f→c/);
+  assert.doesNotMatch(stripped, /enter open|spawn agent|\/filter|r refresh/i);
+});
+
 const semanticStyles: DashboardStyles = {
   accent: (text) => `\u001b[31m${text}\u001b[0m`,
   success: (text) => `\u001b[32m${text}\u001b[0m`,
@@ -239,10 +267,10 @@ test("workflow dashboard render includes top strip, footer, and resize banners",
   assert.match(topStrip, /source: agent-work\/features\.yaml/);
   assert.match(topStrip, /sync: synced 12s ago/);
   assert.ok(topStrip.indexOf("source:") > 50 && topStrip.indexOf("source:") < 70);
-  assert.ok(topStrip.indexOf("sync:") > 100);
+  assert.ok(topStrip.indexOf("sync:") > 90);
   assert.match(renderWorkflowDashboard({ snapshot, columns: 150, rows: 45, syncLabel: "stale 1s" }).split("\n")[0] ?? "", /sync: stale 1s/);
   assert.match(renderWorkflowDashboard({ snapshot, columns: 150, rows: 45, syncLabel: "error: invalid YAML" }).split("\n")[0] ?? "", /sync: error: invalid YAML/);
-  assert.match(large.split("\n")[0] ?? "", /live: 3/);
+  assert.match(large.split("\n")[0] ?? "", /live: .*3/);
   const footer = large.split("\n").at(-1) ?? "";
   assert.match(footer, /\? help/);
   assert.match(footer, /↑↓\/jk move/);
@@ -391,7 +419,7 @@ test("workflow dashboard render shows realistic fixture data without full-screen
   const rendered = lines.join("\n");
   assert.match(lines[0] ?? "", /source: agent-work\/features\.yaml/);
   assert.match(lines[0] ?? "", /sync: synced 12s ago/);
-  assert.match(lines[0] ?? "", /live: 1/);
+  assert.match(lines[0] ?? "", /live: .*1/);
   assert.match(rendered, /agents-001/);
   assert.match(rendered, /telemetry/);
   assert.match(rendered, /planner/);
@@ -429,7 +457,7 @@ test("workflow dashboard render applies semantic styles without changing dimensi
   const output = lines.join("\n");
   assert.match(lines[0] ?? "", /\u001b\[40m/);
   assert.match(lines[0] ?? "", /sync: \u001b\[33mstale 1s\u001b\[0m/);
-  assert.match(lines[0] ?? "", /live: \u001b\[31m2\u001b\[0m/);
+  assert.match(lines[0] ?? "", /live: .*\u001b\[31m2\u001b\[0m/);
   assert.match(output, /\u001b\[31mACTIVE\u001b\[0m/);
   assert.match(output, /\u001b\[37m│\u001b\[0m/);
   assertNoFalseDashboardKeyHints(output);
