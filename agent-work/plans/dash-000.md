@@ -1,5 +1,5 @@
 # dash-000 Workflow Dashboard UI
-Goal: build the main three-pane terminal dashboard inspired by `agent-work/wf-pi-extension.png`.
+Goal: build the main three-pane terminal dashboard inspired by `agent-work/pi-workflow-hub.png`.
 Scope: terminal UI layout, view models, navigation, help, completed visibility, theme, and responsive behavior.
 Constraints: every UI/UX ticket must involve `frontend-designer` for a detailed design/implementation plan before coding.
 Reference: `docs/DASHBOARD_REFERENCE.md` is the durable UI/product contract.

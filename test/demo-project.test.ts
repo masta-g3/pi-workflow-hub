@@ -40,6 +40,7 @@ test("demo workflow project renders a semantic dashboard preview", async () => {
     columns: 120,
     rows: 32,
     sourcePath: "agent-work/features.yaml",
+    projectName: "demo-workflow",
     syncLabel: "synced now",
     selectedEpicId: "shipping",
     selectedTicketId: "demo-003",
@@ -47,7 +48,8 @@ test("demo workflow project renders a semantic dashboard preview", async () => {
 
   assert.equal(lines.length, 32);
   const rendered = lines.join("\n");
-  assert.match(rendered, /source: agent-work\/features\.yaml/);
+  assert.match(rendered, /project: demo-workflow/);
+  assert.doesNotMatch(rendered, /source: agent-work\/features\.yaml/);
   assert.match(rendered, /sync: ✓ synced now/);
   assert.match(rendered, /demo-002/);
   assert.match(rendered, /demo-003/);

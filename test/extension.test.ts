@@ -27,7 +27,7 @@ interface FakePi {
 }
 
 async function tempProject(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), "wf-pi-extension-"));
+  const dir = await mkdtemp(join(tmpdir(), "pi-workflow-hub-"));
   await mkdir(join(dir, "agent-work"), { recursive: true });
   return dir;
 }

@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { extensionPath } from "../src/core/extension-path.js";
 
 async function tempPackage(): Promise<string> {
-  return mkdtemp(join(tmpdir(), "wf-pi-extension-path-"));
+  return mkdtemp(join(tmpdir(), "pi-workflow-hub-path-"));
 }
 
 test("extensionPath prefers built extension next to dist core modules", async () => {

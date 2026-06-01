@@ -1,6 +1,6 @@
-# wf-pi-extension
+# Pi Workflow Hub
 
-Pi workflow dashboard for managing `agent-work/features.yaml` tickets and ticket-scoped Pi/tmux sessions.
+Pi Workflow Hub (`pi-workflow-hub`) manages `agent-work/features.yaml` tickets and ticket-scoped Pi/tmux sessions from a terminal dashboard.
 
 ## Quick start
 
@@ -47,7 +47,7 @@ tmp=$(mktemp -d)
 npm pack --pack-destination "$tmp"
 cp -R examples/demo-workflow "$tmp/project"
 cd "$tmp/project"
-npm install "$tmp"/wf-pi-extension-*.tgz
+npm install "$tmp"/pi-workflow-hub-*.tgz
 ./node_modules/.bin/wf-pi help
 ./node_modules/.bin/wf-pi --version
 ./node_modules/.bin/wf-pi open-plan demo-002
@@ -65,9 +65,9 @@ npm run package:check
 From the same temp project, smoke Pi package installation without changing global Pi settings:
 
 ```bash
-PI_CODING_AGENT_DIR="$tmp/pi-home" pi install "$tmp"/wf-pi-extension-*.tgz --local
+PI_CODING_AGENT_DIR="$tmp/pi-home" pi install "$tmp"/pi-workflow-hub-*.tgz --local
 PI_CODING_AGENT_DIR="$tmp/pi-home" pi list
-PI_CODING_AGENT_DIR="$tmp/pi-home" pi uninstall "$tmp"/wf-pi-extension-*.tgz --local
+PI_CODING_AGENT_DIR="$tmp/pi-home" pi uninstall "$tmp"/pi-workflow-hub-*.tgz --local
 ```
 
 `pi install --local` writes project-local Pi settings under the temp project's `.pi/` directory; `PI_CODING_AGENT_DIR="$tmp/pi-home"` keeps Pi agent config outside your real home directory. `pi uninstall` is the cleanup alias for `pi remove`. Pi records the package source path in `.pi/settings.json`, so use a stable checkout or tarball path for real project-local installs. Use `/wf` from Pi after loading the installed package, or `pi -e ./dist/src/extension/index.js` while developing from source.

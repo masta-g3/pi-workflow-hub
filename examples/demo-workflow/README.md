@@ -1,6 +1,6 @@
-# wf-pi Demo Workflow Project
+# Pi Workflow Hub Demo Workflow Project
 
-This is a tiny `agent-work` project for trying the packaged `wf-pi` dashboard without using the extension repository's own backlog.
+This is a tiny `agent-work` project for trying the packaged `wf-pi` dashboard from Pi Workflow Hub without using the package repository's own backlog.
 
 It includes:
 
@@ -41,7 +41,7 @@ tmp=$(mktemp -d)
 npm pack --pack-destination "$tmp"
 cp -R examples/demo-workflow "$tmp/project"
 cd "$tmp/project"
-npm install "$tmp"/wf-pi-extension-*.tgz
+npm install "$tmp"/pi-workflow-hub-*.tgz
 ./node_modules/.bin/wf-pi help
 ./node_modules/.bin/wf-pi open-plan demo-002
 ./node_modules/.bin/wf-pi doctor
@@ -50,9 +50,9 @@ npm install "$tmp"/wf-pi-extension-*.tgz
 The automated package smoke uses fake `tmux` and `pi` binaries for deterministic `doctor` output. If you want to smoke the real Pi package lifecycle, keep it isolated:
 
 ```bash
-PI_CODING_AGENT_DIR="$tmp/pi-home" pi install "$tmp"/wf-pi-extension-*.tgz --local
+PI_CODING_AGENT_DIR="$tmp/pi-home" pi install "$tmp"/pi-workflow-hub-*.tgz --local
 PI_CODING_AGENT_DIR="$tmp/pi-home" pi list
-PI_CODING_AGENT_DIR="$tmp/pi-home" pi uninstall "$tmp"/wf-pi-extension-*.tgz --local
+PI_CODING_AGENT_DIR="$tmp/pi-home" pi uninstall "$tmp"/pi-workflow-hub-*.tgz --local
 ```
 
 Visual QA artifacts are not included in this demo. Use the source repository's `dash-008` evidence and `npm run visual:check -- dash-008` as the maintained visual-gate example for dashboard/TUI visual changes.

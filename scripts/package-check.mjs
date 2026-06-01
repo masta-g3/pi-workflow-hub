@@ -18,7 +18,7 @@ const requiredFiles = [
   "examples/demo-workflow/agent-work/features.yaml",
   "examples/demo-workflow/agent-work/plans/demo-002.md",
   "examples/demo-workflow/agent-work/history/20260531_demo-001.md",
-  "agent-work/wf-pi-extension.png",
+  "agent-work/pi-workflow-hub.png",
 ];
 
 const excludedPatterns = [
@@ -43,7 +43,7 @@ assert.equal(manifest.bin?.["wf-pi"], "dist/cli.js");
 assert.equal(manifest.main, "dist/src/index.js");
 assert.equal(manifest.types, "dist/src/index.d.ts");
 assert(manifest.pi?.extensions?.includes("dist/src/extension/index.js"));
-assert.equal(manifest.pi?.image, "agent-work/wf-pi-extension.png");
+assert.equal(manifest.pi?.image, "agent-work/pi-workflow-hub.png");
 
 for (const path of requiredFiles) assert(paths.has(path), `missing package file: ${path}`);
 for (const path of paths) {

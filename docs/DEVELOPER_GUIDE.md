@@ -1,10 +1,10 @@
-# wf-pi Developer Guide
+# Pi Workflow Hub Developer Guide
 
-This guide is for maintainers extending `wf-pi-extension`. For full data model detail, read [`STRUCTURE.md`](STRUCTURE.md); this file focuses on where to work, what owns state, how sessions flow, and what to validate.
+This guide is for maintainers extending Pi Workflow Hub (`pi-workflow-hub`). For full data model detail, read [`STRUCTURE.md`](STRUCTURE.md); this file focuses on where to work, what owns state, how sessions flow, and what to validate.
 
 ## Maintainer orientation
 
-`wf-pi-extension` is ticket-first. `agent-work/features.yaml` is the canonical workflow source of truth; tmux/Pi sessions are operational attachments to tickets.
+Pi Workflow Hub is ticket-first. `agent-work/features.yaml` is the canonical workflow source of truth; tmux/Pi sessions are operational attachments to tickets.
 
 ```text
 feature ticket       canonical workflow metadata/status/dependencies/plan refs
@@ -190,7 +190,7 @@ See [`DASHBOARD_REFERENCE.md`](DASHBOARD_REFERENCE.md#mandatory-visual-qa-gate) 
 
 ## Agent Hub reuse summary
 
-`wf-pi-extension` borrowed/adapted infrastructure patterns from the read-only Agent Hub reference repo at `../pi-command-center` (`package.json` name: `pi-agent-hub`). The product model is different: Agent Hub is session-first; wf-pi is ticket/workflow-first.
+Pi Workflow Hub borrowed/adapted infrastructure patterns from the read-only Agent Hub reference repo at `../pi-command-center` (`package.json` name: `pi-agent-hub`). The product model is different: Agent Hub is session-first; wf-pi is ticket/workflow-first.
 
 | Agent Hub source family | wf-pi destination | What was borrowed/adapted | Workflow-specific adaptation |
 | --- | --- | --- | --- |

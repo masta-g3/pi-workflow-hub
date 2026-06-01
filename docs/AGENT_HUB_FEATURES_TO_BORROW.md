@@ -1,8 +1,8 @@
 # Agent Hub Reuse Map
 
-This document is the checked-in reuse map for adapting infrastructure from the read-only Agent Hub reference repo at `../pi-command-center` (`package.json` name: `pi-agent-hub`) into `wf-pi-extension`.
+This document is the checked-in reuse map for adapting infrastructure from the read-only Agent Hub reference repo at `../pi-command-center` (`package.json` name: `pi-agent-hub`) into Pi Workflow Hub (`pi-workflow-hub`).
 
-The goal is to borrow proven infrastructure mechanics without turning `wf-pi-extension` into a generic session hub.
+The goal is to borrow proven infrastructure mechanics without turning Pi Workflow Hub into a generic session hub.
 
 ```text
 features.yaml ticket = source of truth
@@ -13,7 +13,7 @@ workflow artifact   = feature metadata, active plan, or archived history
 
 ## Current reuse status
 
-`wf-pi-extension` has adapted Agent Hub's tmux/Pi process substrate, heartbeat/status model, restart/attach behavior, project Skills/MCP attachment, theme/chrome helpers, and small TUI primitives. Every borrowed behavior is adapted so the workflow ticket remains primary and the Pi/tmux session remains secondary operational state.
+Pi Workflow Hub has adapted Agent Hub's tmux/Pi process substrate, heartbeat/status model, restart/attach behavior, project Skills/MCP attachment, theme/chrome helpers, and small TUI primitives. Every borrowed behavior is adapted so the workflow ticket remains primary and the Pi/tmux session remains secondary operational state.
 
 No shared package has been extracted. Keep future reuse narrow until duplicated Agent Hub/wf-pi behavior is concrete, stable, and worth maintaining across package boundaries.
 
@@ -338,7 +338,7 @@ Risks and mitigations:
 | Risk | Mitigation |
 | --- | --- |
 | Pi does not expose model/provider | Document field as optional and render empty model labels. |
-| Duplicate registration | Use `Symbol.for("wf-pi-extension.loaded")`-style process guard and delete it on shutdown. |
+| Duplicate registration | Use `Symbol.for("pi-workflow-hub.loaded")`-style process guard and delete it on shutdown. |
 | Heartbeat timer leak | Clear interval and startup timers on shutdown tests. |
 | Stale heartbeat vs live tmux ambiguity | Keep status reducer pure and covered with edge cases. |
 
@@ -568,7 +568,7 @@ Test targets:
 
 ## Non-goals for initial infrastructure
 
-- No code sharing package between Agent Hub and `wf-pi-extension`.
+- No code sharing package between Agent Hub and Pi Workflow Hub.
 - No live tmux requirement in unit tests.
 - No broad repo discovery.
 - No generic session group lifecycle.

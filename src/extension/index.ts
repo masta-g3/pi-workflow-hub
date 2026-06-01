@@ -58,7 +58,7 @@ type PiContext = {
   };
 };
 
-const EXTENSION_KEY = Symbol.for("wf-pi-extension.loaded");
+const EXTENSION_KEY = Symbol.for("pi-workflow-hub.loaded");
 type WorkflowExtensionGlobal = typeof globalThis & { [EXTENSION_KEY]?: true };
 
 const THEME_TOKENS = ["accent", "success", "warning", "error", "muted", "dim", "text", "border"] as const;

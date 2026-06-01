@@ -1,4 +1,4 @@
-import { DEFAULT_FEATURES_PATH } from "../core/features.js";
+import { basename, resolve } from "node:path";
 import { formatSyncLabel, initialRefreshState, reduceRefreshState, type RefreshState } from "../core/refresh.js";
 import { blank, fit } from "../tui/layout.js";
 import { defaultDashboardState, reduceDashboardState, resolveDashboardView, type DashboardAction, type DashboardState, type ResolveDashboardViewOptions } from "../tui/dashboard-state.js";
@@ -166,6 +166,7 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
           columns,
           rows,
           sourcePath: lastData.sourcePath,
+          projectName: projectName(options.cwd),
           syncLabel,
           liveSessionCount: lastData.liveSessionCount,
           state: dashboardState,
@@ -181,7 +182,7 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
           help: helpOpen,
           styles,
         })
-      : renderDashboardError({ columns, rows, syncLabel, message: refreshState.error ?? "Dashboard has not loaded" });
+      : renderDashboardError({ columns, rows, projectName: projectName(options.cwd), syncLabel, message: refreshState.error ?? "Dashboard has not loaded" });
     output.write(`\x1b[?25l\x1b[2J\x1b[H${body}`);
   }
 
@@ -597,9 +598,9 @@ function optionsFromData(data: DashboardRefreshData): ResolveDashboardViewOption
   };
 }
 
-function renderDashboardError(input: { columns: number; rows: number; syncLabel: string; message: string }): string {
+function renderDashboardError(input: { columns: number; rows: number; projectName: string; syncLabel: string; message: string }): string {
   const lines = [
-    fit(` wf dashboard  source: ${DEFAULT_FEATURES_PATH}  sync: ${input.syncLabel}  live: 0  completed: hidden`, input.columns),
+    fit(` wf dashboard  project: ${input.projectName}  sync: ${input.syncLabel}  live: 0  completed: hidden`, input.columns),
     blank(input.columns),
     fit(" Unable to load dashboard", input.columns),
     fit(` ${input.message}`, input.columns),
@@ -608,6 +609,10 @@ function renderDashboardError(input: { columns: number; rows: number; syncLabel:
   ];
   while (lines.length < input.rows) lines.push(blank(input.columns));
   return lines.slice(0, input.rows).join("\n");
+}
+
+function projectName(cwd: string): string {
+  return basename(resolve(cwd)) || cwd;
 }
 
 function sendResultMessage(result: SendPromptToTicketSessionResult): string {

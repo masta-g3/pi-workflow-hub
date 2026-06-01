@@ -113,7 +113,7 @@ async function checkBuild(cliFile: string): Promise<DoctorCheck> {
     packageRoot = await findPackageRoot(dirname(resolve(cliFile)));
     manifest = JSON.parse(await readFile(join(packageRoot, "package.json"), "utf8")) as typeof manifest;
   } catch (error) {
-    return { status: "fail", area: "build", message: `unable to inspect wf-pi package from ${cliFile}: ${errorMessage(error)}; rebuild or reinstall wf-pi-extension` };
+    return { status: "fail", area: "build", message: `unable to inspect wf-pi package from ${cliFile}: ${errorMessage(error)}; rebuild or reinstall pi-workflow-hub` };
   }
 
   const manifestProblems = packageManifestProblems(manifest);
@@ -127,7 +127,7 @@ async function checkBuild(cliFile: string): Promise<DoctorCheck> {
   }
 
   if (missing.length > 0) {
-    return { status: "fail", area: "build", message: `missing ${missing.join(", ")} under ${packageRoot}; run npm run build in a source checkout or reinstall wf-pi-extension` };
+    return { status: "fail", area: "build", message: `missing ${missing.join(", ")} under ${packageRoot}; run npm run build in a source checkout or reinstall pi-workflow-hub` };
   }
 
   return { status: "ok", area: "build", message: `found wf-pi package files under ${packageRoot}` };

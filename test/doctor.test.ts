@@ -29,7 +29,7 @@ function fakeExec(handler: (call: Call) => CommandResult | Promise<CommandResult
 async function packageFixture(options: { missingExtension?: boolean; badManifest?: boolean } = {}): Promise<{ root: string; cliFile: string }> {
   const root = await mkdtemp(join(tmpdir(), "wf-pi-package-"));
   const manifest = {
-    name: "wf-pi-extension",
+    name: "pi-workflow-hub",
     bin: { "wf-pi": options.badManifest ? "bin/wf-pi.js" : "dist/cli.js" },
     main: "dist/src/index.js",
     types: "dist/src/index.d.ts",

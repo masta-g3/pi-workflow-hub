@@ -1,7 +1,7 @@
 {
-  "name": "wf-pi-extension",
+  "name": "pi-workflow-hub",
   "version": "0.1.0",
-  "description": "Pi workflow dashboard for agent-work ticket management in tmux.",
+  "description": "Pi Workflow Hub for agent-work ticket management in tmux.",
   "type": "module",
   "main": "dist/src/index.js",
   "types": "dist/src/index.d.ts",
@@ -15,7 +15,7 @@
     "README.md",
     "docs/*.md",
     "examples/demo-workflow/**",
-    "agent-work/wf-pi-extension.png"
+    "agent-work/pi-workflow-hub.png"
   ],
   "scripts": {
     "build": "rm -rf dist && tsc -p tsconfig.json && node scripts/link-cli.mjs",
@@ -61,6 +61,6 @@
     "extensions": [
       "dist/src/extension/index.js"
     ],
-    "image": "agent-work/wf-pi-extension.png"
+    "image": "agent-work/pi-workflow-hub.png"
   }
 }

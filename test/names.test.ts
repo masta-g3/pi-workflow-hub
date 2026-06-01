@@ -13,7 +13,7 @@ import {
 } from "../src/core/names.js";
 
 test("workflow names use wf-pi constants", () => {
-  assert.equal(APP_NAME, "wf-pi-extension");
+  assert.equal(APP_NAME, "pi-workflow-hub");
   assert.equal(CLI_COMMAND, "wf-pi");
   assert.equal(DASHBOARD_SESSION_NAME, "wf-pi");
   assert.equal(PROJECT_ROOT_ENV, "WF_PI_PROJECT_ROOT");

@@ -21,7 +21,7 @@ try {
   const packOutput = execFileSync("npm", ["pack", "--pack-destination", tmp, "--json"], { cwd: repoRoot, env, encoding: "utf8" });
   const pack = JSON.parse(packOutput);
   const tarball = join(tmp, basename(pack[0]?.filename ?? ""));
-  assert.match(tarball, /wf-pi-extension-.*\.tgz$/);
+  assert.match(tarball, /pi-workflow-hub-.*\.tgz$/);
 
   const projectRoot = join(tmp, "project");
   cpSync(join(repoRoot, "examples", "demo-workflow"), projectRoot, { recursive: true });

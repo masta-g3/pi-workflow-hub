@@ -118,7 +118,7 @@ const fixtureTickets: FeatureTicket[] = [
     completed_at: null,
     epic: "dash",
     plan_file: "agent-work/plans/dash-002.md",
-    references: ["agent-work/wf-pi-extension.png", "docs/DASHBOARD_REFERENCE.md"],
+    references: ["agent-work/pi-workflow-hub.png", "docs/DASHBOARD_REFERENCE.md"],
   },
   {
     id: "dash-003",
@@ -263,12 +263,13 @@ const semanticStyles: DashboardStyles = {
 
 test("workflow dashboard render includes top strip, footer, and resize banners", () => {
   const snapshot = buildWorkflowSnapshot(fixtureTickets, { showCompleted: true });
-  const large = renderWorkflowDashboard({ snapshot, columns: 150, rows: 45, sourcePath: "agent-work/features.yaml", syncLabel: "synced 12s ago", liveSessionCount: 3 });
+  const large = renderWorkflowDashboard({ snapshot, columns: 150, rows: 45, sourcePath: "agent-work/features.yaml", projectName: "wf-pi-extension", syncLabel: "synced 12s ago", liveSessionCount: 3 });
   const topStrip = large.split("\n")[0] ?? "";
   assert.match(topStrip, /wf dashboard/);
-  assert.match(topStrip, /source: agent-work\/features\.yaml/);
+  assert.match(topStrip, /project: wf-pi-extension/);
+  assert.doesNotMatch(topStrip, /source: agent-work\/features\.yaml/);
   assert.match(topStrip, /sync: ✓ synced 12s ago/);
-  assert.ok(topStrip.indexOf("source:") > 50 && topStrip.indexOf("source:") < 70);
+  assert.ok(topStrip.indexOf("project:") > 50 && topStrip.indexOf("project:") < 70);
   assert.ok(topStrip.indexOf("sync:") > 90);
   assert.match(renderWorkflowDashboard({ snapshot, columns: 150, rows: 45, syncLabel: "stale 1s" }).split("\n")[0] ?? "", /sync: stale 1s/);
   assert.match(renderWorkflowDashboard({ snapshot, columns: 150, rows: 45, syncLabel: "error: invalid YAML" }).split("\n")[0] ?? "", /sync: error: invalid YAML/);
@@ -395,6 +396,7 @@ test("workflow dashboard render shows realistic fixture data without full-screen
     columns: 150,
     rows: 45,
     sourcePath: "agent-work/features.yaml",
+    projectName: "fixture-project",
     syncLabel: "synced 12s ago",
     liveSessionCount: 1,
     selectedEpicId: "agents",
@@ -419,14 +421,15 @@ test("workflow dashboard render shows realistic fixture data without full-screen
   assert.equal(lines.length, 45);
   assert.equal(lines.every((line) => visibleWidth(line) === 150), true);
   const rendered = lines.join("\n");
-  assert.match(lines[0] ?? "", /source: agent-work\/features\.yaml/);
+  assert.match(lines[0] ?? "", /project: fixture-project/);
+  assert.doesNotMatch(lines[0] ?? "", /source: agent-work\/features\.yaml/);
   assert.match(lines[0] ?? "", /sync: ✓ synced 12s ago/);
   assert.match(lines[0] ?? "", /live: .*1/);
   assert.match(rendered, /agents-001/);
   assert.match(rendered, /telemetry/);
   assert.match(rendered, /planner/);
   assert.doesNotMatch(rendered, /CLI open-/);
-  assert.match(rendered, /open plan/);
+  assert.doesNotMatch(rendered, /open plan|open archive/);
   assert.match(rendered, /main\s+wf-pi-ticket-fixture.*waiting\s+unknown/);
   assert.match(rendered, /SKILLS/);
   assert.match(rendered, /2 enabled .*docs, tests/);
@@ -497,8 +500,7 @@ test("workflow dashboard styled render paints dark body surface and selected car
 
   const plain = stripAnsi(lines.join("\n"));
   assert.match(plain, /╭─+/);
-  assert.match(plain, /SUMMARY/);
-  assert.match(plain, /SUMMARY/);
+  assert.doesNotMatch(plain, /SUMMARY/);
   assert.match(plain, /AGENT SESSIONS \(TMUX\)/);
   assertNoFalseDashboardKeyHints(plain);
 });
@@ -558,7 +560,7 @@ test("workflow dashboard render creates xl and lg three-pane dashboard cards", (
   assert.match(xl, /EPICS\s+│\s+EPIC: dash/);
   assert.match(xl, /TICKETS \(2\)/);
   assert.match(xl, /TICKET dash-002/);
-  assert.match(xl, /SUMMARY/);
+  assert.doesNotMatch(xl, /SUMMARY/);
   assert.match(xl, /AGENT SESSIONS \(TMUX\)/);
   assert.match(xl, /No active session/);
   assert.match(xl, /METADATA/);
@@ -615,17 +617,15 @@ test("workflow dashboard render shows injected selected-ticket detail boxes", ()
 
   assert.match(output, /TICKET dash-002/);
   assert.match(output, /sonnet/);
-  assert.match(output, /SUMMARY/);
+  assert.doesNotMatch(output, /SUMMARY/);
   assert.match(output, /agent-work\/plans\/dash-002\.md/);
-  assert.match(output, /Outcome[\s\S]*active plan file exists/);
-  assert.match(output, /PREVIEW/);
-  assert.match(output, /1\. \*\*Feature:\*\* dash-002/);
-  assert.match(output, /2\. ## Goal/);
-  assert.match(output, /3\. Render selected-ticket detail boxes without live/);
+  assert.doesNotMatch(output, /Outcome/);
+  assert.doesNotMatch(output, /active plan file exists/);
+  assert.doesNotMatch(output, /PREVIEW/);
+  assert.doesNotMatch(output, /\*\*Feature:\*\* dash-002/);
   assert.doesNotMatch(output, /This fourth line should be clipped/);
   assert.doesNotMatch(output, /CLI open-/);
-  assert.match(output, /open plan/);
-  assert.match(output, /open archive unavailable/);
+  assert.doesNotMatch(output, /open plan|open archive/);
   assert.match(output, /ARTIFACTS/);
   assert.match(output, /active_plan agent-work\/plans\/dash-002\.md/);
   assert.match(output, /summary agent-work\/tickets\/dash-002\/summary\.md/);
@@ -635,13 +635,18 @@ test("workflow dashboard render shows injected selected-ticket detail boxes", ()
   assert.match(output, /main\s+wf-pi-ticket-stopped.*stopped\s+unknown/);
   assert.match(output, /SKILLS/);
   assert.match(output, /SKILLS/);
-  assert.match(output, /4 enabled \(project\)\s+s edit: docs/);
+  assert.match(output, /4 enabled \(project\): docs/);
+  assert.doesNotMatch(output, /s edit/);
   assert.match(output, /MCP/);
-  assert.match(output, /1 enabled \(project\)\s+m edit: fs\s+restart to apply/);
+  assert.match(output, /1 enabled \(project\): fs\s+restart to apply/);
+  assert.doesNotMatch(output, /m edit/);
   assert.doesNotMatch(output, /mcp-filesystem|Authorization|TOKEN|https:\/\//);
   assert.match(output, /METADATA/);
+  assert.match(output, /Priority P2/);
+  assert.match(output, /Created 2026-05-30/);
+  assert.match(output, /Completed —/);
   assert.match(output, /Dependencies dash-001/);
-  assert.match(output, /Plan file agent-work\/plans\/dash-002\.md/);
+  assert.doesNotMatch(output, /Plan file/);
   assert.match(output, /References 2/);
   assert.doesNotMatch(output, /codex|claude/);
 
@@ -658,7 +663,7 @@ test("workflow dashboard render shows injected selected-ticket detail boxes", ()
   });
   assert.equal(lines.every((line) => visibleWidth(line) === 100), true);
   const compact = lines.join("\n");
-  assert.match(compact, /PREVIEW/);
+  assert.doesNotMatch(compact, /PREVIEW/);
   assert.match(compact, /ARTIFACTS/);
   assert.match(compact, /active_plan/);
 });
@@ -701,13 +706,14 @@ test("workflow dashboard render shows parsed archive outcomes and compact archiv
   });
 
   assert.match(output, /TICKET dash-001/);
-  assert.match(output, /Outcome[\s\S]*archived history parsed/);
-  assert.match(output, /Completed[\s\S]*✓ Documented terminal layout/);
+  assert.doesNotMatch(output, /archived history parsed/);
+  assert.doesNotMatch(output, /Outcome/);
+  assert.doesNotMatch(output, /Designed dashboard information architecture/);
+  assert.match(output, /SUMMARY[\s\S]*Completed[\s\S]*✓ Documented terminal layout/);
   assert.match(output, /Deferred[\s\S]*• Keyboard loop remains future work/);
   assert.doesNotMatch(output, /This second outcome line should be capped out/);
   assert.doesNotMatch(output, /CLI open-/);
-  assert.match(output, /open plan unavailable/);
-  assert.match(output, /open archive/);
+  assert.doesNotMatch(output, /open plan|open archive/);
 
   const compact = renderWorkflowDashboardLines({
     snapshot,
@@ -722,7 +728,7 @@ test("workflow dashboard render shows parsed archive outcomes and compact archiv
   assert.match(compact.join("\n"), /ARTIFACTS/);
 });
 
-test("workflow dashboard render shows missing archive outcome messages", () => {
+test("workflow dashboard render hides empty and diagnostic outcome messages", () => {
   const snapshot = buildWorkflowSnapshot(fixtureTickets, { showCompleted: true });
   const output = renderWorkflowDashboard({
     snapshot,
@@ -733,8 +739,8 @@ test("workflow dashboard render shows missing archive outcome messages", () => {
     outcomeByTicketId: missingOutcomeByTicketId,
   });
 
-  assert.match(output, /Outcome[\s\S]*history file is missing/);
-  assert.doesNotMatch(output, /OUTCOME Designed dashboard/);
+  assert.doesNotMatch(output, /Outcome/);
+  assert.doesNotMatch(output, /history file is missing/);
 });
 
 test("workflow dashboard render shows distinct empty detail states", () => {
@@ -748,8 +754,8 @@ test("workflow dashboard render shows distinct empty detail states", () => {
   });
 
   assert.match(output, /TICKET dash-003/);
-  assert.match(output, /PREVIEW/);
-  assert.match(output, /No preview available/);
+  assert.doesNotMatch(output, /PREVIEW/);
+  assert.doesNotMatch(output, /No preview available/);
   assert.match(output, /ARTIFACTS/);
   assert.match(output, /No workflow artifacts linked/);
   assert.match(output, /AGENT SESSIONS \(TMUX\)/);
@@ -771,6 +777,7 @@ test("workflow dashboard render compacts empty ticket integrations", () => {
   assert.match(output, /INTEGRATIONS/);
   assert.match(output, /skills 0 project/);
   assert.match(output, /mcp 0 project/);
+  assert.doesNotMatch(output, /s edit|m edit/);
   assert.doesNotMatch(output, /SKILLS[\s\S]*MCP/);
 });
 
@@ -846,10 +853,10 @@ test("workflow dashboard render shows workflow timeline and status grammar", () 
   assert.match(output, /grammar-done[\s\S]*●────●────●────●────●────●\s+✓ COMMITTED/);
   assert.match(output, /grammar-blocked[\s\S]*○────○────○────○────○────○\s+! BLOCKED/);
   assert.match(output, /grammar-abandoned[\s\S]*○────○────○────○────○────○\s+× ABANDONED/);
-  assert.match(output, /SUMMARY/);
+  assert.doesNotMatch(output, /SUMMARY/);
   assert.match(output, /●────●────●────○────○────○/);
   assert.match(output, /ACTIVE/);
-  assert.match(output, /active plan file exists/);
+  assert.doesNotMatch(output, /active plan file exists/);
   assert.doesNotMatch(output, /in_progress/);
   assert.doesNotMatch(output, /\u001B\[/);
 
@@ -928,8 +935,8 @@ test("workflow dashboard render handles empty and CJK snapshots safely", () => {
   const empty = renderWorkflowDashboard({ snapshot: buildWorkflowSnapshot([]), columns: 120, rows: 20 });
   assert.match(empty, /No epics in features\.yaml/);
   assert.match(empty, /No visible tickets/);
-  assert.match(empty, /No artifact selected/);
-  assert.match(empty, /No preview available/);
+  assert.doesNotMatch(empty, /No artifact selected/);
+  assert.doesNotMatch(empty, /No preview available/);
   assert.match(empty, /No workflow artifacts linked/);
   assert.match(empty, /No active session/);
   assert.match(empty, /METADATA/);

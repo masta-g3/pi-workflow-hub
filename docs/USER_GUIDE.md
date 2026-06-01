@@ -1,6 +1,6 @@
-# wf-pi User Guide
+# Pi Workflow Hub User Guide
 
-`wf-pi-extension` is a Pi package and CLI for operating `agent-work/features.yaml` workflow tickets from a terminal dashboard and ticket-scoped Pi/tmux sessions.
+Pi Workflow Hub (`pi-workflow-hub`) is a Pi package and CLI for operating `agent-work/features.yaml` workflow tickets from a terminal dashboard and ticket-scoped Pi/tmux sessions.
 
 ## Prerequisites
 
@@ -37,7 +37,7 @@ Common optional fields include `plan_file`, `references`, `steps`, and `it_works
 
 ## Install and smoke test from source
 
-From the `wf-pi-extension` checkout:
+From the `pi-workflow-hub` checkout:
 
 ```bash
 npm install
@@ -60,7 +60,7 @@ tmp=$(mktemp -d)
 npm pack --pack-destination "$tmp"
 cp -R examples/demo-workflow "$tmp/project"
 cd "$tmp/project"
-npm install "$tmp"/wf-pi-extension-*.tgz
+npm install "$tmp"/pi-workflow-hub-*.tgz
 ./node_modules/.bin/wf-pi help
 ./node_modules/.bin/wf-pi --version
 ./node_modules/.bin/wf-pi open-plan demo-002
@@ -80,9 +80,9 @@ npm run package:check
 From the same temp project, smoke Pi local package install with isolated Pi agent config:
 
 ```bash
-PI_CODING_AGENT_DIR="$tmp/pi-home" pi install "$tmp"/wf-pi-extension-*.tgz --local
+PI_CODING_AGENT_DIR="$tmp/pi-home" pi install "$tmp"/pi-workflow-hub-*.tgz --local
 PI_CODING_AGENT_DIR="$tmp/pi-home" pi list
-PI_CODING_AGENT_DIR="$tmp/pi-home" pi uninstall "$tmp"/wf-pi-extension-*.tgz --local
+PI_CODING_AGENT_DIR="$tmp/pi-home" pi uninstall "$tmp"/pi-workflow-hub-*.tgz --local
 ```
 
 `pi install --local` writes project-local Pi settings under the temp project's `.pi/` directory. `PI_CODING_AGENT_DIR="$tmp/pi-home"` keeps Pi agent config outside your real home directory, and `pi uninstall` is the cleanup alias for `pi remove`. Pi records the package source path in `.pi/settings.json`, so use a stable checkout or tarball path for a real project-local install.

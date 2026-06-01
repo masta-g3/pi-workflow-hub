@@ -21,6 +21,7 @@ export interface DashboardRenderInput {
   columns: number;
   rows: number;
   sourcePath?: string;
+  projectName?: string;
   syncLabel?: string;
   liveSessionCount?: number;
   selectedEpicId?: string;
@@ -112,7 +113,7 @@ function renderTopStrip(input: DashboardRenderInput, view: DashboardView, styles
   const sync = syncLabel.startsWith("error:") ? styles.error(syncLabel) : syncLabel.startsWith("stale") ? styles.warning(syncLabel) : syncLabel.startsWith("synced") ? styles.success(`✓ ${syncLabel}`) : styles.muted(syncLabel);
   const live = liveSessionCount > 0 ? `${styles.success("●")} ${styles.accent(String(liveSessionCount))}` : styles.muted(String(liveSessionCount));
   const left = `${styles.accent("wf")} dashboard`;
-  const center = `source: ${styles.muted(sourcePath)}`;
+  const center = input.projectName ? `project: ${styles.muted(input.projectName)}` : `source: ${styles.muted(sourcePath)}`;
   const right = `sync: ${sync}  live: ${live}${completed}${filterPart}`;
   return styles.statusLineBg(fit(topStripSegments(left, center, right, input.columns), input.columns));
 }
@@ -352,15 +353,13 @@ function renderDetailPane(view: DashboardView, styles: DashboardStyles, width: n
   const card = view.selectedTicket;
 
   if (!card) {
-    pane.heading("TICKET —").text("No visible tickets").blank().heading("SUMMARY").text("No artifact selected").blank().heading("PREVIEW").text("No preview available").blank().heading("ARTIFACTS").text("No workflow artifacts linked").blank().heading("AGENT SESSIONS (tmux)").text("No active session").blank().heading("METADATA").text("—");
+    pane.heading("TICKET —").text("No visible tickets").blank().heading("ARTIFACTS").text("No workflow artifacts linked").blank().heading("AGENT SESSIONS (tmux)").text("No active session").blank().heading("METADATA").text("—");
     return pane.finalize(styles.card ?? ((text) => text));
   }
 
   renderTicketSummary(pane, card, styles);
   renderSummaryOutcome(pane, card, styles);
-  renderPreview(pane, card);
   renderArtifacts(pane, card, styles);
-  renderActions(pane, card, styles);
   renderSessions(pane, card, styles);
   renderIntegrations(pane, card, styles);
   renderMetadata(pane, card, styles);
@@ -378,17 +377,14 @@ function renderTicketSummary(pane: PaneBuilder, card: DashboardTicketCard, style
 }
 
 function renderSummaryOutcome(pane: PaneBuilder, card: DashboardTicketCard, styles: DashboardStyles): void {
+  if (!card.outcome?.parsed) return;
+  const completed = card.outcome.sections.completed.map((value) => value.trim()).filter(Boolean).slice(0, 3);
+  const deferred = card.outcome.sections.deferred.map((value) => value.trim()).filter(Boolean).slice(0, 3);
+  if (completed.length === 0 && deferred.length === 0) return;
+
   pane.heading("SUMMARY");
-  pane.push(...wrapInner(styles.success(currentArtifactPath(card)), pane.innerWidth));
-  pane.blank();
-  pane.push(padInner(styles.accent("Outcome"), pane.innerWidth));
-  pane.text(artifactOutcome(card));
-  if (card.outcome?.parsed) {
-    const completed = card.outcome.sections.completed.map((value) => value.trim()).filter(Boolean).slice(0, 3);
-    const deferred = card.outcome.sections.deferred.map((value) => value.trim()).filter(Boolean).slice(0, 3);
-    if (completed.length) pane.blank().push(padInner(styles.accent("Completed"), pane.innerWidth), ...checklist(completed, pane.innerWidth, styles));
-    if (deferred.length) pane.blank().push(padInner(styles.accent("Deferred"), pane.innerWidth), ...bullets(deferred, pane.innerWidth, styles));
-  }
+  if (completed.length) pane.push(padInner(styles.accent("Completed"), pane.innerWidth), ...checklist(completed, pane.innerWidth, styles));
+  if (deferred.length) pane.blank().push(padInner(styles.accent("Deferred"), pane.innerWidth), ...bullets(deferred, pane.innerWidth, styles));
   pane.rule().blank(SPACING.sectionGap);
 }
 
@@ -414,14 +410,6 @@ function renderSessions(pane: PaneBuilder, card: DashboardTicketCard, styles: Da
   pane.rule().blank(SPACING.sectionGap);
 }
 
-function renderPreview(pane: PaneBuilder, card: DashboardTicketCard): void {
-  pane.heading("PREVIEW");
-  const preview = card.previewLines.map((line) => line.trim()).filter(Boolean).slice(0, 3);
-  if (preview.length === 0) pane.text("No preview available");
-  else preview.forEach((line, index) => pane.text(`${index + 1}. ${line}`));
-  pane.blank(SPACING.sectionGap);
-}
-
 function renderArtifacts(pane: PaneBuilder, card: DashboardTicketCard, styles: DashboardStyles): void {
   pane.heading("ARTIFACTS");
   if (!card.artifacts) {
@@ -443,7 +431,7 @@ function renderIntegrations(pane: PaneBuilder, card: DashboardTicketCard, styles
   if (!card.skills && !card.mcp) return;
   if (hasEmptyIntegrations(card)) {
     pane.heading("INTEGRATIONS");
-    pane.push(splitRow(`${styles.muted("skills")} 0 project   ${styles.accent("s")} edit`, `${styles.muted("mcp")} 0 project   ${styles.accent("m")} edit`, pane.innerWidth));
+    pane.push(splitRow(`${styles.muted("skills")} 0 project`, `${styles.muted("mcp")} 0 project`, pane.innerWidth));
     pane.blank(SPACING.sectionGap);
     return;
   }
@@ -461,28 +449,22 @@ function renderSkills(pane: PaneBuilder, card: DashboardTicketCard, styles: Dash
   if (!card.skills) return;
   const names = compactNames(card.skills.names);
   const restart = card.sessions.some((session) => session.restartToApplySkills) ? " restart to apply" : "";
-  pane.heading("SKILLS").text(`${card.skills.count} enabled (project)   s edit${names ? `: ${names}` : ""}${restart}`).blank(SPACING.sectionGap);
+  pane.heading("SKILLS").text(`${card.skills.count} enabled (project)${names ? `: ${names}` : ""}${restart}`).blank(SPACING.sectionGap);
 }
 
 function renderMcp(pane: PaneBuilder, card: DashboardTicketCard, styles: DashboardStyles): void {
   if (!card.mcp) return;
   const names = compactNames(card.mcp.names);
   const restart = card.sessions.some((session) => session.restartToApplyMcp) ? " restart to apply" : "";
-  pane.heading("MCP").text(`${card.mcp.count} enabled (project)   m edit${names ? `: ${names}` : ""}${restart}`).blank(SPACING.sectionGap);
+  pane.heading("MCP").text(`${card.mcp.count} enabled (project)${names ? `: ${names}` : ""}${restart}`).blank(SPACING.sectionGap);
 }
 
 function renderMetadata(pane: PaneBuilder, card: DashboardTicketCard, styles: DashboardStyles): void {
   const ticket = card.ticket.ticket;
   pane.heading("METADATA");
-  pane.push(padInner(`Priority P${ticket.priority}   Created ${ticket.created_at ?? "—"}   Completed ${ticket.completed_at ?? "—"}`, pane.innerWidth));
+  pane.push(padInner(`Priority P${ticket.priority}`, pane.innerWidth));
+  pane.push(splitRow(`${styles.muted("Created ")}${ticket.created_at ?? "—"}`, `${styles.muted("Completed ")}${ticket.completed_at ?? "—"}`, pane.innerWidth));
   pane.push(splitRow(`${styles.muted("Dependencies ")}${ticket.depends_on.length > 0 ? ticket.depends_on.join(", ") : "—"}`, `${styles.muted("References ")}${String(ticket.references?.length ?? 0)}`, pane.innerWidth));
-  if (ticket.plan_file) pane.push(...keyValue("Plan file", styles.success(ticket.plan_file), pane.innerWidth, styles));
-}
-
-function renderActions(pane: PaneBuilder, card: DashboardTicketCard, styles: DashboardStyles): void {
-  if (card.actions.length === 0) return;
-  const hints = card.actions.map((action) => action.enabled ? action.label : styles.dim(`${action.label} unavailable`));
-  pane.push(padInner(hints.join("    "), pane.innerWidth));
 }
 
 function sessionSync(session: DashboardTicketSessionRow): string {
@@ -506,21 +488,6 @@ function compactNames(names: readonly string[]): string {
   const visible = names.slice(0, 3).join(", ");
   const extra = names.length > 3 ? ` +${names.length - 3}` : "";
   return `${visible}${extra}`;
-}
-
-function currentArtifactPath(card: DashboardTicketCard): string {
-  return card.artifacts?.current.path ?? card.ticket.artifact.path;
-}
-
-function artifactOutcome(card: DashboardTicketCard): string {
-  if (card.outcome) return card.outcome.message;
-  if (card.artifacts?.current.exists === false || card.ticket.artifact.missing) return `${currentArtifactKind(card).replaceAll("_", " ")} file is missing`;
-  if (card.artifacts?.current.exists) return `${currentArtifactKind(card).replaceAll("_", " ")} file exists`;
-  return card.ticket.stage.evidence[0]?.detail ?? "no durable workflow artifacts found";
-}
-
-function currentArtifactKind(card: DashboardTicketCard): string {
-  return card.artifacts?.current.kind ?? card.ticket.artifact.kind;
 }
 
 function timelineSpec(ticket: WorkflowTicket): TimelineSpec {

@@ -1,6 +1,6 @@
-# wf-pi-extension Structure
+# Pi Workflow Hub Structure
 
-`wf-pi-extension` is a Pi package for managing feature-driven agent work from a terminal dashboard. It reads the project-local `agent-work/features.yaml`, renders ticket/workflow state, opens a stable dashboard tmux session, spawns ticket-scoped Pi/tmux sessions, and persists heartbeat data for workflow-owned Pi sessions.
+Pi Workflow Hub (`pi-workflow-hub`) is a Pi package for managing feature-driven agent work from a terminal dashboard. It reads the project-local `agent-work/features.yaml`, renders ticket/workflow state, opens a stable dashboard tmux session, spawns ticket-scoped Pi/tmux sessions, and persists heartbeat data for workflow-owned Pi sessions.
 
 ## Vision
 
@@ -69,7 +69,7 @@ flowchart TD
 ### Components
 
 ```text
-wf-pi-extension/
+pi-workflow-hub/
 ├── src/
 │   ├── app/              # Dashboard/session orchestration that composes pure core helpers
 │   ├── core/             # Pure parsing, workflow state persistence, names, and tmux command helpers
@@ -91,7 +91,7 @@ wf-pi-extension/
 │   └── AGENT_HUB_FEATURES_TO_BORROW.md
 ├── agent-work/
 │   ├── features.yaml     # This project's backlog; starts empty
-│   ├── wf-pi-extension.png # Reference dashboard screenshot
+│   ├── pi-workflow-hub.png # Reference dashboard screenshot
 │   ├── plans/
 │   ├── history/
 │   └── tickets/
@@ -211,7 +211,7 @@ Ticket scratch inventory excludes reserved operational entries (`session.json`, 
 
 `src/core/outcomes.ts` parses outcome summaries from selected history or summary artifacts without changing inventory resolution. It prefers the current existing history artifact, then the newest existing history link; if the current history path is missing and no other history exists, it reports that missing archive, otherwise it can use an existing summary link. It recognizes conservative Markdown headings such as `Outcome`, `Summary`, `Implemented*`, `Tests`, `Validation`, `Deferred`, and `Follow-up*`, ignores fenced code blocks, and returns parsed `outcome`, `completed`, and `deferred` lines or an explicit unparsed message. The dashboard receives this through `outcomeByTicketId`; render helpers never read artifact files.
 
-`resolveTicketArtifactActions(inventory)` returns pure read-only action descriptors for `open-plan` and `open-archive`. Descriptors contain safe project-relative paths or disabled reasons only; unsupported absolute/traversing paths stay disabled. They do not include shell commands and do not mutate workflow state.
+`resolveTicketArtifactActions(inventory)` returns pure read-only action descriptors for `open-plan` and `open-archive`. Descriptors contain safe project-relative paths or disabled reasons only; unsupported absolute/traversing paths stay disabled. They do not include shell commands, do not mutate workflow state, and are used by CLI artifact commands rather than rendered as right-pane action labels.
 
 ### Project-local session persistence
 
@@ -397,11 +397,11 @@ MCP is project-scoped in v1, parallel to Skills. The dashboard labels it as `(pr
 
 ### Terminal dashboard rendering
 
-`src/tui/layout.ts`, `src/tui/theme.ts`, `src/tui/dashboard-state.ts`, `src/tui/compose.ts`, `src/tui/workflow-view.ts`, and `src/tui/two-column-picker.ts` contain the pure terminal dashboard model, composition primitives, renderer, theme adapter, and shared Skills/MCP picker primitive. `dashboard-state.ts` is the home for UI-only dashboard state: completed visibility, text/status/model filters, selected epic/ticket ids, semantic navigation reducers, and resolved epic/ticket card rows. It consumes an existing `WorkflowSnapshot` plus optional injected model labels, artifact inventories, outcome summaries, preview lines, ticket session rows, project Skills summaries, and project MCP summaries; it does not read files, inspect tmux, discover sessions, handle keyboard input, or run a live TUI loop.
+`src/tui/layout.ts`, `src/tui/theme.ts`, `src/tui/dashboard-state.ts`, `src/tui/compose.ts`, `src/tui/workflow-view.ts`, and `src/tui/two-column-picker.ts` contain the pure terminal dashboard model, composition primitives, renderer, theme adapter, and shared Skills/MCP picker primitive. `dashboard-state.ts` is the home for UI-only dashboard state: completed visibility, text/status/model filters, selected epic/ticket ids, semantic navigation reducers, and resolved epic/ticket card rows. It consumes an existing `WorkflowSnapshot` plus optional injected model labels, artifact inventories, outcome summaries, ticket session rows, project Skills summaries, and project MCP summaries; it does not read files, inspect tmux, discover sessions, handle keyboard input, or run a live TUI loop.
 
-`ResolveDashboardViewOptions` keeps runtime labels and detail data injectable. `modelByTicketId` supplies model labels used by ticket cards and model/text filters. `artifactsByTicketId`, `outcomeByTicketId`, `previewLinesByTicketId`, `sessionsByTicketId`, `skillsByTicketId`, and `mcpByTicketId` supply selected-ticket detail data; `actionsByTicketId` can override artifact-derived actions for callers that already resolved them. Dashboard view totals include workflow-scope active/ready/blocked counts and state-scope hidden-completed/filter counts; epic rows keep workflow-scope ready/blocked counts alongside visible/hidden/filtered row counts. Selected ticket cards expose direct blocker reasons, parsed outcome data, Skills/MCP summaries, and pure artifact action descriptors for detail panes. Session rows use `WorkflowSessionStatus` plus UI-only `kind`, `depth`, `freshness`, and `statusNote` fields. Main rows may fall back to the ticket model label; subagent rows show their own model label or `—` so the dashboard does not invent child models. Preview, outcome, action, session, Skills, and MCP text is shown in the selected-ticket detail pane but does not affect dashboard filtering.
+`ResolveDashboardViewOptions` keeps runtime labels and detail data injectable. `modelByTicketId` supplies model labels used by ticket cards and model/text filters. `artifactsByTicketId`, `outcomeByTicketId`, `sessionsByTicketId`, `skillsByTicketId`, and `mcpByTicketId` supply selected-ticket detail data; `actionsByTicketId` can override artifact-derived actions for callers that already resolved them. Dashboard view totals include workflow-scope active/ready/blocked counts and state-scope hidden-completed/filter counts; epic rows keep workflow-scope ready/blocked counts alongside visible/hidden/filtered row counts. Selected ticket cards expose direct blocker reasons, parsed outcome data, Skills/MCP summaries, and pure artifact action descriptors for detail panes. Session rows use `WorkflowSessionStatus` plus UI-only `kind`, `depth`, `freshness`, and `statusNote` fields. Main rows may fall back to the ticket model label; subagent rows show their own model label or `—` so the dashboard does not invent child models. Outcome, action, session, Skills, and MCP text is shown in the selected-ticket detail pane but does not affect dashboard filtering.
 
-The renderer consumes the resolved dashboard view plus injected chrome values such as source path, sync label, live count, optional footer mode, optional picker overlay, optional help overlay, and optional semantic `DashboardStyles`. It targets large terminals with a framed top status strip, responsive `xl`/`lg` three-pane body, padded epic rows, rounded selected ticket cards, filter/completed state indicators, evenly distributed footer hints, and resize banners for unsupported or too-short sizes. Supported dashboard body widths are `lg` (`96–119` columns) and `xl` (`>=120` columns) with at least 12 rows; narrower or shorter terminals render resize guidance rather than a compact dashboard. `compose.ts` centralizes width-safe rendering primitives: gutters, wrapped inner text, split rows, boxes, tables, checklists, bullets, and the fixed-width node timeline. Ticket cards use numbered rows, wrapped description previews with an ellipsis when clipped, a right metadata column, and a two-line `●/○` workflow timeline with `I P E R F C` labels. The selected-ticket detail pane is a compact stack: ticket summary, current artifact/outcome, injected preview lines, artifact inventory summary, artifact action labels (`open plan`, `open archive`), injected agent session table, project Skills/MCP summaries or compact empty integrations, and metadata. Footer hints advertise only implemented dashboard keys (`? help`, `↑↓/jk move`, `←→ epic`, `c completed`, `p send`, `s skills`, `m mcp`, `q/Ctrl-C quit`); unsupported resize screens show resize guidance instead of suppressed keys. Artifact actions are labels, not shortcut keys. `src/tui/theme.ts` maps Pi theme tokens to semantic dashboard styles; status/timeline tones remain text-backed and must stay readable when ANSI is stripped. Width-sensitive code is centralized through composition helpers and Pi TUI helpers (`visibleWidth`, `wrapTextWithAnsi`) and is tested with structural invariants, styled output, and CJK text instead of a live terminal.
+The renderer consumes the resolved dashboard view plus injected chrome values such as source path, sync label, live count, optional footer mode, optional picker overlay, optional help overlay, and optional semantic `DashboardStyles`. It targets large terminals with a framed top status strip, responsive `xl`/`lg` three-pane body, padded epic rows, rounded selected ticket cards, filter/completed state indicators, evenly distributed footer hints, and resize banners for unsupported or too-short sizes. Supported dashboard body widths are `lg` (`96–119` columns) and `xl` (`>=120` columns) with at least 12 rows; narrower or shorter terminals render resize guidance rather than a compact dashboard. `compose.ts` centralizes width-safe rendering primitives: gutters, wrapped inner text, split rows, boxes, tables, checklists, bullets, and the fixed-width node timeline. Ticket cards use numbered rows, wrapped description previews with an ellipsis when clipped, a right metadata column, and a two-line `●/○` workflow timeline with `I P E R F C` labels. The selected-ticket detail pane is a compact stack: ticket summary, parsed completed/deferred summary when available, artifact inventory summary, injected agent session table, project Skills/MCP summaries or compact empty integrations, and metadata. Footer hints advertise only implemented dashboard keys (`? help`, `↑↓/jk move`, `←→ epic`, `c completed`, `p send`, `s skills`, `m mcp`, `q/Ctrl-C quit`); unsupported resize screens show resize guidance instead of suppressed keys. `src/tui/theme.ts` maps Pi theme tokens to semantic dashboard styles; status/timeline tones remain text-backed and must stay readable when ANSI is stripped. Width-sensitive code is centralized through composition helpers and Pi TUI helpers (`visibleWidth`, `wrapTextWithAnsi`) and is tested with structural invariants, styled output, and CJK text instead of a live terminal.
 
 ### Dashboard refresh loop
 
@@ -522,7 +522,7 @@ Future dashboard direction, subject to refinement during UI implementation:
 
 ## Design direction
 
-The reference image lives at `agent-work/wf-pi-extension.png`. The dashboard should feel Pi-native but workflow-specific:
+The reference image lives at `agent-work/pi-workflow-hub.png`. The dashboard should feel Pi-native but workflow-specific:
 
 - Dense terminal UI optimized for ticket scanning.
 - Left-heavy backlog list with visible status and priority.

@@ -1,6 +1,6 @@
 # Workflow Dashboard UI Reference
 
-This document explains the intended dashboard layout shown in `agent-work/wf-pi-extension.png`. It is the durable reference for future epics that implement the Pi workflow dashboard.
+This document explains the intended dashboard layout shown in `agent-work/pi-workflow-hub.png`. It is the durable reference for future epics that implement the Pi workflow dashboard.
 
 Companion reference: [`AGENT_HUB_FEATURES_TO_BORROW.md`](AGENT_HUB_FEATURES_TO_BORROW.md) records which `pi-agent-hub` infrastructure should be ported, adapted, shared, deferred, or skipped.
 
@@ -375,7 +375,7 @@ npm run visual:check -- <ticket-id>
 
 Required evidence:
 
-- a reference/target artifact, usually `agent-work/wf-pi-extension.png` copied into `agent-work/tickets/<ticket-id>/` as a supported file such as `reference-target.png`;
+- a reference/target artifact, usually `agent-work/pi-workflow-hub.png` copied into `agent-work/tickets/<ticket-id>/` as a supported file such as `reference-target.png`;
 - a before/current capture;
 - an after/result capture;
 - `visual-notes.md` describing the reference inspected, baseline/current state, after capture, comparison result, and intentional differences.
