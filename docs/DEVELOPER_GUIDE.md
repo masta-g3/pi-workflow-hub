@@ -18,7 +18,7 @@ Skills/MCP state     project-scoped tool configuration snapshotted at launch/res
 
 | Area | Files | Maintainer rule |
 | --- | --- | --- |
-| Feature/workflow core | `src/core/features.ts`, `workflow-stage.ts`, `artifacts.ts`, `outcomes.ts`, `feature-mutations.ts` | Keep parsing, mutation, stage, and artifact rules pure or narrowly bounded. |
+| Feature/workflow core | `src/core/features.ts`, `workflow-stage.ts`, `artifacts.ts`, `outcomes.ts`, `feature-mutations.ts` | Keep parsing, mutation/append, stage, and artifact rules pure or narrowly bounded. |
 | Persistence/session core | `src/core/paths.ts`, `atomic-json.ts`, `registry.ts`, `refresh.ts`, `subagent-jobs.ts` | Keep project-local state strict; fail loudly on corrupt workflow files. |
 | tmux/Pi substrate | `src/core/tmux.ts`, `chrome.ts`, `cli-command.ts`, `pi-process.ts`, `extension-path.ts`, `names.ts` | Centralize shelling and command construction; test with fake executors. |
 | App orchestration | `src/app/dashboard.ts`, `dashboard-tui.ts`, `ticket-session.ts`, `workflow-dispatch.ts`, `session-send.ts`, `dashboard-refresh.ts`, `refresh-watch.ts` | Compose core helpers and enforce user-action boundaries. |
@@ -41,7 +41,7 @@ Skills/MCP state     project-scoped tool configuration snapshotted at launch/res
 - acceptance hints and references
 - completion date for terminal status transitions
 
-Only narrow mutation helpers should edit canonical status and `plan_file` fields. Do not mirror canonical ticket metadata into session registry rows for convenience.
+Only narrow feature-file helpers should edit canonical workflow YAML: `mutateFeatureFile` owns status/`plan_file` row updates, and `createFeatureTicket` owns dashboard ticket appends. Do not mirror canonical ticket metadata into session registry rows for convenience.
 
 ### Workflow artifacts
 

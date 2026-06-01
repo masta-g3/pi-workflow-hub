@@ -27,6 +27,9 @@ export type {
 } from "./core/outcomes.js";
 export type { DoctorArea, DoctorCheck, DoctorReport, DoctorStatus, RunDoctorInput } from "./core/doctor.js";
 export type {
+  CreateFeatureTicketInput,
+  CreateFeatureTicketOptions,
+  CreateFeatureTicketResult,
   FeatureFileMutation,
   FeatureFileMutationResult,
   FeatureFileSnapshot,
@@ -65,7 +68,7 @@ export type {
   WorkflowStageState,
 } from "./core/workflow-stage.js";
 export type { DashboardRunner, OpenDashboardOptions } from "./app/dashboard.js";
-export type { DashboardMcpDeps, DashboardSkillsDeps, DashboardTuiController, DashboardTuiInputStream, DashboardTuiOutput, DashboardTuiWatcher, RunDashboardTuiInput, StartDashboardTuiOptions } from "./app/dashboard-tui.js";
+export type { CreateDashboardTicketRequest, CreateDashboardTicketResult, DashboardMcpDeps, DashboardSkillsDeps, DashboardTuiController, DashboardTuiInputStream, DashboardTuiOutput, DashboardTuiWatcher, RunDashboardTuiInput, StartDashboardTuiOptions } from "./app/dashboard-tui.js";
 export type { DashboardRefreshData, ReadDashboardRefreshDataInput } from "./app/dashboard-refresh.js";
 export type { CreateDashboardRefreshWatcherOptions, DashboardRefreshWatcher, DebouncedCallback, RefreshTimerApi } from "./app/refresh-watch.js";
 export type { OpenTicketSessionOptions, TicketSessionRunner } from "./app/ticket-session.js";
@@ -178,7 +181,7 @@ export { assertMcpServerId, emptyProjectMcpSummary, loadMcpCatalog, loadProjectM
 export { registerMcpTools } from "./mcp/register-tools.js";
 export { attachSkill, detachSkill, emptyProjectSkillsSummary, loadProjectSkillsState, readProjectSkillsSummary, setProjectSkills, skillsSummary, sortedSkillNames } from "./skills/attach.js";
 export { movePickerSelection, renderTwoColumnPicker, switchPickerColumn, togglePickerItem, updatePickerFilter } from "./tui/two-column-picker.js";
-export { mutateFeatureFile, readFeatureFileSnapshot } from "./core/feature-mutations.js";
+export { createFeatureTicket, mutateFeatureFile, readFeatureFileSnapshot } from "./core/feature-mutations.js";
 export { formatSyncLabel, initialRefreshState, reduceRefreshState } from "./core/refresh.js";
 export {
   DEFAULT_FEATURES_PATH,

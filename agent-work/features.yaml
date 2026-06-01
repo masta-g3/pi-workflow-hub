@@ -1012,7 +1012,7 @@
   completed_at: '2026-05-31'
 - id: dash-012
   epic: dash
-  status: pending
+  status: done
   title: Create tickets from the dashboard
   description: User can add a new workflow ticket directly from the dashboard without
     leaving the TUI or manually editing agent-work/features.yaml.
@@ -1033,7 +1033,7 @@
   - flow-004
   - flow-007
   discovered_from: User requested creating new tickets directly from the dashboard.
-  plan_file: null
+  plan_file: agent-work/history/20260531_dash-012_create_tickets.md
   references:
   - agent-work/features.yaml
   - src/app/dashboard-tui.ts
@@ -1041,6 +1041,7 @@
   - src/core/features.ts
   - docs/STRUCTURE.md
   created_at: '2026-05-31'
+  completed_at: '2026-05-31'
 - id: flow-008
   epic: flow
   status: pending

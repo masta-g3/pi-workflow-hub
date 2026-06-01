@@ -116,10 +116,22 @@ Implemented normal-mode keys:
 | `↑/↓`, `j/k` | Move selected ticket within the current visible epic. |
 | `←/→` | Move selected epic. |
 | `c` | Toggle completed visibility and refresh dashboard data so completed-only epics can appear. |
+| `n` | Open a footer form to create a new pending workflow ticket. |
 | `p` | Open a one-line prompt for the selected ticket's existing sendable live session. |
 | `s` | Open the project Skills picker. |
 | `m` | Open the project MCP server picker. |
 | `q`, `Ctrl-C` | Exit and restore raw terminal mode. |
+
+Create-ticket mode:
+
+| Key | Action |
+| --- | --- |
+| printable text / Backspace | Edit the active field (`epic`, `desc`, or `priority`). |
+| Tab, `↑/↓` | Cycle active field. |
+| Enter | Create the ticket. |
+| Esc | Cancel. |
+
+Create fields: `epic` is the ticket id prefix and is prefilled from the selected epic unless the selection is `Ungrouped`; `desc` is required; `priority` is shown as the current epic's max priority + 1 but is only written when edited, otherwise wf-pi recomputes the default under the file lock. The new row is intentionally minimal and is appended as `pending`, with `depends_on: []`, `created_at`, and `epic` set; add dependencies, references, steps, `it_works_when`, or other metadata later in the ticket session or planning flow.
 
 Prompt mode:
 

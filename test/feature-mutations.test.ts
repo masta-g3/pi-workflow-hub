@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { parseFeaturesYaml } from "../src/core/features.js";
-import { mutateFeatureFile, readFeatureFileSnapshot, type FeatureFileMutation } from "../src/core/feature-mutations.js";
+import { createFeatureTicket, mutateFeatureFile, readFeatureFileSnapshot, type FeatureFileMutation } from "../src/core/feature-mutations.js";
 
 async function tempFeaturesFile(source: string): Promise<string> {
   const projectRoot = await mkdtemp(join(tmpdir(), "wf-feature-mutations-"));
@@ -29,6 +29,119 @@ const BASIC_FEATURES = `
   - flow-004
   owner: dashboard
 `;
+
+test("createFeatureTicket appends a pending ticket while preserving existing YAML", async () => {
+  const path = await tempFeaturesFile(`
+# feature backlog
+- id: dash-011
+  status: pending
+  description: Existing dashboard work
+  priority: 2
+  depends_on: []
+  owner: dashboard
+# sibling comment
+- id: flow-004
+  status: done
+  description: Mutate features
+  priority: 1
+  depends_on: []
+  completed_at: '2026-05-31'
+`);
+
+  try {
+    const result = await createFeatureTicket(path, { epic: "dash", description: "Create tickets from dashboard" }, { now: new Date(2026, 4, 31) });
+    const source = await readFile(path, "utf8");
+    const tickets = parseFeaturesYaml(source, { path });
+
+    assert.equal(result.path, path);
+    assert.match(result.sourceHash, /^[a-f0-9]{64}$/);
+    assert.deepEqual(result.ticket, {
+      id: "dash-012",
+      status: "pending",
+      description: "Create tickets from dashboard",
+      priority: 3,
+      depends_on: [],
+      created_at: "2026-05-31",
+      epic: "dash",
+    });
+    assert.equal(tickets.at(-1)?.id, "dash-012");
+    assert.match(source, /^# feature backlog/m);
+    assert.match(source, /# sibling comment\n- id: flow-004/);
+    assert.match(source, /owner: dashboard/);
+    assert.match(source, /- id: dash-012\n  status: pending\n  description: Create tickets from dashboard\n  priority: 3\n  depends_on: \[\]\n  created_at: '?2026-05-31'?\n  epic: dash/);
+  } finally {
+    await rm(join(path, "..", ".."), { recursive: true, force: true });
+  }
+});
+
+test("createFeatureTicket allocates ids by parsed epic and honors explicit priority", async () => {
+  const path = await tempFeaturesFile(`
+- id: ui.v2-001
+  status: pending
+  description: First UI v2 item
+  priority: 5
+  depends_on: []
+- id: uiXv2-009
+  status: pending
+  description: Regex-like unrelated item
+  priority: 1
+  depends_on: []
+- id: ui.v2-003
+  status: pending
+  description: Third UI v2 item
+  priority: 6
+  depends_on: []
+`);
+
+  try {
+    const result = await createFeatureTicket(path, { epic: "ui.v2", description: "Next UI v2 item", priority: 2 }, { now: new Date(2026, 4, 31) });
+    const tickets = parseFeaturesYaml(await readFile(path, "utf8"), { path });
+
+    assert.equal(result.ticket.id, "ui.v2-004");
+    assert.equal(result.ticket.priority, 2);
+    assert.equal(tickets.at(-1)?.id, "ui.v2-004");
+  } finally {
+    await rm(join(path, "..", ".."), { recursive: true, force: true });
+  }
+});
+
+test("createFeatureTicket creates the first backlog file when agent-work is missing", async () => {
+  const projectRoot = await mkdtemp(join(tmpdir(), "wf-feature-create-missing-"));
+  const path = join(projectRoot, "agent-work", "features.yaml");
+
+  try {
+    const result = await createFeatureTicket(path, { epic: "dash", description: "First ticket" }, { now: new Date(2026, 4, 31) });
+    const source = await readFile(path, "utf8");
+    const tickets = parseFeaturesYaml(source, { path });
+
+    assert.equal(result.ticket.id, "dash-001");
+    assert.equal(result.ticket.priority, 1);
+    assert.equal(tickets.length, 1);
+    assert.equal(tickets[0]?.created_at, "2026-05-31");
+  } finally {
+    await rm(projectRoot, { recursive: true, force: true });
+  }
+});
+
+test("createFeatureTicket rejects invalid input and stale source hashes", async () => {
+  const path = await tempFeaturesFile(BASIC_FEATURES);
+
+  try {
+    for (const epic of ["", "dash work", "dash#work", ".dash"] as const) {
+      await assert.rejects(() => createFeatureTicket(path, { epic, description: "Bad epic" }), /epic must be a safe label/, epic);
+    }
+    await assert.rejects(() => createFeatureTicket(path, { epic: "dash", description: "   " }), /description must not be empty/);
+    await assert.rejects(() => createFeatureTicket(path, { epic: "dash", description: "Bad priority", priority: -1 }), /priority must be a non-negative integer/);
+    await assert.rejects(() => createFeatureTicket(path, { epic: "dash", description: "Bad priority", priority: 1.5 }), /priority must be a non-negative integer/);
+    await assert.rejects(() => createFeatureTicket(path, { epic: "dash", description: "Stale" }, { expectedSourceHash: "0".repeat(64) }), /stale features\.yaml state/);
+    await stat(`${path}.lock`).then(
+      () => assert.fail("expected lock cleanup"),
+      (error: NodeJS.ErrnoException) => assert.equal(error.code, "ENOENT"),
+    );
+  } finally {
+    await rm(join(path, "..", ".."), { recursive: true, force: true });
+  }
+});
 
 test("readFeatureFileSnapshot returns tickets and a stable source hash", async () => {
   const path = await tempFeaturesFile(BASIC_FEATURES);

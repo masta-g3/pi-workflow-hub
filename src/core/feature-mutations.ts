@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute } from "node:path";
-import { isMap, isSeq, parseDocument, type YAMLMap } from "yaml";
+import { isMap, isSeq, parseDocument, type YAMLMap, type YAMLSeq } from "yaml";
 import {
   DEFAULT_FEATURES_PATH,
   FEATURE_STATUSES,
@@ -36,9 +36,27 @@ export interface FeatureFileMutationResult {
   ticket: FeatureTicket;
 }
 
+export interface CreateFeatureTicketInput {
+  epic: string;
+  description: string;
+  priority?: number;
+}
+
+export interface CreateFeatureTicketOptions {
+  expectedSourceHash?: string;
+  now?: Date;
+}
+
+export interface CreateFeatureTicketResult {
+  path: string;
+  sourceHash: string;
+  ticket: FeatureTicket;
+}
+
 type MutableFeatureField = FeatureFileMutationResult["updatedFields"][number];
 
 const MUTATION_FIELDS = new Set(["status", "plan_file"]);
+const EPIC_LABEL = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const FEATURE_LOCK_TIMEOUT_MS = 5000;
 const FEATURE_LOCK_RETRY_MS = 10;
 
@@ -49,6 +67,60 @@ export async function readFeatureFileSnapshot(path: string = DEFAULT_FEATURES_PA
     sourceHash: sourceHash(source),
     tickets: parseFeaturesYaml(source, { path }),
   };
+}
+
+export async function createFeatureTicket(
+  path: string,
+  input: CreateFeatureTicketInput,
+  options: CreateFeatureTicketOptions = {},
+): Promise<CreateFeatureTicketResult> {
+  const epic = validateEpic(input.epic);
+  const description = validateDescription(input.description);
+  const priority = input.priority === undefined ? undefined : validatePriority(input.priority);
+
+  await mkdir(dirname(path), { recursive: true });
+
+  return withFeatureFileLock(path, async () => {
+    const source = await readFeatureSourceOrEmpty(path);
+    const currentHash = sourceHash(source);
+
+    if (options.expectedSourceHash && options.expectedSourceHash !== currentHash) {
+      throw new Error(`${path} has stale features.yaml state; refresh before writing`);
+    }
+
+    const tickets = parseFeaturesYaml(source, { path });
+    const ticketId = nextFeatureId(tickets, epic);
+    const ticketPriority = priority ?? nextPriority(tickets, epic);
+    const ticketRow = {
+      id: ticketId,
+      status: "pending" as const,
+      description,
+      priority: ticketPriority,
+      depends_on: [] as string[],
+      created_at: isoDate(options.now ?? new Date()),
+      epic,
+    };
+
+    const doc = parseDocument(source, { keepSourceTokens: true });
+    if (doc.errors.length > 0) {
+      throw new Error(`${path} contains invalid YAML: ${doc.errors.map((error) => error.message).join("; ")}`);
+    }
+    if (doc.contents === null) (doc as { contents: unknown }).contents = doc.createNode([]);
+    if (!isSeq(doc.contents)) {
+      throw new Error(`${path} must be a root-level sequence`);
+    }
+
+    (doc.contents as YAMLSeq).items.push(doc.createNode(ticketRow));
+    const nextSource = normalizeYaml(doc.toString());
+    const nextTickets = parseFeaturesYaml(nextSource, { path });
+    const nextTicket = nextTickets.find((ticket) => ticket.id === ticketId);
+    if (!nextTicket) {
+      throw new Error(`feature not found after create: ${ticketId}`);
+    }
+
+    await writeTextAtomic(path, nextSource);
+    return { path, sourceHash: sourceHash(nextSource), ticket: nextTicket };
+  });
 }
 
 export async function mutateFeatureFile(
@@ -104,6 +176,67 @@ export async function mutateFeatureFile(
       ticket: nextTicket,
     };
   });
+}
+
+function validateEpic(epic: string): string {
+  const trimmed = epic.trim();
+  if (!EPIC_LABEL.test(trimmed)) {
+    throw new Error("epic must be a safe label (letters, digits, ., _, -)");
+  }
+  return trimmed;
+}
+
+function validateDescription(description: string): string {
+  const trimmed = description.trim();
+  if (!trimmed) throw new Error("description must not be empty");
+  return trimmed;
+}
+
+function validatePriority(priority: number): number {
+  if (!Number.isInteger(priority) || priority < 0) {
+    throw new Error("priority must be a non-negative integer");
+  }
+  return priority;
+}
+
+async function readFeatureSourceOrEmpty(path: string): Promise<string> {
+  try {
+    return await readFile(path, "utf8");
+  } catch (error) {
+    if (isErrorCode(error, "ENOENT")) return "";
+    throw error;
+  }
+}
+
+function nextFeatureId(tickets: FeatureTicket[], epic: string): string {
+  const existingIds = new Set(tickets.map((ticket) => ticket.id));
+  let next = 1;
+  for (const ticket of tickets) {
+    const parsed = parseFeatureId(ticket.id);
+    if (parsed?.epic === epic) next = Math.max(next, parsed.number + 1);
+  }
+  let candidate = `${epic}-${String(next).padStart(3, "0")}`;
+  while (existingIds.has(candidate)) {
+    next += 1;
+    candidate = `${epic}-${String(next).padStart(3, "0")}`;
+  }
+  return candidate;
+}
+
+function nextPriority(tickets: FeatureTicket[], epic: string): number {
+  let maxPriority = 0;
+  for (const ticket of tickets) {
+    if (parseFeatureId(ticket.id)?.epic === epic) {
+      maxPriority = Math.max(maxPriority, ticket.priority);
+    }
+  }
+  return maxPriority + 1;
+}
+
+function parseFeatureId(id: string): { epic: string; number: number } | undefined {
+  const match = /^(.+)-(\d+)$/.exec(id);
+  if (!match) return undefined;
+  return { epic: match[1] ?? "", number: Number.parseInt(match[2] ?? "0", 10) };
 }
 
 function validateMutation(mutation: FeatureFileMutation): void {

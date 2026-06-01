@@ -50,14 +50,15 @@ Implemented normal-mode keys:
 | `↑/↓`, `j/k` | Move selected ticket within the current visible epic. |
 | `←/→` | Move selected epic. |
 | `c` | Toggle completed visibility and refresh dashboard data so completed-only epics can appear. |
+| `n` | Open a footer form to create a new pending ticket in `agent-work/features.yaml`. |
 | `p` | Open a one-line send prompt for the selected ticket's existing sendable live session. |
 | `s` | Open the project Skills picker. |
 | `m` | Open the project MCP server picker. |
 | `q`, `Ctrl-C` | Exit the dashboard and restore raw terminal mode. |
 
-The help overlay documents only implemented TUI keys, CLI command seams, status labels, and workflow timeline grammar. It intentionally does not advertise `/` filtering, Enter-to-open, `n`/`r` session keys, or workflow dispatch hotkeys because those are not implemented in the live TUI.
+The help overlay documents only implemented TUI keys, CLI command seams, status labels, and workflow timeline grammar. It intentionally does not advertise `/` filtering, Enter-to-open, `r` session keys, or workflow dispatch hotkeys because those are not implemented in the live TUI.
 
-The live TUI hides the terminal cursor while it owns the terminal and restores it on exit. Picker mode uses `↑/↓` or `j/k` to move, `←/→` or Tab to switch columns, Space to toggle, printable text/Backspace to filter, Enter to apply, and Esc to cancel. Send prompt mode uses printable text/Backspace to edit the one-line prompt, Enter to send, and Esc to cancel. In picker and send prompt modes, `?`, `q`, `c`, `j`, and `k` are local text/filter input rather than normal-mode commands.
+The live TUI hides the terminal cursor while it owns the terminal and restores it on exit. Create-ticket mode uses a compact footer form: `epic` is the id prefix and defaults to the selected epic unless the selection is `Ungrouped`, `desc` is required, and `priority` is displayed as max priority for that epic prefix + 1 unless edited. Enter appends an intentionally minimal `pending` row with `depends_on: []`, `created_at`, and `epic`, refreshes, and selects/confirms the created ticket; dependencies, references, steps, `it_works_when`, and other metadata are refined later in the ticket session or planning flow. Esc cancels. Picker mode uses `↑/↓` or `j/k` to move, `←/→` or Tab to switch columns, Space to toggle, printable text/Backspace to filter, Enter to apply, and Esc to cancel. Send prompt mode uses printable text/Backspace to edit the one-line prompt, Enter to send, and Esc to cancel. In picker and send prompt modes, `?`, `q`, `c`, `j`, and `k` are local text/filter input rather than normal-mode commands.
 
 Empty and filtered states render explicit empty copy in the same three-pane structure: no epics, completed-hidden, filter-no-match, no visible tickets, missing preview/artifacts, and no active session are shown as section-level messages rather than blank panels.
 

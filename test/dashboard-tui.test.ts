@@ -377,6 +377,112 @@ test("dashboard TUI send prompt validates blank, escape cancels, and blocks unav
   blank.stop();
 });
 
+test("dashboard TUI creates a ticket from the footer form", async () => {
+  const chunks: string[] = [];
+  const input = new FakeInput();
+  const calls: Array<{ cwd: string; epic: string; description: string; priority?: number }> = [];
+  const controller = startDashboardTui({
+    cwd: "/repo",
+    columns: 150,
+    rows: 34,
+    input,
+    output: { write: (chunk) => chunks.push(chunk) },
+    readData: async ({ state }) => navigationData({ ...state, selectedEpicId: state.selectedEpicId ?? "flow", selectedTicketId: state.selectedTicketId ?? "flow-007" }),
+    createWatcher: () => ({ async start() {}, stop() {} }),
+    createFeatureTicket: async (request) => {
+      calls.push(request);
+      return { ticket: { id: "flow-009", epic: request.epic } };
+    },
+  });
+
+  await controller.ready;
+  input.send("n");
+  assert.match(stripAnsi(chunks.at(-1) ?? ""), /new ticket/);
+  assert.match(stripAnsi(chunks.at(-1) ?? ""), /epic: flow/);
+  input.send("New item");
+  input.send("\t");
+  input.send("\u007f");
+  input.send("9");
+  input.send("\r");
+  await waitUntil(() => calls.length === 1);
+  await waitUntil(() => /created flow-009/.test(stripAnsi(chunks.at(-1) ?? "")));
+
+  assert.deepEqual(calls, [{ cwd: "/repo", epic: "flow", description: "New item", priority: 9 }]);
+  assert.match(stripAnsi(chunks.at(-1) ?? ""), /created flow-009/);
+  controller.stop();
+});
+
+test("dashboard TUI defers unedited priority to core and validates create input", async () => {
+  const chunks: string[] = [];
+  const input = new FakeInput();
+  const calls: Array<{ cwd: string; epic: string; description: string; priority?: number }> = [];
+  const controller = startDashboardTui({
+    cwd: "/repo",
+    columns: 150,
+    rows: 34,
+    input,
+    output: { write: (chunk) => chunks.push(chunk) },
+    readData: async ({ state }) => navigationData({ ...state, selectedEpicId: state.selectedEpicId ?? "flow", selectedTicketId: state.selectedTicketId ?? "flow-007" }),
+    createWatcher: () => ({ async start() {}, stop() {} }),
+    createFeatureTicket: async (request) => {
+      calls.push(request);
+      return { ticket: { id: "flow-009", epic: request.epic } };
+    },
+  });
+
+  await controller.ready;
+  input.send("n");
+  input.send("\r");
+  assert.match(stripAnsi(chunks.at(-1) ?? ""), /description is required/);
+  assert.equal(calls.length, 0);
+
+  input.send("Write docs");
+  input.send("\r");
+  await waitUntil(() => calls.length === 1);
+  assert.deepEqual(calls[0], { cwd: "/repo", epic: "flow", description: "Write docs", priority: undefined });
+  controller.stop();
+});
+
+test("dashboard TUI cancels create form and reports create unavailable without a snapshot", async () => {
+  const chunks: string[] = [];
+  const input = new FakeInput();
+  const controller = startDashboardTui({
+    cwd: "/repo",
+    columns: 120,
+    rows: 24,
+    input,
+    output: { write: (chunk) => chunks.push(chunk) },
+    readData: async () => data(),
+    createWatcher: () => ({ async start() {}, stop() {} }),
+  });
+
+  await controller.ready;
+  input.send("n");
+  assert.match(stripAnsi(chunks.at(-1) ?? ""), /new ticket/);
+  input.send("\u001b");
+  assert.doesNotMatch(stripAnsi(chunks.at(-1) ?? ""), /new ticket/);
+  controller.stop();
+
+  const errorChunks: string[] = [];
+  const errorInput = new FakeInput();
+  const errorController = startDashboardTui({
+    cwd: "/repo",
+    columns: 120,
+    rows: 24,
+    input: errorInput,
+    output: { write: (chunk) => errorChunks.push(chunk) },
+    readData: async () => {
+      throw new Error("features.yaml contains invalid YAML");
+    },
+    createWatcher: () => ({ async start() {}, stop() {} }),
+  });
+
+  await errorController.ready;
+  errorInput.send("n");
+  assert.match(stripAnsi(errorChunks.at(-1) ?? ""), /create unavailable: dashboard not loaded/);
+  errorController.stop();
+});
+
 test("dashboard TUI toggles dashboard help and suppresses normal actions while open", async () => {
   const chunks: string[] = [];
   const input = new FakeInput();
@@ -621,7 +727,7 @@ test("dashboard TUI hides and restores cursor and quits with q in normal mode", 
   assert.equal(chunks.filter((chunk) => chunk === "\x1b[?25h").length, 1);
 });
 
-test("dashboard TUI keeps normal-mode q and completed keys scoped out of send and picker modes", async () => {
+test("dashboard TUI keeps normal-mode q, completed, and new keys scoped out of send and picker modes", async () => {
   const chunks: string[] = [];
   const input = new FakeInput();
   const controller = startDashboardTui({
@@ -651,14 +757,14 @@ test("dashboard TUI keeps normal-mode q and completed keys scoped out of send an
 
   await controller.ready;
   input.send("p");
-  input.send("qc");
-  assert.match(chunks.at(-1) ?? "", /send to flow-007: qc█/);
+  input.send("qcn");
+  assert.match(chunks.at(-1) ?? "", /send to flow-007: qcn█/);
   input.send("\u001b");
 
   input.send("s");
   await new Promise((resolve) => setImmediate(resolve));
-  input.send("qc");
-  assert.match(chunks.at(-1) ?? "", /search: qc█/);
+  input.send("qcn");
+  assert.match(chunks.at(-1) ?? "", /search: qcn█/);
   assert.match(chunks.at(-1) ?? "", /Skills for project/);
   input.send("\u001b");
 

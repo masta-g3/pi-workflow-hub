@@ -49,7 +49,8 @@ export interface DashboardPickerMode {
 export type DashboardFooterMode =
   | { type: "normal" }
   | { type: "message"; message: string }
-  | { type: "send"; target: string; value: string; error?: string };
+  | { type: "send"; target: string; value: string; error?: string }
+  | { type: "create"; epic: string; description: string; priority: string; field: "epic" | "description" | "priority"; error?: string };
 
 export function renderWorkflowDashboard(input: DashboardRenderInput): string {
   return renderWorkflowDashboardLines(input).join("\n");
@@ -140,6 +141,13 @@ function renderFooter(columns: number, styles: DashboardStyles, footer: Dashboar
     const error = footer.error ? `  • ${styles.error(footer.error)}` : `  • ${styles.muted("esc cancel")}  • ${styles.muted("enter send")}`;
     return styles.statusLineBg(fit(` send to ${footer.target}: ${footer.value}█${error}`, columns));
   }
+  if (footer.type === "create") {
+    const epic = footerField("epic", footer.epic, footer.field === "epic", styles);
+    const description = footerField("desc", footer.description, footer.field === "description", styles);
+    const priority = footerField("priority", footer.priority, footer.field === "priority", styles);
+    const tail = footer.error ? `  • ${styles.error(footer.error)}` : `  • ${styles.muted("tab field")}  • ${styles.muted("enter create")}  • ${styles.muted("esc cancel")}`;
+    return styles.statusLineBg(fit(` new ticket  ${epic}   ${description}   ${priority}${tail}`, columns));
+  }
 
   if (state.help) return styles.statusLineBg(fit(` ${styles.muted("? close help")}      ${styles.muted("Esc close")}      Ctrl-C quit`, columns));
   if (state.unsupported) return styles.statusLineBg(fit(` ${styles.warning("Resize to at least 96 cols × 12 rows")}      Ctrl-C quit`, columns));
@@ -149,12 +157,18 @@ function renderFooter(columns: number, styles: DashboardStyles, footer: Dashboar
     keyHint("↑↓/jk", "move", styles),
     keyHint("←→", "epic", styles),
     keyHint("c", "completed", styles),
+    keyHint("n", "new", styles),
     keyHint("p", "send", styles),
     keyHint("s", "skills", styles),
     keyHint("m", "mcp", styles),
     keyHint("q/Ctrl-C", "quit", styles),
   ];
   return styles.statusLineBg(distributeFooterHints(hints, columns));
+}
+
+function footerField(label: string, value: string, active: boolean, styles: DashboardStyles): string {
+  const text = `${label}: ${value}${active ? "█" : ""}`;
+  return active ? text : styles.dim(text);
 }
 
 function keyHint(key: string, label: string, styles: DashboardStyles): string {
@@ -208,7 +222,8 @@ function renderHelpBody(columns: number, rows: number, styles: DashboardStyles):
     "",
     " KEYS",
     " Normal: ↑/↓ or j/k move ticket · ←/→ move epic · c completed · q/Ctrl-C quit",
-    " Global: ? help     p send selected live session     s skills     m mcp",
+    " Global: ? help     n new ticket     p send selected live session     s skills     m mcp",
+    " Create: n new ticket · tab/↑↓ field · enter create · esc cancel",
     " Send: enter send · esc cancel · one-line prompt only",
     " Picker: ↑/↓ or j/k move · ←/→ or tab column · space toggle · type filter",
     "         enter apply · esc cancel",

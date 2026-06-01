@@ -1,0 +1,4 @@
+Target visual change for dash-012:
+- Normal dashboard footer advertises the implemented n new key.
+- Pressing n opens a compact footer form with epic, desc, priority fields.
+- Active field shows a cursor; footer hints show tab field, enter create, esc cancel.

@@ -1,8 +1,10 @@
-import { basename, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { DASHBOARD_SESSION_NAME, ticketSessionDisplayTitle } from "../core/names.js";
 import { formatSyncLabel, initialRefreshState, reduceRefreshState, type RefreshState } from "../core/refresh.js";
 import { blank, fit } from "../tui/layout.js";
 import { defaultDashboardState, reduceDashboardState, resolveDashboardView, type DashboardAction, type DashboardState, type DashboardTicketSessionRow, type ResolveDashboardViewOptions } from "../tui/dashboard-state.js";
+import { createFeatureTicket } from "../core/feature-mutations.js";
+import { UNGROUPED_EPIC } from "../core/features.js";
 import { sendPromptToTicketSession, isSendableSessionStatus, type SendPromptToTicketSessionResult } from "./session-send.js";
 import { renderWorkflowDashboard, type DashboardFooterMode } from "../tui/workflow-view.js";
 import { dashboardStyles, dashboardThemeKey, loadEffectiveDashboardTheme, type DashboardStyles, type DashboardTheme } from "../tui/theme.js";
@@ -72,6 +74,17 @@ export interface DashboardThemeChromeSyncInput {
   selectedSession?: DashboardTicketSessionRow;
 }
 
+export interface CreateDashboardTicketRequest {
+  cwd: string;
+  epic: string;
+  description: string;
+  priority?: number;
+}
+
+export interface CreateDashboardTicketResult {
+  ticket: { id: string; epic?: string };
+}
+
 export interface StartDashboardTuiOptions {
   cwd: string;
   columns?: number;
@@ -87,6 +100,7 @@ export interface StartDashboardTuiOptions {
   syncThemeChrome?: (input: DashboardThemeChromeSyncInput) => void | Promise<void>;
   input?: DashboardTuiInputStream;
   sendPromptToTicketSession?: typeof sendPromptToTicketSession;
+  createFeatureTicket?: (input: CreateDashboardTicketRequest) => Promise<CreateDashboardTicketResult>;
   skills?: DashboardSkillsDeps;
   mcp?: DashboardMcpDeps;
 }
@@ -112,6 +126,7 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
   const readData = options.readData ?? readDashboardRefreshData;
   const readActiveTheme = options.readActiveTheme ?? readSelectedDashboardActiveTheme;
   const sendPrompt = options.sendPromptToTicketSession ?? sendPromptToTicketSession;
+  const createTicket = options.createFeatureTicket ?? defaultCreateFeatureTicket;
   const syncThemeChrome = options.syncThemeChrome ?? defaultThemeChromeSync;
   const timers = options.timers ?? realStatusRefreshTimers;
   const skillsDeps = options.skills ?? defaultSkillsDeps;
@@ -129,6 +144,8 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
   let footer: DashboardFooterMode = { type: "normal" };
   let helpOpen = false;
   let sending = false;
+  let creating = false;
+  let createPriorityEdited = false;
   let sendTargetId: string | undefined;
   let pickerTargetId: string | undefined;
   let pickerMode: "skills" | "mcp" | undefined;
@@ -203,7 +220,13 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
           help: helpOpen,
           styles,
         })
-      : renderDashboardError({ columns, rows, projectName: projectName(options.cwd), syncLabel, message: refreshState.error ?? "Dashboard has not loaded" });
+      : renderDashboardError({
+          columns,
+          rows,
+          projectName: projectName(options.cwd),
+          syncLabel,
+          message: footer.type === "message" ? footer.message : refreshState.error ?? "Dashboard has not loaded",
+        });
     output.write(`\x1b[?25l\x1b[2J\x1b[H${body}`);
   }
 
@@ -320,6 +343,7 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
       }
       if (picker) handlePickerInput(token);
       else if (footer.type === "send") handleSendInput(token);
+      else if (footer.type === "create") handleCreateInput(token);
       else handleNormalInput(token);
     }
   }
@@ -371,6 +395,10 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
       toggleCompletedVisibility();
       return;
     }
+    if (char === "n") {
+      openCreateForm();
+      return;
+    }
     if (char !== "p") return;
     const ticket = selectedTicket();
     if (!ticket) {
@@ -416,6 +444,106 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
       footer = { ...footer, value: `${footer.value}${char}`, error: undefined };
       render();
     }
+  }
+
+  function openCreateForm(): void {
+    helpOpen = false;
+    if (!lastData) {
+      showMessage("create unavailable: dashboard not loaded");
+      return;
+    }
+
+    const selectedEpic = dashboardState.selectedEpicId && dashboardState.selectedEpicId !== UNGROUPED_EPIC ? dashboardState.selectedEpicId : "";
+    const priority = selectedEpic ? String(defaultPriorityForEpic(selectedEpic)) : "1";
+    createPriorityEdited = false;
+    footer = {
+      type: "create",
+      epic: selectedEpic,
+      description: "",
+      priority,
+      field: selectedEpic ? "description" : "epic",
+    };
+    render();
+  }
+
+  function handleCreateInput(char: string): void {
+    if (footer.type !== "create" || creating) return;
+    if (char === "\u001b") {
+      footer = { type: "normal" };
+      createPriorityEdited = false;
+      render();
+      return;
+    }
+    if (char === "\t" || char === "\u001b[B") {
+      footer = { ...footer, field: nextCreateField(footer.field, 1), error: undefined };
+      render();
+      return;
+    }
+    if (char === "\u001b[A") {
+      footer = { ...footer, field: nextCreateField(footer.field, -1), error: undefined };
+      render();
+      return;
+    }
+    if (char === "\r" || char === "\n") {
+      submitCreate();
+      return;
+    }
+    if (char === "\u007f" || char === "\b") {
+      footer = updateCreateField(footer, [...createFieldValue(footer)].slice(0, -1).join(""));
+      if (footer.field === "priority") createPriorityEdited = true;
+      render();
+      return;
+    }
+    if (char >= " " && char !== "\u007f") {
+      footer = updateCreateField(footer, `${createFieldValue(footer)}${char}`);
+      if (footer.field === "priority") createPriorityEdited = true;
+      render();
+    }
+  }
+
+  function submitCreate(): void {
+    if (footer.type !== "create" || creating) return;
+    const epic = footer.epic.trim();
+    const description = footer.description.trim();
+    const priorityText = footer.priority.trim();
+
+    if (!epic) {
+      footer = { ...footer, field: "epic", error: "epic is required" };
+      render();
+      return;
+    }
+    if (!description) {
+      footer = { ...footer, field: "description", error: "description is required" };
+      render();
+      return;
+    }
+
+    let priority: number | undefined;
+    if (createPriorityEdited && priorityText) {
+      priority = Number.parseInt(priorityText, 10);
+      if (!/^\d+$/.test(priorityText) || !Number.isInteger(priority)) {
+        footer = { ...footer, field: "priority", error: "priority must be a number" };
+        render();
+        return;
+      }
+    }
+
+    creating = true;
+    footer = { type: "message", message: "creating ticket..." };
+    render();
+    void createTicket({ cwd: options.cwd, epic, description, priority })
+      .then(async (result) => {
+        dashboardState = { ...dashboardState, selectedEpicId: result.ticket.epic ?? epic, selectedTicketId: result.ticket.id };
+        await requestLoad();
+        showMessage(`created ${result.ticket.id}`);
+      })
+      .catch((error: unknown) => {
+        showMessage(errorMessage(error));
+      })
+      .finally(() => {
+        creating = false;
+        createPriorityEdited = false;
+      });
   }
 
   function openSkillsPicker(): void {
@@ -585,6 +713,15 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
       });
   }
 
+  function defaultPriorityForEpic(epic: string): number {
+    let maxPriority = 0;
+    for (const ticket of lastData?.snapshot.tickets ?? []) {
+      const match = /^(.+)-(\d+)$/.exec(ticket.ticket.id);
+      if (match?.[1] === epic) maxPriority = Math.max(maxPriority, ticket.ticket.priority);
+    }
+    return maxPriority + 1;
+  }
+
   function selectedTicket(): { id: string; description: string } | undefined {
     const ticketId = dashboardState.selectedTicketId;
     if (!ticketId) return undefined;
@@ -641,8 +778,35 @@ export async function runDashboardTui(input: RunDashboardTuiInput): Promise<void
   }
 }
 
+function nextCreateField(field: "epic" | "description" | "priority", delta: 1 | -1): "epic" | "description" | "priority" {
+  const fields = ["epic", "description", "priority"] as const;
+  const index = fields.indexOf(field);
+  return fields[(index + delta + fields.length) % fields.length] ?? field;
+}
+
+function createFieldValue(footer: Extract<DashboardFooterMode, { type: "create" }>): string {
+  if (footer.field === "epic") return footer.epic;
+  if (footer.field === "description") return footer.description;
+  return footer.priority;
+}
+
+function updateCreateField(footer: Extract<DashboardFooterMode, { type: "create" }>, value: string): Extract<DashboardFooterMode, { type: "create" }> {
+  if (footer.field === "epic") return { ...footer, epic: value, error: undefined };
+  if (footer.field === "description") return { ...footer, description: value, error: undefined };
+  return { ...footer, priority: value, error: undefined };
+}
+
 function lastRefreshHadSessionRows(data: DashboardRefreshData | undefined): boolean {
   return [...(data?.sessionsByTicketId.values() ?? [])].some((sessions) => sessions.length > 0);
+}
+
+async function defaultCreateFeatureTicket(input: CreateDashboardTicketRequest): Promise<CreateDashboardTicketResult> {
+  const result = await createFeatureTicket(join(input.cwd, "agent-work", "features.yaml"), {
+    epic: input.epic,
+    description: input.description,
+    ...(input.priority === undefined ? {} : { priority: input.priority }),
+  });
+  return { ticket: { id: result.ticket.id, epic: result.ticket.epic } };
 }
 
 async function defaultThemeChromeSync(input: DashboardThemeChromeSyncInput): Promise<void> {

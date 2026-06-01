@@ -1,0 +1,40 @@
+╭ wf dashboard                                                 project: wf-pi-extension                                   sync: ✓ synced now  live: 0╮
+│────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│  EPICS                    │  EPIC: dash                                           [active]  │  TICKET dash-012                             ACTIVE  │
+│                           │                                                                 │  User can add a new workflow ticket directly from    │
+│  ▎dash                 3  │  3 tickets  •  0 blocked  •  0 committed                        │  the dashboard without leaving the TUI or manually   │
+│   flow                 2  │                                                                 │  editing agent-work/features.yaml.                   │
+│   sess                 2  │  TICKETS (3)                                                    │                                                      │
+│                           │  ─────────────────────────────────────────────────────────────  │  ARTIFACTS                                           │
+│                           │                                                                 │  No workflow artifacts linked                        │
+│                           │  ╭───────────────────────────────────────────────────────────╮  │  ──────────────────────────────────────────────────  │
+│                           │  │1   dash-012   │   P2                                      │  │                                                      │
+│                           │  │    User can add a new workflow ticket directly            │  │  AGENT SESSIONS (TMUX)                               │
+│                           │  │    from the dashboard without leaving the TUI…  2026-05-31│  │  No active session                                   │
+│                           │  │    ●────●────○────○────○────○                       ACTIVE│  │  ──────────────────────────────────────────────────  │
+│                           │  │    I    P    E    R    F    C                             │  │                                                      │
+│                           │  ╰───────────────────────────────────────────────────────────╯  │  METADATA                                            │
+│                           │                                                                 │  Priority P2                                         │
+│                           │  ─────────────────────────────────────────────────────────────  │  Created 2026-05-31                     Completed —  │
+│                           │  2   dash-014   │   P1                                          │  Dependencies dash-011, flow-004, flo… References 5  │
+│                           │      User can open, switch to, resume, or restart               │                                                      │
+│                           │      the selected ticket's Pi/tmux session directl… 2026-06-01  │                                                      │
+│                           │      ●────○────○────○────○────○                        PENDING  │                                                      │
+│                           │      I    P    E    R    F    C                                 │                                                      │
+│                           │                                                                 │                                                      │
+│                           │  ─────────────────────────────────────────────────────────────  │                                                      │
+│                           │  3   dash-013   │   P2                                          │                                                      │
+│                           │      User can press a dashboard shortcut to open                │                                                      │
+│                           │      the selected ticket durable artifact, using…   2026-05-31  │                                                      │
+│                           │      ●────○────○────○────○────○                        PENDING  │                                                      │
+│                           │      I    P    E    R    F    C                                 │                                                      │
+│                           │                                                                 │                                                      │
+│                           │                                                                 │                                                      │
+│                           │                                                                 │                                                      │
+│                           │                                                                 │                                                      │
+│                           │                                                                 │                                                      │
+│                           │                                                                 │                                                      │
+│                           │                                                                 │                                                      │
+│                           │                                                                 │                                                      │
+│                           │                                                                 │                                                      │
+╰ ? help          ↑↓/jk move          ←→ epic          c completed         n new         p send         s skills         m mcp         q/Ctrl-C quit ╯

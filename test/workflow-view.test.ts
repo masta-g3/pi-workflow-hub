@@ -279,6 +279,7 @@ test("workflow dashboard render includes top strip, footer, and resize banners",
   assert.match(footer, /↑↓\/jk move/);
   assert.match(footer, /←→ epic/);
   assert.match(footer, /c completed/);
+  assert.match(footer, /n new/);
   assert.match(footer, /p send/);
   assert.match(footer, /s skills/);
   assert.match(footer, /m mcp/);
@@ -324,6 +325,7 @@ test("workflow dashboard render shows help and legends only on supported layouts
     assert.match(output, /←\/→ move epic/);
     assert.match(output, /c completed/);
     assert.match(output, /q\/Ctrl-C quit/);
+    assert.match(output, /n new ticket/);
     assert.match(output, /p send/);
     assert.match(output, /s skills/);
     assert.match(output, /m mcp/);
@@ -503,6 +505,33 @@ test("workflow dashboard styled render paints dark body surface and selected car
   assert.doesNotMatch(plain, /SUMMARY/);
   assert.match(plain, /AGENT SESSIONS \(TMUX\)/);
   assertNoFalseDashboardKeyHints(plain);
+});
+
+test("workflow dashboard render supports footer create form", () => {
+  const snapshot = buildWorkflowSnapshot(fixtureTickets, { showCompleted: true });
+  const output = renderWorkflowDashboard({
+    snapshot,
+    columns: 150,
+    rows: 20,
+    footer: { type: "create", epic: "dash", description: "Add export button", priority: "3", field: "description" },
+  });
+  const footer = stripAnsi(output.split("\n").at(-1) ?? "");
+
+  assert.match(footer, /new ticket/);
+  assert.match(footer, /epic: dash/);
+  assert.match(footer, /desc: Add export button█/);
+  assert.match(footer, /priority: 3/);
+  assert.match(footer, /tab field/);
+  assert.match(footer, /enter create/);
+  assert.match(footer, /esc cancel/);
+
+  const error = renderWorkflowDashboard({
+    snapshot,
+    columns: 150,
+    rows: 20,
+    footer: { type: "create", epic: "dash", description: "", priority: "3", field: "description", error: "description is required" },
+  });
+  assert.match(stripAnsi(error.split("\n").at(-1) ?? ""), /description is required/);
 });
 
 test("workflow dashboard render supports footer send prompt and messages", () => {
