@@ -1249,3 +1249,40 @@
   it_works_when: After changing project Skills or MCP, the dashboard can restart the
     affected ticket sessions in one confirmed action, preserving saved Pi histories
     where possible and reporting any tickets that could not be restarted.
+- id: dash-015
+  status: pending
+  title: Scroll/search/filter ticket list
+  description: User can scroll the dashboard ticket list within the available terminal
+    height and use interactive search/filter controls without losing stable sorted
+    order or selection during refreshes.
+  priority: 2
+  depends_on:
+  - dash-009
+  created_at: '2026-06-01'
+  completed_at: null
+  epic: dash
+  discovered_from: User noticed the main middle column needs ticket-list scrolling,
+    terminal-height awareness, sorting, searching, and filtering as the backlog grows.
+  references:
+  - src/app/dashboard-tui.ts
+  - src/tui/dashboard-state.ts
+  - src/tui/workflow-view.ts
+  - src/tui/compose.ts
+  - test/dashboard-state.test.ts
+  - test/dashboard-tui.test.ts
+  - test/workflow-view.test.ts
+  steps:
+  - Add ticket-list viewport state derived from the current terminal row count, with
+    selected ticket movement keeping the selected card visible.
+  - Render explicit scroll position or hidden-count affordances in the middle ticket
+    column when rows are clipped.
+  - Expose interactive search/filter controls for existing text, status/stage, and
+    model filter state; include clear/reset behavior and help/footer documentation.
+  - Keep the existing stable core sort as the default order, and avoid adding custom
+    sort modes unless user testing shows a concrete need.
+  - Preserve selected ticket by id across refreshes, window resizes, filter changes,
+    and completed-visibility toggles.
+  it_works_when: With more tickets than fit in the middle column, the user can navigate
+    through every visible ticket, see where they are in the list, search/filter results
+    from the dashboard, and keep stable ordering and selection across refreshes and
+    terminal resizes.
