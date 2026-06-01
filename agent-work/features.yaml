@@ -742,7 +742,7 @@
     issues with exact remediation.
   plan_file: agent-work/history/20260531_ship-003_doctor_tmux_smoke.md
 - id: ship-004
-  status: pending
+  status: done
   description: Write user and developer docs including Agent Hub reuse guidance.
   priority: 3
   depends_on:
@@ -751,7 +751,7 @@
   - flow-007
   - sess-006
   created_at: '2026-05-30'
-  completed_at: null
+  completed_at: '2026-05-31'
   epic: ship
   references:
   - agent-work/plans/ship-000.md
@@ -767,6 +767,7 @@
   it_works_when: It works when README and docs explain install, dashboard usage, workflow
     actions, session lifecycle, skills/MCP setup, architecture, and exactly what was
     borrowed from Agent Hub.
+  plan_file: agent-work/history/20260531_ship-004_user_developer_docs.md
 - id: ship-005
   status: pending
   description: Prepare package checks and an example demo workflow project.

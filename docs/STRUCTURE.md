@@ -81,7 +81,12 @@ wf-pi-extension/
 │   └── index.ts          # Public exports
 ├── test/                 # Node test-runner tests
 │   └── fixtures/         # Reusable realistic workflow/project/fake-boundary test fixtures
-├── docs/STRUCTURE.md     # Living architecture and onboarding guide
+├── docs/
+│   ├── STRUCTURE.md      # Living architecture and onboarding guide
+│   ├── USER_GUIDE.md     # Practical install, dashboard, workflow, session, Skills/MCP guide
+│   ├── DEVELOPER_GUIDE.md # Maintainer guide, validation, and Agent Hub reuse summary
+│   ├── DASHBOARD_REFERENCE.md
+│   └── AGENT_HUB_FEATURES_TO_BORROW.md
 ├── agent-work/
 │   ├── features.yaml     # This project's backlog; starts empty
 │   ├── wf-pi-extension.png # Reference dashboard screenshot
@@ -547,6 +552,14 @@ tmux kill-session -t "$SESSION"
 ```
 
 Use `before-*` filenames with the same recipe before visual changes when needed. Reviews should compare against the reference without overclaiming parity; intentional differences include not advertising unimplemented keys from the reference screenshot.
+
+## Documentation map
+
+- `README.md` is the front door: quick start, command cheat sheet, and links.
+- `docs/USER_GUIDE.md` is the operator guide for install, dashboard usage, workflow actions, session lifecycle, Skills/MCP, doctor/smoke checks, and visual QA applicability.
+- `docs/DEVELOPER_GUIDE.md` is the maintainer guide for module boundaries, state ownership, validation, and Agent Hub reuse summary.
+- `docs/DASHBOARD_REFERENCE.md` is the dashboard layout/status/stage reference and visual QA gate.
+- `docs/AGENT_HUB_FEATURES_TO_BORROW.md` is the detailed current/historical Agent Hub reuse map.
 
 ## Key patterns
 

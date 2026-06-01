@@ -11,11 +11,27 @@ epic                = primary grouping model
 workflow artifact   = feature metadata, active plan, or archived history
 ```
 
-## Summary recommendation
+## Current reuse status
 
-Reuse Agent Hub's tmux/Pi process substrate, heartbeat/status model, restart/attach behavior, project Skills/MCP attachment, theme/chrome helpers, and small TUI primitives. Adapt every copied behavior so the workflow ticket remains primary and the Pi/tmux session remains secondary operational state.
+`wf-pi-extension` has adapted Agent Hub's tmux/Pi process substrate, heartbeat/status model, restart/attach behavior, project Skills/MCP attachment, theme/chrome helpers, and small TUI primitives. Every borrowed behavior is adapted so the workflow ticket remains primary and the Pi/tmux session remains secondary operational state.
 
-Do not extract a shared package yet. Copy/adapt narrowly into `wf-pi-extension` when a follow-on ticket needs the code and add compatibility tests around the borrowed behavior.
+No shared package has been extracted. Keep future reuse narrow until duplicated Agent Hub/wf-pi behavior is concrete, stable, and worth maintaining across package boundaries.
+
+| Agent Hub source family | wf-pi destination | Status | What was borrowed/adapted | Workflow-specific adaptation |
+| --- | --- | --- | --- | --- |
+| `src/core/tmux.ts`, app attach behavior | `src/core/tmux.ts`, `src/app/dashboard.ts`, `src/app/ticket-session.ts` | adapted | fakeable tmux executor, create/exists/kill, send via buffer, inside/outside tmux attach, guarded return binding | stable `wf-pi` dashboard, ticket-scoped `wf-pi-ticket-*` sessions, no generic session groups |
+| `src/core/chrome.ts`, `src/tui/theme.ts` | `src/core/chrome.ts`, `src/tui/theme.ts` | adapted | theme-derived status bars and semantic style tokens | ticket/project labels, workflow tones, live heartbeat active-theme preference |
+| `src/core/atomic-json.ts`, `src/core/registry.ts`, `src/core/paths.ts` | same wf-pi module names | adapted | atomic JSON writes, lock/update pattern, safe path helpers | project-local `agent-work/tickets/<ticket-id>/` registry/heartbeat state |
+| `src/core/pi-process.ts`, `src/core/extension-path.ts` | same wf-pi module names | adapted | Pi launch args and built/linked extension path discovery | workflow env, ticket session resume/new modes, Skills/MCP launch snapshots |
+| `src/extension/index.ts` | `src/extension/index.ts` | adapted | lifecycle events, heartbeat writes, duplicate-load guard | workflow ticket/session IDs, `/wf` dashboard command, direct MCP registration in workflow sessions |
+| `src/skills/attach.ts`, `src/skills/catalog.ts`, `src/tui/two-column-picker.ts` | `src/skills/*`, `src/tui/two-column-picker.ts` | adapted | project skill discovery/materialization and picker pattern | project-scoped workflow Skills with restart-to-apply hints |
+| `src/mcp/config.ts`, `src/mcp/register-tools.ts`, direct MCP helpers | `src/mcp/*` | adapted | catalog/state validation, direct client registration, tool name handling | project-scoped direct MCP only; pooled daemon lifecycle is not managed |
+| text/layout/theme TUI primitives | `src/tui/*` | adapted | width-safe helpers, picker pattern, theme token mapping | workflow-specific dashboard; Agent Hub `sessions-view.ts` was not copied |
+| generic session groups, repo history, fork/worktree flows, broad repo discovery, pooled MCP daemon | none | rejected/deferred | none as active wf-pi behavior | epics/features replace groups; project-local workflow state stays primary |
+
+## Historical planning/reference sections
+
+The sections below are retained as the original reuse planning map and follow-on reference. Future-tense classifications such as `copy-adapt early`, `adapt later`, and `defer` describe the original handoff state unless the current table above says the behavior is now implemented. Treat the current reuse status table as authoritative for shipped wf-pi behavior.
 
 ## Reuse principles
 
@@ -27,7 +43,7 @@ Do not extract a shared package yet. Copy/adapt narrowly into `wf-pi-extension` 
 6. **Keep extension loading idempotent.** Pi may load an installed package extension and an explicit `--extension` path in the same process.
 7. **Let invalid state surface.** Malformed YAML, corrupt registry files, missing MCP servers, and unmanaged skill paths should produce clear errors rather than silent fallbacks.
 
-## Agent Hub module inventory
+## Agent Hub module inventory (historical planning reference)
 
 | Area | Agent Hub source | Classification | Workflow reason |
 | --- | --- | --- | --- |
@@ -56,9 +72,9 @@ Do not extract a shared package yet. Copy/adapt narrowly into `wf-pi-extension` 
 | Generic session view | `src/tui/sessions-view.ts`, `src/tui/render-model.ts` | reject as-is | It encodes session-first grouping, rename, reorder, fork, repo, and worktree flows. |
 | Reference tests | `test/*.test.ts` | copy-adapt target behavior | Use fake tmux/Pi/filesystem tests as compatibility templates without importing product semantics. |
 
-## Workflow module placement
+## Workflow module placement (historical planning reference)
 
-Use these destination modules when future tickets port code:
+This placement map guided the implementation. Current module names mostly match it, but `docs/STRUCTURE.md` is authoritative for shipped architecture.
 
 ```text
 src/
@@ -474,7 +490,7 @@ Test targets:
 - Future `test/workflow-view.test.ts`: workflow render snapshots and width safety.
 - Future `test/workflow-model.test.ts`: epic grouping, completed filtering, blocked state, sorting, artifact source.
 
-## Adapt, defer, and reject matrix
+## Adapt, defer, and reject matrix (historical planning reference)
 
 | Agent Hub concept | Decision | Revisit condition |
 | --- | --- | --- |
@@ -519,7 +535,7 @@ Test targets:
 | UI | ANSI formatting can break widths. | Keep width-safe helpers and snapshot tests. |
 | Tests | Live tmux/Pi dependencies make CI flaky. | Test command generation with fake executors; reserve live smoke tests for manual/package checks. |
 
-## Follow-on ticket handoff
+## Follow-on ticket handoff (historical planning reference)
 
 | Ticket | Reuse-map handoff | Suggested tests |
 | --- | --- | --- |
@@ -533,7 +549,7 @@ Test targets:
 
 ## Exact source-to-destination API map
 
-| Behavior/API shape | Agent Hub source | Future wf destination | Notes |
+| Behavior/API shape | Agent Hub source | wf destination | Notes |
 | --- | --- | --- | --- |
 | `TmuxExec` fakeable executor | `src/core/tmux.ts` | `src/core/tmux.ts` | Keep all tmux shelling injectable. |
 | `newSession`, `sessionExists`, `killSession` | `src/core/tmux.ts` | `src/core/tmux.ts` | Adapt env and command inputs to workflow names. |

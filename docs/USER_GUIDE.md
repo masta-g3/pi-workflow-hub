@@ -1,0 +1,339 @@
+# wf-pi User Guide
+
+`wf-pi-extension` is a Pi package and CLI for operating `agent-work/features.yaml` workflow tickets from a terminal dashboard and ticket-scoped Pi/tmux sessions.
+
+## Prerequisites
+
+- Node.js `>=22.19.0`
+- npm
+- Pi (`pi`) for package/extension usage
+- tmux for `wf-pi`, `wf-pi dashboard`, `open-ticket`, `restart-ticket`, `dispatch`, and `send`
+
+The direct renderer and diagnostic commands can run without tmux:
+
+```bash
+wf-pi tui
+wf-pi help
+wf-pi --version
+wf-pi doctor
+```
+
+## Prepare a workflow project
+
+Run wf-pi from a project checkout with `agent-work/features.yaml`. The feature file is a root-level YAML sequence. Minimal example:
+
+```yaml
+- id: docs-001
+  status: pending
+  description: Document the workflow
+  priority: 1
+  depends_on: []
+  created_at: 2026-05-31
+  completed_at: null
+  epic: docs
+```
+
+Common optional fields include `plan_file`, `references`, `steps`, and `it_works_when`. See [`STRUCTURE.md`](STRUCTURE.md#feature-ticket) for the full schema and workflow stage rules.
+
+## Install and smoke test from source
+
+From the `wf-pi-extension` checkout:
+
+```bash
+npm install
+npm test
+npm run build
+node dist/cli.js help
+node dist/cli.js --version
+node dist/cli.js doctor
+pi -e ./dist/src/extension/index.js
+```
+
+During source development, run commands through `node dist/cli.js ...` or link/use the package binary after building.
+
+## Smoke a packed package
+
+Use a temp project so the smoke test does not depend on global state:
+
+```bash
+tmp=$(mktemp -d)
+npm pack --pack-destination "$tmp"
+mkdir "$tmp/project" && cd "$tmp/project"
+mkdir -p agent-work
+cat > agent-work/features.yaml <<'YAML'
+- id: smoke-001
+  status: pending
+  description: Smoke-test wf-pi
+  priority: 1
+  depends_on: []
+YAML
+npm install "$tmp"/wf-pi-extension-*.tgz
+./node_modules/.bin/wf-pi help
+./node_modules/.bin/wf-pi --version
+./node_modules/.bin/wf-pi doctor
+```
+
+From the same temp project, smoke Pi local package install with isolated Pi agent config:
+
+```bash
+PI_CODING_AGENT_DIR="$tmp/pi-home" pi install "$tmp"/wf-pi-extension-*.tgz --local
+PI_CODING_AGENT_DIR="$tmp/pi-home" pi list
+```
+
+`pi install --local` writes project-local Pi settings under the temp project's `.pi/` directory. Pi records the package source path in `.pi/settings.json`, so use a stable checkout or tarball path for a real project-local install.
+
+## Open the dashboard
+
+From a workflow project checkout:
+
+```bash
+wf-pi
+wf-pi dashboard
+```
+
+Both commands open, switch to, or attach the stable `wf-pi` dashboard tmux session. From inside Pi, `/wf` opens or refreshes the same dashboard session through the extension.
+
+Run the dashboard directly in the current terminal:
+
+```bash
+wf-pi tui
+```
+
+`wf-pi tui` is useful when tmux is unavailable or when you want to inspect the renderer without creating/switching tmux sessions.
+
+## Dashboard keys
+
+Implemented normal-mode keys:
+
+| Key | Action |
+| --- | --- |
+| `?` | Toggle help/legend overlay; close with `?` or Esc. |
+| `p` | Open a one-line prompt for the selected ticket's existing sendable live session. |
+| `s` | Open the project Skills picker. |
+| `m` | Open the project MCP server picker. |
+| `Ctrl-C` | Exit and restore raw terminal mode. |
+
+Prompt mode:
+
+| Key | Action |
+| --- | --- |
+| printable text / Backspace | Edit the one-line prompt. |
+| Enter | Send the prompt. |
+| Esc | Cancel. |
+
+Skills/MCP picker mode:
+
+| Key | Action |
+| --- | --- |
+| `↑/↓`, `j/k` | Move selection. |
+| `←/→`, Tab | Switch enabled/available columns. |
+| Space | Toggle the selected Skill or MCP server. |
+| printable text / Backspace | Edit the picker filter. |
+| Enter | Apply the selection. |
+| Esc | Cancel. |
+
+Not implemented in the live TUI: normal-mode ticket navigation, completed-work toggle, text filtering, Enter-to-open, open/restart keys, and workflow dispatch hotkeys. Use the CLI commands below for those operations.
+
+## CLI command reference
+
+```text
+wf-pi              open/switch/attach the stable dashboard tmux session
+wf-pi dashboard    same as default
+wf-pi tui          run the dashboard directly in this terminal
+wf-pi open-ticket <ticket-id>    open or attach the ticket Pi tmux session
+wf-pi restart-ticket <ticket-id> <resume|new>  restart a ticket session with saved history or a new conversation
+wf-pi dispatch <ticket-id> <action> [--yes]  send a workflow prompt to a live ticket session
+wf-pi send <ticket-id> <prompt...>  send a one-line ad hoc prompt to a live ticket session
+wf-pi open-plan <ticket-id>      print the resolved active plan path
+wf-pi open-archive <ticket-id>   print the resolved history/archive path
+wf-pi doctor       diagnose project, package, tmux, Pi, and ticket-session prerequisites
+wf-pi --version    print the package version
+wf-pi help         print usage
+```
+
+## Workflow actions
+
+Workflow actions are user-driven and phase-limited:
+
+```bash
+wf-pi dispatch <ticket-id> prime
+wf-pi dispatch <ticket-id> plan-md
+wf-pi dispatch <ticket-id> execute
+wf-pi dispatch <ticket-id> review
+wf-pi dispatch <ticket-id> reflect
+wf-pi dispatch <ticket-id> commit --yes
+```
+
+`dispatch` requires an existing workflow session registry row and a live tmux session. It sends a generated prompt to that session and records the last pending dispatch in `session.json`. It does not start or restart sessions, select Skills/MCP, archive work, mark tickets done, or mutate plan/history metadata. `commit` requires `--yes` because it is confirmation-sensitive.
+
+## Ticket session lifecycle
+
+### Open or attach
+
+```bash
+wf-pi open-ticket <ticket-id>
+```
+
+On first launch, wf-pi reads the selected ticket, creates `agent-work/tickets/<ticket-id>/session.json`, starts a `wf-pi-ticket-*` tmux session in the project root, and launches Pi with the workflow extension. It snapshots current project Skills/MCP state into the registry and environment.
+
+If the recorded tmux session is live, `open-ticket` attaches/switches to it. Attaching does not reload changed Skills or MCP servers.
+
+### Restart
+
+If the registry exists but the tmux session is missing, wf-pi does not silently relaunch it. Restart explicitly:
+
+```bash
+wf-pi restart-ticket <ticket-id> resume
+wf-pi restart-ticket <ticket-id> new
+```
+
+`resume` relaunches with saved Pi session history and requires readable saved session metadata. `new` keeps the workflow session ID/tmux name but clears Pi conversation metadata and starts a new conversation. Both modes refresh the project Skills/MCP snapshot and clear stale heartbeat data. Neither mode deletes `features.yaml`, plans, history, or ticket scratch artifacts.
+
+### Return to the dashboard
+
+Inside tmux, ticket sessions install a guarded `Ctrl-Q` return binding for `wf-pi-ticket-*` sessions. The binding switches back to the stable `wf-pi` dashboard session and preserves/restores any prior binding owner rather than overwriting foreign tmux configuration.
+
+### Direct send
+
+```bash
+wf-pi send <ticket-id> "summarize current status"
+```
+
+`send` sends one non-empty, single-line prompt to an existing sendable session (`running`, `waiting`, or `idle`). It does not create, attach, restart, dispatch workflow actions, or mutate workflow files.
+
+### Artifact path helpers
+
+```bash
+wf-pi open-plan <ticket-id>
+wf-pi open-archive <ticket-id>
+```
+
+These print safe resolved project-relative paths for the active plan or archive/history artifact. They are read-only helpers for shell/editor integration.
+
+## Project Skills
+
+The `s` picker edits project-scoped Pi Skills for the checkout, not per-ticket Skills.
+
+State and config:
+
+```text
+<project>/.pi/sessions/skills.json
+<project>/.pi/skills/<name>/
+$PI_CODING_AGENT_DIR/wf-pi/config.json
+~/.pi/agent/wf-pi/config.json
+```
+
+Config example:
+
+```json
+{
+  "version": 1,
+  "skills": {
+    "poolDirs": ["/path/to/skills"]
+  }
+}
+```
+
+When no pool directory is configured, discovery uses `$PI_CODING_AGENT_DIR/wf-pi/skills/pool` or `~/.pi/agent/wf-pi/skills/pool`. Enabled Skills are materialized under `<project>/.pi/skills/<name>` by symlink where possible, with copy fallback.
+
+New and explicitly restarted ticket sessions snapshot enabled Skill names. Running sessions do not hot-reload Skills; restart the ticket session when the dashboard shows `restart to apply`.
+
+## Project MCP servers
+
+The `m` picker edits project-scoped MCP server enablement for the checkout, not per-ticket MCP state.
+
+State and config:
+
+```text
+<project>/.pi/sessions/mcp.json
+$PI_CODING_AGENT_DIR/wf-pi/config.json
+~/.pi/agent/wf-pi/config.json
+$PI_CODING_AGENT_DIR/wf-pi/mcp.json
+~/.pi/agent/wf-pi/mcp.json
+```
+
+Workflow config points to the MCP catalog when you do not want the default path:
+
+```json
+{
+  "version": 1,
+  "mcp": {
+    "catalogPath": "/path/to/mcp.json"
+  }
+}
+```
+
+Catalog example:
+
+```json
+{
+  "version": 1,
+  "servers": {
+    "filesystem": {
+      "type": "stdio",
+      "command": "mcp-filesystem",
+      "args": ["."]
+    },
+    "docs": {
+      "type": "http",
+      "url": "https://example.test/mcp"
+    }
+  }
+}
+```
+
+New and explicitly restarted ticket sessions snapshot enabled MCP server IDs into `WF_PI_MCP_*` env and the ticket registry. Running sessions do not hot-reload MCP tools; restart when the dashboard shows `restart to apply`.
+
+wf-pi supports direct stdio and HTTP MCP registration through the Pi extension. It does not manage pooled MCP daemon lifecycle; `pool: true` servers are unsupported rather than started. The dashboard shows server IDs/counts only and avoids displaying commands, headers, env values, or tool details.
+
+## Doctor and troubleshooting
+
+Run:
+
+```bash
+wf-pi doctor
+```
+
+`doctor` is read-only. It checks:
+
+- `agent-work/features.yaml` exists and parses correctly.
+- built package files are present for the running CLI package root.
+- tmux and Pi availability.
+- stale or inconsistent ticket-session registry/heartbeat state.
+
+Common issues:
+
+| Symptom | What to check |
+| --- | --- |
+| `No agent-work/features.yaml found` | Run wf-pi from a workflow project checkout or create the minimal feature file above. |
+| tmux required error | Install tmux, or use `wf-pi tui` for direct rendering. |
+| dispatch not sent | Ensure `open-ticket` has created a registry row and the recorded tmux session is live. |
+| Skills/MCP changed but session lacks tools | Restart the ticket session with `resume` or `new`. |
+| missing archive/plan path | Check the ticket's `plan_file` and whether the referenced file exists under `agent-work/plans/` or `agent-work/history/`. |
+
+## Validation commands
+
+Normal deterministic checks:
+
+```bash
+npm test
+npm run package:check
+```
+
+Optional live tmux smoke:
+
+```bash
+npm run test:tmux-smoke
+```
+
+The tmux smoke creates one uniquely named detached tmux session, configures wf-pi chrome, sends text, and removes the session in cleanup. It does not attach or switch clients.
+
+## Visual QA
+
+Visual QA applies to dashboard/TUI/UI visual-change tickets. Those tickets should preserve reference/current/result artifacts under `agent-work/tickets/<ticket-id>/` and run:
+
+```bash
+npm run visual:check -- <ticket-id>
+```
+
+Docs-only Markdown changes do not need new visual QA captures because they do not alter dashboard/TUI visuals. See [`DASHBOARD_REFERENCE.md`](DASHBOARD_REFERENCE.md#mandatory-visual-qa-gate) and [`STRUCTURE.md`](STRUCTURE.md#mandatory-visual-qa-gate) for the full gate.
