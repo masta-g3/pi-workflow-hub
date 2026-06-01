@@ -1110,3 +1110,142 @@
   - src/cli.ts
   - docs/STRUCTURE.md
   created_at: '2026-05-31'
+- id: flow-009
+  status: pending
+  description: Make wf-pi workflow actions configurable instead of hard-coding the
+    rules-style prime/plan/execute/review/reflect/commit sequence, and align displayed
+    step abbreviations with the rules workflow indicator.
+  priority: 2
+  depends_on: []
+  created_at: '2026-06-01'
+  completed_at: null
+  epic: flow
+  discovered_from: User asked whether wf-pi can adapt to arbitrary custom workflow
+    steps; current implementation has fixed workflow actions and stage labels.
+  references:
+  - src/core/workflow-actions.ts
+  - src/core/workflow-stage.ts
+  - src/tui/compose.ts
+  - src/tui/workflow-view.ts
+  - ../rules/extensions/workflow-indicator.ts
+  - https://github.com/masta-g3/rules/tree/main
+  steps:
+  - Define a project/user config contract for workflow action IDs, skill names, labels,
+    order, confirmation requirements, and short abbreviations.
+  - Keep the current rules-style sequence as the default when no custom workflow config
+    is present.
+  - Make CLI dispatch validation, generated prompts, registry validation, stage rendering,
+    and dashboard legends consume the configured workflow definition.
+  - 'Align default abbreviations with the rules workflow rail: PR, PL, EX, RV, RF,
+    CM, and decide whether next-feature/NX belongs in wf-pi.'
+  - Document that rules is an example/default-compatible Skill set, while teams can
+    provide their own workflow Skill definitions.
+  it_works_when: A project can define a custom workflow action set and wf-pi dispatches/renders
+    those actions correctly, while existing projects continue to use the current rules-style
+    defaults.
+- id: dash-014
+  status: pending
+  title: Open and restart ticket sessions from dashboard
+  description: User can open, switch to, resume, or restart the selected ticket's
+    Pi/tmux session directly from the live dashboard, without relying on CLI commands.
+  priority: 1
+  depends_on:
+  - dash-009
+  - sess-003
+  created_at: '2026-06-01'
+  completed_at: null
+  epic: dash
+  discovered_from: User clarified CLI-only session open/restart should not count as
+    done because the dashboard is the primary interface.
+  references:
+  - src/app/dashboard-tui.ts
+  - src/app/ticket-session.ts
+  - src/core/tmux.ts
+  - src/tui/workflow-view.ts
+  - test/dashboard-tui.test.ts
+  - ../pi-command-center/src/tui/sessions-view.ts
+  - ../pi-command-center/src/app/run-tui.ts
+  steps:
+  - Add an Enter key path that opens, switches to, or attaches the selected ticket
+    session using the same app seam as wf-pi open-ticket.
+  - Add dashboard restart choices for the selected ticket using Agent Hub's minimal
+    r-then-choice pattern, adapted to resume vs new ticket conversation semantics.
+  - Show clear footer feedback for no selected ticket, starting session, missing saved
+    history, restart failure, and successful switch/restart attempts.
+  - Keep CLI behavior intact but make dashboard footer/help advertise the implemented
+    dashboard keys instead of pointing users back to CLI for primary session actions.
+  - Add TUI interaction tests with fake open/restart dependencies and preserve visual
+    QA evidence because this changes dashboard behavior.
+  it_works_when: From the live dashboard, Enter opens or switches to the selected
+    ticket session, r offers resume/new restart choices when appropriate, Ctrl-Q returns
+    from the ticket session to the dashboard, and the CLI is no longer required for
+    the normal open/resume loop.
+- id: sess-008
+  status: pending
+  title: Forget stale ticket sessions from dashboard
+  description: User can stop or forget the selected ticket's operational Pi/tmux session
+    from the dashboard without deleting the ticket, plans, history, or scratch artifacts.
+  priority: 2
+  depends_on:
+  - dash-014
+  - sess-003
+  created_at: '2026-06-01'
+  completed_at: null
+  epic: sess
+  discovered_from: Agent Hub has delete/forget session management; wf-pi needs the
+    recovery part for stale or unwanted ticket sessions while preserving ticket-first
+    workflow state.
+  references:
+  - ../pi-command-center/src/app/delete-session.ts
+  - ../pi-command-center/src/tui/sessions-view.ts
+  - src/core/registry.ts
+  - src/app/ticket-session.ts
+  - src/app/dashboard-tui.ts
+  - docs/AGENT_HUB_FEATURES_TO_BORROW.md
+  steps:
+  - Add a dashboard action for the selected ticket that can stop a live wf-pi-ticket
+    tmux session and clear only the operational session registry/heartbeat state.
+  - Require confirmation for destructive-looking cleanup and explain that feature
+    metadata, active plans, history, and ticket scratch artifacts are preserved.
+  - Handle missing tmux sessions, unreadable registries, and already-empty session
+    state with clear footer feedback.
+  - Add tests around registry cleanup boundaries so canonical agent-work/features.yaml
+    and durable artifacts are never removed.
+  - Document the shortcut and recovery use case in the dashboard/user docs.
+  it_works_when: A stale or unwanted selected ticket session can be forgotten from
+    the dashboard, live tmux is stopped when present, session/heartbeat state is cleared,
+    and all durable ticket workflow artifacts remain intact.
+- id: sess-009
+  status: pending
+  title: Bulk restart stale ticket sessions
+  description: User can restart multiple ticket sessions from the dashboard when Skills,
+    MCP, or theme state changed, with safer defaults than Agent Hub's broad restart-all.
+  priority: 3
+  depends_on:
+  - dash-014
+  - sess-003
+  created_at: '2026-06-01'
+  completed_at: null
+  epic: sess
+  discovered_from: Agent Hub supports restart all; wf-pi likely needs a narrower bulk
+    restart for stale ticket sessions, especially after project Skills/MCP changes.
+  references:
+  - ../pi-command-center/src/tui/sessions-view.ts
+  - ../pi-command-center/src/app/run-tui.ts
+  - src/app/ticket-session.ts
+  - src/app/dashboard-refresh.ts
+  - src/app/dashboard-tui.ts
+  - src/tui/workflow-view.ts
+  steps:
+  - Add a dashboard bulk restart choice focused on selected stale/apply-needed sessions
+    before considering a broad all-sessions restart.
+  - Use existing resume/new restart semantics and prefer resume when readable Pi session
+    metadata exists.
+  - Show a confirmation summary listing affected ticket IDs and skip running/busy
+    sessions unless explicitly included.
+  - Report per-ticket successes/failures without hiding partial failures.
+  - Add tests for stale Skills/MCP filters, confirmation behavior, and partial restart
+    errors.
+  it_works_when: After changing project Skills or MCP, the dashboard can restart the
+    affected ticket sessions in one confirmed action, preserving saved Pi histories
+    where possible and reporting any tickets that could not be restarted.
