@@ -22,6 +22,7 @@ export interface DashboardStyles {
   card?(text: string): string;
   selected?(text: string): string;
   selectedBorder?(text: string): string;
+  nodeFill?(text: string): string;
 }
 
 interface PiSettings {
@@ -68,12 +69,15 @@ export const lightTheme: DashboardTheme = {
   statusLineBg: "#dce0e8",
 };
 
+export const SPACING = { gutter: 2, sectionGap: 1, cardGap: 1 } as const;
+
 const darkSurfaces = {
   appBg: "#070b10",
   paneBg: "#0b1118",
   cardBg: "#0f1722",
   selectedBg: "#10233a",
   selectedBorder: "#3b82f6",
+  nodeFill: "#193a24",
 };
 
 const identity = (text: string): string => text;
@@ -94,6 +98,7 @@ export function plainStyles(): DashboardStyles {
     card: identity,
     selected: identity,
     selectedBorder: identity,
+    nodeFill: identity,
   };
 }
 
@@ -113,6 +118,7 @@ export function dashboardStyles(theme: DashboardTheme = darkTheme): DashboardSty
     card: (text) => styleBackground(darkSurfaces.cardBg, text),
     selected: (text) => styleBackground(darkSurfaces.selectedBg, text),
     selectedBorder: (text) => styleColor(darkSurfaces.selectedBorder, text),
+    nodeFill: (text) => styleBackground(darkSurfaces.nodeFill, text),
   };
 }
 

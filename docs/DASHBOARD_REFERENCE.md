@@ -174,10 +174,11 @@ The displayed workflow stage should come from durable project evidence, not live
 
 ### Workflow progress timeline
 
-Ticket rows and the selected-ticket detail panel render the workflow stage as a deterministic six-slot timeline:
+Ticket rows render the workflow stage as a deterministic six-slot node timeline with labels on the following row:
 
 ```text
-I→P→E→R→F→C
+●────●────●────○────○────○
+I    P    E    R    F    C
 ```
 
 Slot meanings:
@@ -193,12 +194,12 @@ Slot meanings:
 
 Rendering grammar:
 
-- Active work brackets the current slot, e.g. `I→P→[E]→r→f→c`.
-- Completed prior slots are uppercase; future slots are lowercase.
-- Pending work with no durable artifact starts at `[I]→p→e→r→f→c`.
-- Committed work renders `I→P→E→R→F→C✓`.
-- Abandoned or superseded work renders `I→P→E→R→F→C×` with dim tone.
-- Blocked work renders `!I→p→e→r→f→c` with warning tone because blocked interrupts progress before the next durable phase.
+- Filled nodes (`●`) show reached stages, including the current durable stage.
+- Empty/dim nodes (`○`) show future, blocked, or dropped stages.
+- Pending work with no durable artifact fills only the `I` node.
+- Committed work fills all six nodes and shows a `✓` status badge.
+- Abandoned or superseded work shows dim empty nodes and a `×` status badge.
+- Blocked work shows dim empty nodes and a `!` status badge because blocked interrupts progress before the next durable phase.
 
 Blocked timeline rendering does not show a separate last-durable-stage position.
 
@@ -249,7 +250,7 @@ Artifact path rules:
 
 If the feature points at a missing file, show the expected path with a warning state instead of silently hiding it.
 
-The selected-ticket detail should also include a compact workflow explanation near the summary: timeline, status label, derived stage, blocker ids when present, and one or two evidence lines from stage derivation. This explains why a ticket is active, completed, or blocked without mixing in live session state.
+The selected-ticket detail keeps workflow status near the summary through the ticket header status chip and metadata/dependency rows. Live agent session state remains separate in the agent sessions section, so durable workflow status is not confused with tmux/Pi activity.
 
 ### Box 3.2: Feature / plan / history preview
 

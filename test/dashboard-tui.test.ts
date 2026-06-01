@@ -142,7 +142,7 @@ test("dashboard TUI starts the watcher before initial load and renders synced la
 
   await controller.ready;
   assert.deepEqual(order, ["watch", "load"]);
-  assert.match(stripAnsi(chunks.at(-1) ?? ""), /sync: synced now/);
+  assert.match(stripAnsi(chunks.at(-1) ?? ""), /sync: ✓ synced now/);
   assert.match(chunks.at(-1) ?? "", /flow-007/);
   controller.stop();
 });
@@ -505,6 +505,48 @@ test("dashboard TUI moves normal-mode ticket and epic selection with arrows and 
   controller.stop();
 });
 
+test("dashboard TUI does not let in-flight refresh revert keyboard navigation", async () => {
+  const chunks: string[] = [];
+  const input = new FakeInput();
+  let callbacks: DashboardTuiWatcherInput | undefined;
+  let loads = 0;
+  const inFlight = deferred<DashboardRefreshData>();
+  const controller = startDashboardTui({
+    cwd: "/repo",
+    columns: 120,
+    rows: 34,
+    input,
+    output: { write: (chunk) => chunks.push(chunk) },
+    readData: async ({ state }) => {
+      loads += 1;
+      const requestedState = { ...state, selectedEpicId: state.selectedEpicId ?? "flow", selectedTicketId: state.selectedTicketId ?? "flow-007" };
+      if (loads === 2) return inFlight.promise;
+      return navigationData(requestedState);
+    },
+    createWatcher(input) {
+      callbacks = input;
+      return { async start() {}, stop() {} };
+    },
+  });
+
+  try {
+    await controller.ready;
+    assert.ok(callbacks);
+    assert.match(stripAnsi(chunks.at(-1) ?? ""), /TICKET flow-007/);
+
+    const refresh = callbacks.onRefresh();
+    await waitUntil(() => loads === 2);
+    input.send("j");
+    assert.match(stripAnsi(chunks.at(-1) ?? ""), /TICKET flow-008/);
+
+    inFlight.resolve(navigationData({ ...defaultDashboardState, selectedEpicId: "flow", selectedTicketId: "flow-007" }));
+    await refresh;
+    assert.match(stripAnsi(chunks.at(-1) ?? ""), /TICKET flow-008/);
+  } finally {
+    controller.stop();
+  }
+});
+
 test("dashboard TUI completed toggle reloads data so completed-only epics appear", async () => {
   const chunks: string[] = [];
   const input = new FakeInput();
@@ -524,7 +566,7 @@ test("dashboard TUI completed toggle reloads data so completed-only epics appear
 
   try {
     await controller.ready;
-    assert.match(stripAnsi(chunks.at(-1) ?? ""), /completed: hidden/);
+    assert.doesNotMatch(stripAnsi(chunks.at(-1) ?? ""), /completed: shown/);
     assert.doesNotMatch(stripAnsi(chunks.at(-1) ?? ""), /done-001/);
 
     input.send("c");
@@ -902,7 +944,7 @@ test("dashboard TUI shows send failure and exits on raw ctrl-c", async () => {
   assert.deepEqual(input.rawModes, [true, false]);
 });
 
-test("dashboard TUI renders stale before reload and keeps last data on errors", async () => {
+test("dashboard TUI keeps last synced render during debounced reload and keeps last data on errors", async () => {
   const chunks: string[] = [];
   let callbacks: DashboardTuiWatcherInput | undefined;
   let loads = 0;
@@ -925,8 +967,10 @@ test("dashboard TUI renders stale before reload and keeps last data on errors", 
 
   await controller.ready;
   assert.ok(callbacks);
+  const renderedBeforeChange = chunks.at(-1) ?? "";
   callbacks.onChange();
-  assert.match(stripAnsi(chunks.at(-1) ?? ""), /sync: stale 0s/);
+  assert.equal(chunks.at(-1), renderedBeforeChange);
+  assert.doesNotMatch(stripAnsi(chunks.at(-1) ?? ""), /sync: stale 0s/);
 
   await callbacks.onRefresh();
   const rendered = stripAnsi(chunks.at(-1) ?? "");

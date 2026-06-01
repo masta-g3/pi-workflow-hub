@@ -935,3 +935,38 @@
   - docs/DASHBOARD_REFERENCE.md
   - docs/STRUCTURE.md
   created_at: '2026-06-01'
+- id: dash-011
+  epic: dash
+  status: done
+  title: Total dashboard UI/UX rebuild to reference parity
+  description: User sees a calm, polished, screenshot-faithful three-pane dashboard
+    built on a real terminal layout/composition system instead of ad-hoc string concatenation.
+  steps:
+  - Introduce a composition layer (pane boxes with inner padding, width-safe wrapping,
+    vertical rhythm, right-alignment/columns, key-value and table primitives) and
+    route all rendering through it.
+  - Rebuild epic sidebar, ticket cards (numbered, spaced, node-graph timeline, right-aligned
+    agent/model/date), and detail pane (sectioned cards, checklists, real session
+    table, columnar metadata) to match agent-work/wf-pi-extension.png.
+  - Fix detail-pane horizontal overflow/clipping by wrapping every line to the actual
+    pane inner width.
+  - Centralize spacing/typography/color tokens; no scattered magic values; honest
+    footer evenly spaced.
+  - Add semantic visual/layout tests plus real screenshot evidence and parent visual
+    inspection.
+  priority: 1
+  depends_on:
+  - dash-009
+  - dash-010
+  discovered_from: 'User rejected dash-010 result: live TUI is cramped, overflows
+    horizontally, timeline is flat text not node graph, and is still far from the
+    reference screenshot. User asked for a total non-hacky refactor to reach the reference
+    end state.'
+  plan_file: agent-work/history/20260531_dash-011_dashboard_ui_parity.md
+  references:
+  - agent-work/wf-pi-extension.png
+  - agent-work/wf-pi-current.png
+  - agent-work/tickets/dash-010/after-live.png
+  - docs/DASHBOARD_REFERENCE.md
+  created_at: '2026-06-01'
+  completed_at: '2026-05-31'

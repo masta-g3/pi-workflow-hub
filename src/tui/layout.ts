@@ -47,7 +47,7 @@ export function solveDashboardLayout(size: DashboardSize): DashboardLayout {
   if (rows < MIN_ROWS) return { tier, columns, rows, reason: "too-short" };
   if (tier === "md" || tier === "sm") return { tier, columns, rows, reason: "too-narrow" };
 
-  const epicWidth = tier === "xl" ? clamp(Math.round(columns * 0.2), 24, 32) : clamp(Math.round(columns * 0.2), 20, 26);
+  const epicWidth = tier === "xl" ? clamp(Math.round(columns * 0.18), 24, 28) : clamp(Math.round(columns * 0.18), 20, 24);
   const detailWidth = tier === "xl" ? clamp(Math.round(columns * 0.36), 44, 56) : clamp(Math.round(columns * 0.36), 34, 44);
   const ticketWidth = Math.max(1, columns - epicWidth - detailWidth - 2);
 

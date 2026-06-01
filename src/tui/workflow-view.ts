@@ -1,4 +1,4 @@
-import { visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
+import { visibleWidth } from "@earendil-works/pi-tui";
 import { DEFAULT_FEATURES_PATH, type WorkflowTicket } from "../core/features.js";
 import {
   defaultDashboardState,
@@ -12,7 +12,8 @@ import {
   type ResolveDashboardViewOptions,
 } from "./dashboard-state.js";
 import { blank, fit, solveDashboardLayout, type ThreePaneLayout } from "./layout.js";
-import { plainStyles, stripAnsi, type DashboardStyles } from "./theme.js";
+import { box, bullets, checklist, keyValue, padInner, PaneBuilder, sessionTableWidths, splitRow, table, timelineBadge, timelineLabels, timelineNodes, wrapInner, type TimelineSpec } from "./compose.js";
+import { plainStyles, SPACING, stripAnsi, type DashboardStyles } from "./theme.js";
 import { renderTwoColumnPicker, type PickerState } from "./two-column-picker.js";
 
 export interface DashboardRenderInput {
@@ -66,19 +67,26 @@ export function renderWorkflowDashboardLines(input: DashboardRenderInput): strin
     skillsByTicketId: input.skillsByTicketId,
     mcpByTicketId: input.mcpByTicketId,
   });
-  const top = renderTopStrip({ ...input, columns: layout.columns }, view, styles);
-  const unsupported = !("epicWidth" in layout);
-  const footer = renderFooter(layout.columns, styles, input.footer ?? { type: "normal" }, { help: input.help === true && !unsupported && !input.picker, unsupported });
+  const contentColumns = Math.max(0, layout.columns - 2);
+  const contentLayout = framedLayout(layout, contentColumns);
+  const top = renderTopStrip({ ...input, columns: contentColumns }, view, styles);
+  const unsupported = !("epicWidth" in contentLayout);
+  const footer = renderFooter(contentColumns, styles, input.footer ?? { type: "normal" }, { help: input.help === true && !unsupported && !input.picker, unsupported });
   const body = input.picker
-    ? renderPickerBody(input.picker, layout.columns, layout.rows - 2, styles)
+    ? renderPickerBody(input.picker, contentColumns, layout.rows - 2, styles)
     : unsupported
-      ? renderResizeBody(layout.columns, layout.rows - 2, layout.reason)
+      ? renderResizeBody(contentColumns, layout.rows - 2, contentLayout.reason)
       : input.help
-        ? renderHelpBody(layout.columns, layout.rows - 2, styles)
-        : renderThreePaneBody(view, layout, styles);
-  const lines = normalizeLines([top, ...body, footer], layout.columns, layout.rows);
+        ? renderHelpBody(contentColumns, layout.rows - 2, styles)
+        : renderThreePaneBody(view, contentLayout, styles);
+  const lines = frameDashboardLines(normalizeLines([top, ...body, footer], contentColumns, layout.rows), styles);
 
   return paintDashboardSurface(lines, styles);
+}
+
+function framedLayout(layout: ReturnType<typeof solveDashboardLayout>, contentColumns: number): ReturnType<typeof solveDashboardLayout> {
+  if (!("epicWidth" in layout)) return { ...layout, columns: contentColumns };
+  return { ...layout, columns: contentColumns, ticketWidth: Math.max(1, layout.ticketWidth - 2) };
 }
 
 function renderState(input: DashboardRenderInput): DashboardState {
@@ -98,14 +106,14 @@ function renderTopStrip(input: DashboardRenderInput, view: DashboardView, styles
   const sourcePath = input.sourcePath ?? DEFAULT_FEATURES_PATH;
   const syncLabel = input.syncLabel ?? "—";
   const liveSessionCount = input.liveSessionCount ?? 0;
-  const completed = styles.muted(view.state.showCompleted ? "shown" : "hidden");
+  const completed = view.state.showCompleted ? `  completed: ${styles.muted("shown")}` : "";
   const filter = filterSummary(view.state.filter);
   const filterPart = filter ? `  filter: ${styles.muted(filter)}` : "";
-  const sync = syncLabel.startsWith("error:") ? styles.error(syncLabel) : syncLabel.startsWith("stale") ? styles.warning(syncLabel) : styles.muted(syncLabel);
+  const sync = syncLabel.startsWith("error:") ? styles.error(syncLabel) : syncLabel.startsWith("stale") ? styles.warning(syncLabel) : syncLabel.startsWith("synced") ? styles.success(`✓ ${syncLabel}`) : styles.muted(syncLabel);
   const live = liveSessionCount > 0 ? `${styles.success("●")} ${styles.accent(String(liveSessionCount))}` : styles.muted(String(liveSessionCount));
   const left = `${styles.accent("wf")} dashboard`;
   const center = `source: ${styles.muted(sourcePath)}`;
-  const right = `sync: ${sync}  live: ${live}  completed: ${completed}${filterPart}`;
+  const right = `sync: ${sync}  live: ${live}${completed}${filterPart}`;
   return styles.statusLineBg(fit(topStripSegments(left, center, right, input.columns), input.columns));
 }
 
@@ -135,7 +143,6 @@ function renderFooter(columns: number, styles: DashboardStyles, footer: Dashboar
   if (state.help) return styles.statusLineBg(fit(` ${styles.muted("? close help")}      ${styles.muted("Esc close")}      Ctrl-C quit`, columns));
   if (state.unsupported) return styles.statusLineBg(fit(` ${styles.warning("Resize to at least 96 cols × 12 rows")}      Ctrl-C quit`, columns));
 
-  const gap = columns >= 120 ? "   " : "  ";
   const hints = [
     keyHint("?", "help", styles),
     keyHint("↑↓/jk", "move", styles),
@@ -146,11 +153,30 @@ function renderFooter(columns: number, styles: DashboardStyles, footer: Dashboar
     keyHint("m", "mcp", styles),
     keyHint("q/Ctrl-C", "quit", styles),
   ];
-  return styles.statusLineBg(fit(` ${hints.join(gap)}`, columns));
+  return styles.statusLineBg(distributeFooterHints(hints, columns));
 }
 
 function keyHint(key: string, label: string, styles: DashboardStyles): string {
   return `${styles.accent(key)} ${styles.muted(label)}`;
+}
+
+function distributeFooterHints(hints: string[], columns: number): string {
+  const totalHintWidth = hints.reduce((total, hint) => total + visibleWidth(hint), 0);
+  const gaps = Math.max(1, hints.length - 1);
+  const remaining = Math.max(gaps * 2, columns - totalHintWidth - 2);
+  const baseGap = Math.floor(remaining / gaps);
+  const extra = remaining % gaps;
+  const line = ` ${hints.map((hint, index) => index === hints.length - 1 ? hint : `${hint}${" ".repeat(baseGap + (index < extra ? 1 : 0))}`).join("")}`;
+  return fit(line, columns);
+}
+
+function frameDashboardLines(lines: string[], styles: DashboardStyles): string[] {
+  if (lines.length === 0) return lines;
+  const innerWidth = visibleWidth(stripAnsi(lines[0] ?? ""));
+  return lines.map((line, index) => {
+    const [left, right] = index === 0 ? ["╭", "╮"] : index === lines.length - 1 ? ["╰", "╯"] : ["│", "│"];
+    return `${styles.border(left)}${fit(line, innerWidth)}${styles.border(right)}`;
+  });
 }
 
 function paintDashboardSurface(lines: string[], styles: DashboardStyles): string[] {
@@ -196,8 +222,8 @@ function renderHelpBody(columns: number, rows: number, styles: DashboardStyles):
     " SUPERSEDED terminal but not successful",
     "",
     " TIMELINE LEGEND",
-    " I→P→E→R→F→C = init/prime → plan → execute → review → reflect → commit",
-    " [E] current slot · uppercase completed · lowercase future",
+    " I P E R F C = init/prime · plan · execute · review · reflect · commit",
+    " ● filled nodes show reached/current stages · ○ dim nodes show future or dropped stages",
     " ✓ committed · × abandoned/superseded · ! blocked before next phase",
     "",
     " Only listed single-letter keys are interactive in this TUI.",
@@ -224,268 +250,250 @@ function renderResizeBody(columns: number, rows: number, reason: "too-narrow" | 
 }
 
 function renderThreePaneBody(view: DashboardView, layout: ThreePaneLayout, styles: DashboardStyles): string[] {
-  const epicLines = padPane(renderEpicPane(view, styles, layout.epicWidth), layout.epicWidth, layout.bodyRows);
-  const ticketLines = padPane(renderTicketPane(view, layout, styles), layout.ticketWidth, layout.bodyRows);
-  const detailLines = padPane(renderDetailPane(view, styles, layout.detailWidth, layout.bodyRows <= 28), layout.detailWidth, layout.bodyRows);
+  const paneRows = Math.max(0, layout.bodyRows - 1);
+  const ruleLine = styles.border("─".repeat(layout.columns));
+  const epicLines = renderEpicPane(view, styles, layout.epicWidth, paneRows);
+  const ticketLines = renderTicketPane(view, layout, styles, paneRows);
+  const detailLines = renderDetailPane(view, styles, layout.detailWidth, paneRows);
   const separator = styles.border("│");
-
-  return Array.from({ length: layout.bodyRows }, (_, index) => `${epicLines[index] ?? blank(layout.epicWidth)}${separator}${ticketLines[index] ?? blank(layout.ticketWidth)}${separator}${detailLines[index] ?? blank(layout.detailWidth)}`);
+  const paneBody = Array.from(
+    { length: paneRows },
+    (_, index) => `${epicLines[index] ?? blank(layout.epicWidth)}${separator}${ticketLines[index] ?? blank(layout.ticketWidth)}${separator}${detailLines[index] ?? blank(layout.detailWidth)}`,
+  );
+  return [ruleLine, ...paneBody];
 }
 
-function renderEpicPane(view: DashboardView, styles: DashboardStyles, width: number): string[] {
-  const lines = ["", section("EPICS", styles), ""];
+function renderEpicPane(view: DashboardView, styles: DashboardStyles, width: number, rows: number): string[] {
+  const pane = new PaneBuilder({ width, rows, styles });
+  pane.heading("EPICS").blank();
 
   if (view.epics.length === 0) {
-    lines.push(` ${emptyMessage(view)}`);
-    return lines;
+    pane.text(emptyMessage(view));
+    return pane.finalize(styles.pane ?? ((text) => text));
   }
 
   for (const epic of view.epics) {
-    const marker = epic.selected ? "▶" : " ";
-    const active = epic.activeCount > 0 ? `  ${epic.activeCount}a` : "";
-    const completed = view.state.showCompleted ? `  ${epic.doneCount}/${epic.totalCount}d` : epic.hiddenCompletedCount > 0 ? `  ${epic.hiddenCompletedCount}h` : "";
-    const row = ` ${marker} ${epic.title}  ${epic.visibleCount}v${styles.accent(active)}${styles.dim(completed)}`;
-    lines.push(epic.selected ? selectedEpicSurface(row, width, styles) : paneSurface(row, width, styles));
+    const left = `${epic.selected ? selectedBorder("▎", styles) : " "}${epic.activeCount > 0 ? styles.accent(epic.title) : epic.title}`;
+    const count = styles.muted(String(epic.visibleCount));
+    const line = splitRow(left, count, pane.innerWidth);
+    pane.push(epic.selected ? (styles.selected?.(line) ?? line) : line);
+    if (view.state.showCompleted && epic.doneCount > 0 && pane.innerWidth >= 20) pane.push(padInner(`  ${styles.muted(`${epic.doneCount}/${epic.totalCount} done`)}`, pane.innerWidth));
   }
 
-  return lines;
+  return pane.finalize(styles.pane ?? ((text) => text));
 }
 
-function selectedEpicSurface(line: string, width: number, styles: DashboardStyles): string {
-  const accented = `${selectedBorder("│", styles)}${line.slice(1)}`;
-  const fitted = fit(accented, width);
-  return styles.selected?.(fitted) ?? fitted;
-}
+function renderTicketPane(view: DashboardView, layout: ThreePaneLayout, styles: DashboardStyles, rows: number): string[] {
+  const pane = new PaneBuilder({ width: layout.ticketWidth, rows, styles });
 
-function paneSurface(line: string, width: number, styles: DashboardStyles): string {
-  const fitted = fit(line, width);
-  return styles.pane?.(fitted) ?? fitted;
-}
-
-function renderTicketPane(view: DashboardView, layout: ThreePaneLayout, styles: DashboardStyles): string[] {
   if (!view.selectedEpic) {
-    const lines = ["", section("EPIC: —", styles), ` ${view.totals.visibleTickets} tickets`, ""];
-    const filter = filterSummary(view.state.filter);
-    if (filter) lines.push(` FILTER / ${filter}   ${view.totals.visibleTickets} matches`, "");
-    lines.push(` ${emptyMessage(view)}`, " No visible tickets");
-    return lines;
+    pane.heading("EPIC: —").blank().text(`${view.totals.visibleTickets} tickets`).blank().text(emptyMessage(view)).text("No visible tickets");
+    return pane.finalize(styles.pane ?? ((text) => text));
   }
 
   const blockedCount = view.selectedEpic.tickets.filter((ticket) => ticket.blocked).length;
-  const hidden = view.selectedEpic.hiddenCompletedCount > 0 ? ` • ${view.selectedEpic.hiddenCompletedCount} hidden` : "";
-  const lines = [
-    "",
-    section(`EPIC: ${view.selectedEpic.title}`, styles),
-    ` ${view.selectedEpic.visibleCount} tickets • ${blockedCount} blocked${styles.dim(hidden)}`,
-    "",
-  ];
-
+  const committedCount = view.selectedEpic.tickets.filter((ticket) => ticket.status === "done").length;
+  const activeChip = view.selectedEpic.activeCount > 0 ? styles.accent("[active]") : "";
+  pane.push(splitRow(`${styles.muted("EPIC:")} ${view.selectedEpic.title}`, activeChip, pane.innerWidth));
+  pane.blank();
+  const blockedLabel = blockedCount > 0 ? styles.warning(`${blockedCount} blocked`) : styles.muted(`${blockedCount} blocked`);
+  pane.push(padInner(`${view.selectedEpic.visibleCount} tickets  •  ${blockedLabel}  •  ${styles.success(`${committedCount} committed`)}`, pane.innerWidth));
   const filter = filterSummary(view.state.filter);
-  if (filter) lines.push(` ${styles.muted(`FILTER / ${filter}`)}   ${view.totals.visibleTickets} matches`, "");
+  if (filter) pane.blank().push(padInner(styles.muted(`FILTER / ${filter}   ${view.totals.visibleTickets} matches`), pane.innerWidth));
+  pane.blank().heading(`TICKETS (${view.selectedEpic.visibleCount})`).rule().blank();
 
-  lines.push(section(`TICKETS (${view.selectedEpic.visibleCount})`, styles), styles.border(" ──────────────────────────────────────────────────────────────────────────────"));
+  if (view.selectedEpic.tickets.length === 0) pane.text("No visible tickets");
+  view.selectedEpic.tickets.forEach((ticket, index) => {
+    pane.push(...renderTicketCard(ticket, layout, styles, pane.innerWidth));
+    if (index < view.selectedEpic!.tickets.length - 1) pane.blank(SPACING.cardGap).rule();
+  });
 
-  if (view.selectedEpic.tickets.length === 0) {
-    lines.push(" No visible tickets");
-    return lines;
-  }
-
-  for (const ticket of view.selectedEpic.tickets) {
-    lines.push(...renderTicketCard(ticket, layout, styles));
-  }
-
-  return lines;
+  return pane.finalize(styles.card ?? styles.pane ?? ((text) => text));
 }
 
-function renderTicketCard(ticket: DashboardTicketCard, layout: ThreePaneLayout, styles: DashboardStyles): string[] {
-  const marker = ticket.selected ? ">" : " ";
-  const timeline = workflowTimelineField(ticket.ticket, styles);
+function renderTicketCard(ticket: DashboardTicketCard, layout: ThreePaneLayout, styles: DashboardStyles, innerWidth: number): string[] {
+  const contentWidth = ticket.selected ? Math.max(0, innerWidth - 2) : innerWidth;
+  const rightWidth = layout.tier === "lg" ? 10 : 14;
+  const leftWidth = Math.max(16, contentWidth - rightWidth - 1);
+  const index = styles.muted(String(ticket.index + 1));
+  const id = styles.accent(ticket.id);
+  const priority = styles.warning(`P${ticket.priority}`);
+  const model = ticket.modelLabel.trim() === "—" ? "" : ticket.modelLabel.trim();
+  const date = ticket.ticket.ticket.created_at ?? "";
+  const description = ticketPreviewLines(ticket.description, leftWidth, layout.tier === "lg" ? 1 : 2);
+  const minDescriptionRows = date && layout.tier !== "lg" ? 2 : 1;
+  const descriptionRows = layout.tier === "lg" ? description : [...description, ...Array.from({ length: Math.max(0, minDescriptionRows - description.length) }, () => "")];
   const status = workflowStatusLabel(ticket.ticket, styles);
-  const model = `model: ${ticket.modelLabel}`;
-  const width = layout.ticketWidth;
-
-  if (layout.tier === "lg") {
-    const blockers = ticket.blockedBy.length > 0 ? ` blocked:${ticket.blockedBy.join(",")}` : "";
-    return [ticketSurface(` ${marker} ${ticket.id} P${ticket.priority} ${timeline} ${status} ${model}${blockers}`, width, ticket.selected, styles)];
-  }
-
-  const blockers = ticket.blockedBy.length > 0 ? `blocked: ${ticket.blockedBy.join(", ")}` : "ready";
-  if (!ticket.selected) {
-    return [
-      ticketSurface(`   ${ticket.id}  P${ticket.priority}  ${timeline}  ${status}   ${model}`, width, false, styles),
-      ticketSurface(`   ${blockers}  ${ticket.artifactLabel}  ${ticket.description}`, width, false, styles),
-      ` ${styles.border("─".repeat(Math.max(0, width - 2)))}`,
-    ];
-  }
-
-  const title = ` ${ticket.id} `;
-  const rule = "─".repeat(Math.max(0, width - title.length - 4));
-  return [
-    ticketSurface(selectedBorder(` ╭─${title}${rule}╮`, styles), width, true, styles),
-    ticketSurface(`${selectedBorder(" │", styles)} ${marker} ${ticket.id}  P${ticket.priority}  ${timeline}  ${status}   ${model}`, width, true, styles),
-    ticketSurface(`${selectedBorder(" │", styles)}   ${blockers}  ${ticket.artifactLabel}  ${ticket.description}`, width, true, styles),
-    ticketSurface(selectedBorder(` ╰${"─".repeat(Math.max(0, width - 3))}╯`, styles), width, true, styles),
+  const spec = timelineSpec(ticket.ticket);
+  const badge = timelineBadge(spec, styles);
+  const title = `${index}   ${id}   ${styles.dim("│")}   ${priority}`;
+  const metaLabel = model ? styles.muted("agent") : "";
+  const metaName = model ? styles.muted(`◦ ${model}`) : "";
+  const lines = [
+    splitRow(title, metaLabel, contentWidth),
+    ...descriptionRows.map((line, lineIndex) => splitRow(`    ${line.trimEnd()}`, lineIndex === 0 ? metaName : styles.muted(date), contentWidth)),
+    splitRow(`    ${timelineNodes(spec, styles)}`, `${badge ? `${badge} ` : ""}${status}`, contentWidth),
+    padInner(`    ${timelineLabels(styles)}`, contentWidth),
   ];
+
+  if (!ticket.selected) return lines;
+  return box("", lines, innerWidth, (line) => selectedBorder(line, styles)).map((line) => styles.selected?.(line) ?? line);
 }
 
-function renderDetailPane(view: DashboardView, styles: DashboardStyles, width: number, compact = false): string[] {
-  const card = view.selectedTicket;
-  const lines = card
-    ? [
-        ...renderTicketSummary(card, styles),
-        ...renderSummaryOutcome(card, styles, compact),
-        ...workflowExplanationLines(card.ticket, styles),
-        ...renderPreview(card),
-        ...renderArtifacts(card),
-        ...renderSessions(card),
-        ...renderSkills(card),
-        ...renderMcp(card),
-        ...renderMetadata(card),
-      ]
-    : renderEmptyDetailPane();
+function ticketPreviewLines(description: string, width: number, maxRows: number): string[] {
+  const wrapped = wrapInner(description, width);
+  const visible = wrapped.slice(0, maxRows);
+  if (wrapped.length > maxRows && visible.length > 0) visible[visible.length - 1] = fit(`${visible[visible.length - 1].trimEnd()}…`, width);
+  return visible;
+}
 
-  return styleDetailPane(lines, width, styles);
+function renderDetailPane(view: DashboardView, styles: DashboardStyles, width: number, rows: number): string[] {
+  const pane = new PaneBuilder({ width, rows, styles });
+  const card = view.selectedTicket;
+
+  if (!card) {
+    pane.heading("TICKET —").text("No visible tickets").blank().heading("SUMMARY").text("No artifact selected").blank().heading("PREVIEW").text("No preview available").blank().heading("ARTIFACTS").text("No workflow artifacts linked").blank().heading("AGENT SESSIONS (tmux)").text("No active session").blank().heading("METADATA").text("—");
+    return pane.finalize(styles.card ?? ((text) => text));
+  }
+
+  renderTicketSummary(pane, card, styles);
+  renderSummaryOutcome(pane, card, styles);
+  renderPreview(pane, card);
+  renderArtifacts(pane, card, styles);
+  renderActions(pane, card, styles);
+  renderSessions(pane, card, styles);
+  renderIntegrations(pane, card, styles);
+  renderMetadata(pane, card, styles);
+
+  return pane.finalize(styles.card ?? ((text) => text));
 }
 
 function selectedBorder(text: string, styles: DashboardStyles): string {
   return styles.selectedBorder?.(text) ?? styles.border(text);
 }
 
-function ticketSurface(line: string, width: number, selected: boolean, styles: DashboardStyles): string {
-  const fitted = fit(line, width);
-  if (selected) return styles.selected?.(fitted) ?? fitted;
-  return styles.card?.(fitted) ?? fitted;
+function renderTicketSummary(pane: PaneBuilder, card: DashboardTicketCard, styles: DashboardStyles): void {
+  pane.push(splitRow(`${styles.accent("TICKET")} ${card.id}`, statusChip(card.ticket, styles), pane.innerWidth));
+  pane.text(card.description).blank(SPACING.sectionGap);
 }
 
-function styleDetailPane(lines: string[], width: number, styles: DashboardStyles): string[] {
-  return lines.map((line) => {
-    const title = detailSectionTitle(line);
-    const raw = title ? detailSectionLine(title, width, styles) : line;
-    const fitted = fit(raw, width);
-    return raw.trim() === "" ? fitted : styles.card?.(fitted) ?? fitted;
-  });
-}
-
-function detailSectionTitle(line: string): string | undefined {
-  const value = stripAnsi(line).trim();
-  return DETAIL_SECTION_TITLES.has(value) ? value : undefined;
-}
-
-function detailSectionLine(title: string, width: number, styles: DashboardStyles): string {
-  const suffix = "─".repeat(Math.max(0, width - title.length - 5));
-  return ` ${styles.border("─")} ${styles.accent(title)} ${styles.border(suffix)}`;
-}
-
-const DETAIL_SECTION_TITLES = new Set(["SUMMARY", "WORKFLOW", "PREVIEW", "ARTIFACTS", "AGENT SESSIONS (tmux)", "SKILLS", "MCP", "METADATA"]);
-
-function renderEmptyDetailPane(): string[] {
-  return [
-    "",
-    " TICKET —",
-    " No visible tickets",
-    " SUMMARY",
-    " No artifact selected",
-    " PREVIEW",
-    " No preview available",
-    " ARTIFACTS",
-    " No workflow artifacts linked",
-    " AGENT SESSIONS (tmux)",
-    " No active session",
-    " METADATA",
-    " —",
-  ];
-}
-
-function renderTicketSummary(card: DashboardTicketCard, styles: DashboardStyles): string[] {
-  const lines = ["", `${section(`TICKET ${card.id}`, styles)} ${workflowStatusLabel(card.ticket, styles)}`];
-  lines.push(...wrapTextWithAnsi(` ${card.description}`, 80).slice(0, 2).map((line) => line.startsWith(" ") ? line : ` ${line}`));
-  lines.push(` model: ${card.modelLabel}  stage: ${card.stage}  artifact: ${currentArtifactKind(card)}`);
-  return lines;
-}
-
-function renderSummaryOutcome(card: DashboardTicketCard, styles: DashboardStyles, compact = false): string[] {
-  const lines = [section("SUMMARY", styles), ` Current artifact ${currentArtifactPath(card)}`, ` Outcome: ${artifactOutcome(card)}`];
-  if (card.outcome?.parsed && !compact) {
-    lines.push(...renderOutcomeSection("OUTCOME", card.outcome.sections.outcome));
-    lines.push(...renderOutcomeSection("COMPLETED", card.outcome.sections.completed));
-    lines.push(...renderOutcomeSection("DEFERRED", card.outcome.sections.deferred));
+function renderSummaryOutcome(pane: PaneBuilder, card: DashboardTicketCard, styles: DashboardStyles): void {
+  pane.heading("SUMMARY");
+  pane.push(...wrapInner(styles.success(currentArtifactPath(card)), pane.innerWidth));
+  pane.blank();
+  pane.push(padInner(styles.accent("Outcome"), pane.innerWidth));
+  pane.text(artifactOutcome(card));
+  if (card.outcome?.parsed) {
+    const completed = card.outcome.sections.completed.map((value) => value.trim()).filter(Boolean).slice(0, 3);
+    const deferred = card.outcome.sections.deferred.map((value) => value.trim()).filter(Boolean).slice(0, 3);
+    if (completed.length) pane.blank().push(padInner(styles.accent("Completed"), pane.innerWidth), ...checklist(completed, pane.innerWidth, styles));
+    if (deferred.length) pane.blank().push(padInner(styles.accent("Deferred"), pane.innerWidth), ...bullets(deferred, pane.innerWidth, styles));
   }
-  lines.push(...renderActions(card, compact));
-  return lines;
-}
-
-function renderOutcomeSection(label: string, values: string[]): string[] {
-  const first = values.map((value) => value.trim()).find(Boolean);
-  return first ? [` ${label} ${first}`] : [];
-}
-
-function renderActions(card: DashboardTicketCard, compact = false): string[] {
-  const actions = compact ? card.actions.filter((action) => action.enabled).slice(0, 1) : card.actions.slice(0, 2);
-  if (actions.length === 0) return [];
-  return actions.map((action, index) => {
-    const prefix = index === 0 ? " ACTIONS" : "        ";
-    const target = action.enabled && action.path ? action.path : `unavailable: ${action.disabledReason ?? "no target"}`;
-    return `${prefix} ${actionCommand(action.id)} ${target}`;
-  });
-}
-
-function actionCommand(id: string): string {
-  return id === "open-plan" ? "CLI open-plan" : "CLI open-archive";
-}
-
-function renderPreview(card: DashboardTicketCard): string[] {
-  const lines = [" PREVIEW"];
-  const preview = card.previewLines.map((line) => line.trim()).filter(Boolean).slice(0, 3);
-  if (preview.length === 0) return [...lines, " No preview available"];
-  return [...lines, ...preview.map((line, index) => ` ${index + 1}. ${line}`)];
-}
-
-function renderArtifacts(card: DashboardTicketCard): string[] {
-  const lines = [" ARTIFACTS"];
-  if (!card.artifacts) return [...lines, " No workflow artifacts linked"];
-
-  lines.push(` ${card.artifacts.current.kind} ${card.artifacts.current.path}`);
-  lines.push(...card.artifacts.missing.slice(0, 2).map((issue) => ` missing ${issue.path}`));
-  lines.push(...card.artifacts.unsupported.slice(0, 2).map((issue) => ` unsupported ${issue.path}`));
-
-  const current = card.artifacts.current;
-  const extraLinks = card.artifacts.links.filter((link) => link.kind !== "features" && (link.kind !== current.kind || link.path !== current.path)).slice(0, 3);
-  lines.push(...extraLinks.map((link) => ` ${link.kind} ${link.path}`));
-  return lines;
+  pane.rule().blank(SPACING.sectionGap);
 }
 
 const MAX_RENDERED_SESSION_ROWS = 4;
 
-function renderSessions(card: DashboardTicketCard): string[] {
-  const lines = [" AGENT SESSIONS (tmux)"];
-  if (card.sessions.length === 0) return [...lines, " No active session"];
+function renderSessions(pane: PaneBuilder, card: DashboardTicketCard, styles: DashboardStyles): void {
+  pane.heading("AGENT SESSIONS (tmux)");
+  if (card.sessions.length === 0) {
+    pane.text(styles.muted("No active session"));
+    pane.rule().blank(SPACING.sectionGap);
+    return;
+  }
 
-  const visible = card.sessions.slice(0, MAX_RENDERED_SESSION_ROWS).map((session) => renderSessionRow(card, session));
-  const overflow = card.sessions.length > MAX_RENDERED_SESSION_ROWS ? [` +${card.sessions.length - MAX_RENDERED_SESSION_ROWS} more agent rows`] : [];
-  return [...lines, ...visible, ...overflow];
+  const widths = sessionTableWidths(pane.innerWidth);
+  const rows = card.sessions.slice(0, MAX_RENDERED_SESSION_ROWS).map((session) => [
+    sessionLabel(session),
+    session.tmuxSession,
+    sessionStatus(session, styles),
+    sessionSync(session),
+  ]);
+  pane.push(...table(["agent", "session", "status", "sync"], rows, widths, styles));
+  if (card.sessions.length > MAX_RENDERED_SESSION_ROWS) pane.text(`+${card.sessions.length - MAX_RENDERED_SESSION_ROWS} more agent rows`);
+  pane.rule().blank(SPACING.sectionGap);
 }
 
-function renderSessionRow(card: DashboardTicketCard, session: DashboardTicketSessionRow): string {
-  const model = sessionModelLabel(card, session);
-  const label = sessionLabel(session);
-  const note = session.statusNote ?? session.freshness ?? "unknown heartbeat";
-  const restart = session.kind === "subagent" ? "" : restartChoices(session);
-  const detail = safeSessionDetail(session.kind === "subagent" ? session.taskPreview : session.message);
-  return ` ${session.status}  ${label}  ${model}${restart}  ${note}  ${session.tmuxSession}${detail ? `  ${detail}` : ""}`;
+function renderPreview(pane: PaneBuilder, card: DashboardTicketCard): void {
+  pane.heading("PREVIEW");
+  const preview = card.previewLines.map((line) => line.trim()).filter(Boolean).slice(0, 3);
+  if (preview.length === 0) pane.text("No preview available");
+  else preview.forEach((line, index) => pane.text(`${index + 1}. ${line}`));
+  pane.blank(SPACING.sectionGap);
 }
 
-function sessionModelLabel(card: DashboardTicketCard, session: DashboardTicketSessionRow): string {
-  const model = session.modelLabel?.trim();
-  if (model) return model;
-  if (session.kind === "subagent") return "—";
-  return card.modelLabel !== "—" ? card.modelLabel : "—";
+function renderArtifacts(pane: PaneBuilder, card: DashboardTicketCard, styles: DashboardStyles): void {
+  pane.heading("ARTIFACTS");
+  if (!card.artifacts) {
+    pane.text("No workflow artifacts linked");
+    pane.rule().blank(SPACING.sectionGap);
+    return;
+  }
+  const current = card.artifacts.current;
+  pane.push(...keyValue(current.kind, current.path, pane.innerWidth, styles));
+  card.artifacts.links
+    .filter((link) => link.kind !== "features" && link.kind !== "ticket_scratch" && (link.kind !== current.kind || link.path !== current.path))
+    .slice(0, 3)
+    .forEach((link) => pane.push(...keyValue(link.kind, link.path, pane.innerWidth, styles)));
+  card.artifacts.missing.slice(0, 2).forEach((issue) => pane.push(...keyValue("missing", issue.path, pane.innerWidth, styles)));
+  pane.rule().blank(SPACING.sectionGap);
 }
 
-function safeSessionDetail(value: string | undefined): string | undefined {
-  const detail = value?.trim();
-  if (!detail) return undefined;
-  if (/https?:\/\/|authorization|token=|\btoken\b|api[_-]?key|task\.md|result\.md/i.test(detail)) return undefined;
-  return detail;
+function renderIntegrations(pane: PaneBuilder, card: DashboardTicketCard, styles: DashboardStyles): void {
+  if (!card.skills && !card.mcp) return;
+  if (hasEmptyIntegrations(card)) {
+    pane.heading("INTEGRATIONS");
+    pane.push(splitRow(`${styles.muted("skills")} 0 project   ${styles.accent("s")} edit`, `${styles.muted("mcp")} 0 project   ${styles.accent("m")} edit`, pane.innerWidth));
+    pane.blank(SPACING.sectionGap);
+    return;
+  }
+
+  renderSkills(pane, card, styles);
+  renderMcp(pane, card, styles);
+}
+
+function hasEmptyIntegrations(card: DashboardTicketCard): boolean {
+  if (!card.skills || !card.mcp) return false;
+  return card.skills.count === 0 && card.mcp.count === 0 && card.skills.names.length === 0 && card.mcp.names.length === 0;
+}
+
+function renderSkills(pane: PaneBuilder, card: DashboardTicketCard, styles: DashboardStyles): void {
+  if (!card.skills) return;
+  const names = compactNames(card.skills.names);
+  const restart = card.sessions.some((session) => session.restartToApplySkills) ? " restart to apply" : "";
+  pane.heading("SKILLS").text(`${card.skills.count} enabled (project)   s edit${names ? `: ${names}` : ""}${restart}`).blank(SPACING.sectionGap);
+}
+
+function renderMcp(pane: PaneBuilder, card: DashboardTicketCard, styles: DashboardStyles): void {
+  if (!card.mcp) return;
+  const names = compactNames(card.mcp.names);
+  const restart = card.sessions.some((session) => session.restartToApplyMcp) ? " restart to apply" : "";
+  pane.heading("MCP").text(`${card.mcp.count} enabled (project)   m edit${names ? `: ${names}` : ""}${restart}`).blank(SPACING.sectionGap);
+}
+
+function renderMetadata(pane: PaneBuilder, card: DashboardTicketCard, styles: DashboardStyles): void {
+  const ticket = card.ticket.ticket;
+  pane.heading("METADATA");
+  pane.push(padInner(`Priority P${ticket.priority}   Created ${ticket.created_at ?? "—"}   Completed ${ticket.completed_at ?? "—"}`, pane.innerWidth));
+  pane.push(splitRow(`${styles.muted("Dependencies ")}${ticket.depends_on.length > 0 ? ticket.depends_on.join(", ") : "—"}`, `${styles.muted("References ")}${String(ticket.references?.length ?? 0)}`, pane.innerWidth));
+  if (ticket.plan_file) pane.push(...keyValue("Plan file", styles.success(ticket.plan_file), pane.innerWidth, styles));
+}
+
+function renderActions(pane: PaneBuilder, card: DashboardTicketCard, styles: DashboardStyles): void {
+  if (card.actions.length === 0) return;
+  const hints = card.actions.map((action) => action.enabled ? action.label : styles.dim(`${action.label} unavailable`));
+  pane.push(padInner(hints.join("    "), pane.innerWidth));
+}
+
+function sessionSync(session: DashboardTicketSessionRow): string {
+  return session.statusNote ?? session.freshness ?? "unknown";
+}
+
+function sessionStatus(session: DashboardTicketSessionRow, styles: DashboardStyles): string {
+  if (session.status === "running") return styles.success(session.status);
+  if (session.status === "error") return styles.error(session.status);
+  if (session.status === "stopped") return styles.warning(session.status);
+  return styles.muted(session.status);
 }
 
 function sessionLabel(session: DashboardTicketSessionRow): string {
@@ -494,50 +502,10 @@ function sessionLabel(session: DashboardTicketSessionRow): string {
   return `${"  ".repeat(depth)}↳ ${session.agentName?.trim() || session.id}`;
 }
 
-function renderSkills(card: DashboardTicketCard): string[] {
-  const summary = card.skills;
-  if (!summary) return [];
-  const names = skillNames(summary.names);
-  const restart = card.sessions.some((session) => session.restartToApplySkills) ? "  restart to apply" : "";
-  return [" SKILLS", ` ${summary.count} enabled (project)   s edit${names ? `: ${names}` : ""}${restart}`];
-}
-
-function renderMcp(card: DashboardTicketCard): string[] {
-  const summary = card.mcp;
-  if (!summary) return [];
-  const names = compactNames(summary.names);
-  const restart = card.sessions.some((session) => session.restartToApplyMcp) ? "  restart to apply" : "";
-  return [" MCP", ` ${summary.count} enabled (project)   m edit${names ? `: ${names}` : ""}${restart}`];
-}
-
-function skillNames(names: readonly string[]): string {
-  return compactNames(names);
-}
-
 function compactNames(names: readonly string[]): string {
   const visible = names.slice(0, 3).join(", ");
   const extra = names.length > 3 ? ` +${names.length - 3}` : "";
   return `${visible}${extra}`;
-}
-
-function restartChoices(session: DashboardTicketSessionRow): string {
-  if (session.status !== "stopped" && session.status !== "error") return "";
-  return session.piSessionFile ? "  restart: resume/new" : "  restart: new";
-}
-
-function renderMetadata(card: DashboardTicketCard): string[] {
-  const ticket = card.ticket.ticket;
-  const lines = [
-    " METADATA",
-    ` Priority P${ticket.priority}  Created ${ticket.created_at ?? "—"}  Completed ${ticket.completed_at ?? "—"}`,
-    ` Dependencies ${ticket.depends_on.length > 0 ? ticket.depends_on.join(", ") : "—"}`,
-    ` References ${ticket.references?.length ?? 0}${ticket.plan_file ? `  Plan file ${ticket.plan_file}` : ""}`,
-  ];
-  return lines;
-}
-
-function currentArtifactKind(card: DashboardTicketCard): string {
-  return card.artifacts?.current.kind ?? card.ticket.artifact.kind;
 }
 
 function currentArtifactPath(card: DashboardTicketCard): string {
@@ -549,6 +517,40 @@ function artifactOutcome(card: DashboardTicketCard): string {
   if (card.artifacts?.current.exists === false || card.ticket.artifact.missing) return `${currentArtifactKind(card).replaceAll("_", " ")} file is missing`;
   if (card.artifacts?.current.exists) return `${currentArtifactKind(card).replaceAll("_", " ")} file exists`;
   return card.ticket.stage.evidence[0]?.detail ?? "no durable workflow artifacts found";
+}
+
+function currentArtifactKind(card: DashboardTicketCard): string {
+  return card.artifacts?.current.kind ?? card.ticket.artifact.kind;
+}
+
+function timelineSpec(ticket: WorkflowTicket): TimelineSpec {
+  return { stage: ticket.stage.stage, status: ticket.ticket.status, blocked: ticket.blocked };
+}
+
+function workflowStatusLabel(ticket: WorkflowTicket, styles: DashboardStyles): string {
+  if (ticket.ticket.status === "done") return styles.success("COMMITTED");
+  if (ticket.ticket.status === "abandoned") return styles.dim("ABANDONED");
+  if (ticket.ticket.status === "superseded") return styles.dim("SUPERSEDED");
+  if (ticket.blocked) return styles.warning("BLOCKED");
+  if (ticket.ticket.status === "in_progress") return styles.accent("ACTIVE");
+  return styles.muted("PENDING");
+}
+
+function statusGlyph(ticket: WorkflowTicket, styles: DashboardStyles): string {
+  if (ticket.ticket.status === "done") return styles.success("✓");
+  if (ticket.ticket.status === "abandoned" || ticket.ticket.status === "superseded") return styles.dim("×");
+  if (ticket.blocked) return styles.warning("!");
+  return "";
+}
+
+function statusChip(ticket: WorkflowTicket, styles: DashboardStyles): string {
+  const label = workflowStatusLabel(ticket, styles);
+  const glyph = statusGlyph(ticket, styles);
+  const text = ` ${label}${glyph ? ` ${glyph}` : ""} `;
+  if (ticket.ticket.status === "done") return styles.nodeFill?.(text) ?? styles.success(text);
+  if (ticket.ticket.status === "in_progress") return styles.selected?.(text) ?? styles.accent(text);
+  if (ticket.blocked) return styles.warning(text);
+  return styles.muted(text);
 }
 
 function emptyMessage(view: DashboardView): string {
@@ -573,72 +575,6 @@ function filterStatusLabel(status: DashboardStatusFilter): string {
   if (status === "superseded") return "SUPERSEDED";
   if (status === "blocked") return "BLOCKED";
   return status;
-}
-
-function workflowExplanationLines(ticket: WorkflowTicket, styles: DashboardStyles): string[] {
-  const lines = [" WORKFLOW", ` timeline ${workflowTimeline(ticket, styles)}`, ` status ${workflowStatusLabel(ticket, styles)}  stage ${ticket.stage.stage}`];
-  const blockers = [...ticket.blockedBy, ...ticket.blockedByMissing];
-  if (blockers.length > 0) lines.push(` blocked by ${blockers.join(", ")}`);
-  lines.push(...ticket.stage.evidence.slice(0, 2).map((item) => ` evidence ${item.detail}`));
-  return lines;
-}
-
-function workflowTimeline(ticket: WorkflowTicket, styles: DashboardStyles): string {
-  if (ticket.ticket.status === "done") return styles.success("I→P→E→R→F→C✓");
-  if (ticket.ticket.status === "abandoned" || ticket.ticket.status === "superseded") return styles.dim("I→P→E→R→F→C×");
-  if (ticket.blocked) return styles.warning("!I→p→e→r→f→c");
-
-  const activeIndex = workflowSlotIndex(ticket.stage.stage);
-  const timeline = TIMELINE_SLOTS.map((slot, index) => {
-    if (index < activeIndex) return slot.done;
-    if (index === activeIndex) return `[${slot.done}]`;
-    return slot.future;
-  }).join("→");
-
-  return ticket.ticket.status === "in_progress" ? styles.accent(timeline) : styles.muted(timeline);
-}
-
-function workflowTimelineField(ticket: WorkflowTicket, styles: DashboardStyles): string {
-  return fit(workflowTimeline(ticket, styles), WORKFLOW_TIMELINE_WIDTH);
-}
-
-function workflowStatusLabel(ticket: WorkflowTicket, styles: DashboardStyles): string {
-  if (ticket.ticket.status === "done") return styles.success("COMMITTED");
-  if (ticket.ticket.status === "abandoned") return styles.dim("ABANDONED");
-  if (ticket.ticket.status === "superseded") return styles.dim("SUPERSEDED");
-  if (ticket.blocked) return styles.warning("BLOCKED");
-  if (ticket.ticket.status === "in_progress") return styles.accent("ACTIVE");
-  return styles.muted("PENDING");
-}
-
-function workflowSlotIndex(stage: WorkflowTicket["stage"]["stage"]): number {
-  if (stage === "plan") return 1;
-  if (stage === "execute") return 2;
-  if (stage === "review") return 3;
-  if (stage === "reflect") return 4;
-  if (stage === "commit") return 5;
-  return 0;
-}
-
-const WORKFLOW_TIMELINE_WIDTH = 13;
-
-const TIMELINE_SLOTS = [
-  { done: "I", future: "i" },
-  { done: "P", future: "p" },
-  { done: "E", future: "e" },
-  { done: "R", future: "r" },
-  { done: "F", future: "f" },
-  { done: "C", future: "c" },
-] as const;
-
-function section(label: string, styles: DashboardStyles): string {
-  return ` ${styles.accent(label)}`;
-}
-
-function padPane(lines: string[], width: number, rows: number): string[] {
-  const fitted = lines.map((line) => fit(line, width));
-  while (fitted.length < rows) fitted.push(blank(width));
-  return fitted.slice(0, rows);
 }
 
 function normalizeLines(lines: string[], columns: number, rows: number): string[] {

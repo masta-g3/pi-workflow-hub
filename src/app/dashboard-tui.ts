@@ -1,7 +1,7 @@
 import { DEFAULT_FEATURES_PATH } from "../core/features.js";
 import { formatSyncLabel, initialRefreshState, reduceRefreshState, type RefreshState } from "../core/refresh.js";
 import { blank, fit } from "../tui/layout.js";
-import { defaultDashboardState, reduceDashboardState, type DashboardAction, type DashboardState, type ResolveDashboardViewOptions } from "../tui/dashboard-state.js";
+import { defaultDashboardState, reduceDashboardState, resolveDashboardView, type DashboardAction, type DashboardState, type ResolveDashboardViewOptions } from "../tui/dashboard-state.js";
 import { sendPromptToTicketSession, isSendableSessionStatus, type SendPromptToTicketSessionResult } from "./session-send.js";
 import { renderWorkflowDashboard, type DashboardFooterMode } from "../tui/workflow-view.js";
 import { dashboardStyles, loadActiveDashboardTheme, loadDashboardTheme, type DashboardStyles } from "../tui/theme.js";
@@ -142,10 +142,11 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
   async function loadOnce(): Promise<void> {
     refreshState = reduceRefreshState(refreshState, { type: "refreshStarted", now: now() });
     try {
-      const data = await readData({ projectRoot: options.cwd, state: dashboardState });
+      const requestedState = dashboardState;
+      const data = await readData({ projectRoot: options.cwd, state: requestedState });
       const theme = (await loadActiveDashboardTheme(data.activeTheme, { cwd: options.cwd })) ?? (await loadDashboardTheme({ cwd: options.cwd }));
       styles = dashboardStyles(theme);
-      dashboardState = data.state;
+      dashboardState = dashboardState === requestedState ? data.state : resolveDashboardView(data.snapshot, dashboardState, optionsFromData(data)).state;
       lastData = data;
       if (!reloadRequested) refreshState = reduceRefreshState(refreshState, { type: "refreshSucceeded", now: now() });
     } catch (error) {
@@ -185,15 +186,7 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
   }
 
   function dashboardOptions(): ResolveDashboardViewOptions {
-    return {
-      artifactsByTicketId: lastData?.artifactsByTicketId,
-      outcomeByTicketId: lastData?.outcomeByTicketId,
-      actionsByTicketId: lastData?.actionsByTicketId,
-      sessionsByTicketId: lastData?.sessionsByTicketId,
-      skillsByTicketId: lastData?.skillsByTicketId,
-      mcpByTicketId: lastData?.mcpByTicketId,
-      modelByTicketId: lastData?.modelByTicketId,
-    };
+    return lastData ? optionsFromData(lastData) : {};
   }
 
   function applyDashboardAction(action: DashboardAction): void {
@@ -224,7 +217,7 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
   const watcher = (options.createWatcher ?? defaultWatcherFactory(options.cwd))({
     onChange() {
       refreshState = reduceRefreshState(refreshState, { type: "sourceChanged", now: now() });
-      render();
+      if (!lastData) render();
     },
     onRefresh() {
       return requestLoad();
@@ -590,6 +583,18 @@ function defaultWatcherFactory(projectRoot: string): (input: DashboardTuiWatcher
       onRefresh: input.onRefresh,
       onError: input.onError,
     });
+}
+
+function optionsFromData(data: DashboardRefreshData): ResolveDashboardViewOptions {
+  return {
+    artifactsByTicketId: data.artifactsByTicketId,
+    outcomeByTicketId: data.outcomeByTicketId,
+    actionsByTicketId: data.actionsByTicketId,
+    sessionsByTicketId: data.sessionsByTicketId,
+    skillsByTicketId: data.skillsByTicketId,
+    mcpByTicketId: data.mcpByTicketId,
+    modelByTicketId: data.modelByTicketId,
+  };
 }
 
 function renderDashboardError(input: { columns: number; rows: number; syncLabel: string; message: string }): string {

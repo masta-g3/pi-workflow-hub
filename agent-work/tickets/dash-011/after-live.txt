@@ -1,0 +1,45 @@
+╭ wf dashboard                                             source: agent-work/features.yaml                               sync: ✓ synced now  live: 0╮
+│────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│  EPICS                    │  EPIC: dash                                           [active]  │  TICKET dash-011                            ACTIVE   │
+│                           │                                                                 │  User sees a calm, polished, screenshot-faithful     │
+│  ▎dash                 1  │  1 tickets  •  0 blocked  •  0 committed                        │  three-pane dashboard built on a real terminal       │
+│   ship                 1  │                                                                 │  layout/composition system instead of ad-hoc string  │
+│                           │  TICKETS (1)                                                    │  concatenation.                                      │
+│                           │  ─────────────────────────────────────────────────────────────  │                                                      │
+│                           │                                                                 │  SUMMARY                                             │
+│                           │  ╭───────────────────────────────────────────────────────────╮  │  agent-work/plans/dash-011.md                        │
+│                           │  │1   dash-011   │   P1                                      │  │                                                      │
+│                           │  │    User sees a calm, polished,                            │  │  Outcome                                             │
+│                           │  │    screenshot-faithful three-pane dashboard…    2026-06-01│  │  no archive or summary artifact linked               │
+│                           │  │    ●────●────●────○────○────○                       ACTIVE│  │  ──────────────────────────────────────────────────  │
+│                           │  │    I    P    E    R    F    C                             │  │                                                      │
+│                           │  ╰───────────────────────────────────────────────────────────╯  │  PREVIEW                                             │
+│                           │                                                                 │  No preview available                                │
+│                           │                                                                 │                                                      │
+│                           │                                                                 │  ARTIFACTS                                           │
+│                           │                                                                 │  active_plan agent-work/plans/dash-011.md            │
+│                           │                                                                 │  ──────────────────────────────────────────────────  │
+│                           │                                                                 │                                                      │
+│                           │                                                                 │  open plan    open archive unavailable               │
+│                           │                                                                 │  AGENT SESSIONS (TMUX)                               │
+│                           │                                                                 │  No active session                                   │
+│                           │                                                                 │  ──────────────────────────────────────────────────  │
+│                           │                                                                 │                                                      │
+│                           │                                                                 │  INTEGRATIONS                                        │
+│                           │                                                                 │  skills 0 project   s edit   mcp 0 project   m edit  │
+│                           │                                                                 │                                                      │
+│                           │                                                                 │  METADATA                                            │
+│                           │                                                                 │  Priority P1   Created 2026-06-01   Completed —      │
+│                           │                                                                 │  Dependencies dash-009, dash-010       References 4  │
+│                           │                                                                 │  Plan file agent-work/plans/dash-011.md              │
+│                           │                                                                 │                                                      │
+│                           │                                                                 │                                                      │
+│                           │                                                                 │                                                      │
+│                           │                                                                 │                                                      │
+│                           │                                                                 │                                                      │
+│                           │                                                                 │                                                      │
+│                           │                                                                 │                                                      │
+│                           │                                                                 │                                                      │
+│                           │                                                                 │                                                      │
+│                           │                                                                 │                                                      │
+╰ ? help            ↑↓/jk move            ←→ epic            c completed           p send           s skills           m mcp           q/Ctrl-C quit ╯

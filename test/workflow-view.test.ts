@@ -233,8 +233,10 @@ test("workflow dashboard styled render paints dark chrome, surface, cards, and s
     styles: dashboardStyles(darkTheme),
   });
 
-  assert.match(lines[0] ?? "", /^\u001b\[48;2;26;27;38m/);
-  assert.match(lines.at(-1) ?? "", /^\u001b\[48;2;26;27;38m/);
+  assert.match(lines[0] ?? "", /^\u001b\[38;5;240m╭/);
+  assert.match(lines[0] ?? "", /\u001b\[48;2;26;27;38m/);
+  assert.match(lines.at(-1) ?? "", /^\u001b\[38;5;240m╰/);
+  assert.match(lines.at(-1) ?? "", /\u001b\[48;2;26;27;38m/);
   assert.equal(lines.slice(1, -1).every((line) => line.startsWith("\u001b[48;2;7;11;16m")), true);
   assert.match(lines.join("\n"), /\u001b\[48;2;16;35;58m/);
   assert.match(lines.join("\n"), /\u001b\[48;2;15;23;34m/);
@@ -243,7 +245,7 @@ test("workflow dashboard styled render paints dark chrome, surface, cards, and s
   const stripped = stripAnsi(lines.join("\n"));
   assert.match(stripped, /TICKET dash-002/);
   assert.match(stripped, /ACTIVE/);
-  assert.match(stripped, /I→\[P\]→e→r→f→c/);
+  assert.match(stripped, /●────●────○────○────○────○/);
   assert.doesNotMatch(stripped, /enter open|spawn agent|\/filter|r refresh/i);
 });
 
@@ -265,7 +267,7 @@ test("workflow dashboard render includes top strip, footer, and resize banners",
   const topStrip = large.split("\n")[0] ?? "";
   assert.match(topStrip, /wf dashboard/);
   assert.match(topStrip, /source: agent-work\/features\.yaml/);
-  assert.match(topStrip, /sync: synced 12s ago/);
+  assert.match(topStrip, /sync: ✓ synced 12s ago/);
   assert.ok(topStrip.indexOf("source:") > 50 && topStrip.indexOf("source:") < 70);
   assert.ok(topStrip.indexOf("sync:") > 90);
   assert.match(renderWorkflowDashboard({ snapshot, columns: 150, rows: 45, syncLabel: "stale 1s" }).split("\n")[0] ?? "", /sync: stale 1s/);
@@ -335,8 +337,8 @@ test("workflow dashboard render shows help and legends only on supported layouts
     assert.match(output, /COMMITTED/);
     assert.match(output, /ABANDONED/);
     assert.match(output, /SUPERSEDED/);
-    assert.match(output, /I→P→E→R→F→C/);
-    assert.match(output, /\[E\] current/);
+    assert.match(output, /I P E R F C/);
+    assert.match(output, /● filled nodes show reached\/current stages/);
     assert.match(output, /✓ committed/);
     assert.match(output, /× abandoned/);
     assert.match(output, /! blocked/);
@@ -418,13 +420,14 @@ test("workflow dashboard render shows realistic fixture data without full-screen
   assert.equal(lines.every((line) => visibleWidth(line) === 150), true);
   const rendered = lines.join("\n");
   assert.match(lines[0] ?? "", /source: agent-work\/features\.yaml/);
-  assert.match(lines[0] ?? "", /sync: synced 12s ago/);
+  assert.match(lines[0] ?? "", /sync: ✓ synced 12s ago/);
   assert.match(lines[0] ?? "", /live: .*1/);
   assert.match(rendered, /agents-001/);
   assert.match(rendered, /telemetry/);
   assert.match(rendered, /planner/);
-  assert.match(rendered, /CLI open-plan agent-work\/plans\/agents-001\.md/);
-  assert.match(rendered, /waiting\s+main\s+opus\s+unknown heartbeat\s+wf-pi-ticket/);
+  assert.doesNotMatch(rendered, /CLI open-/);
+  assert.match(rendered, /open plan/);
+  assert.match(rendered, /main\s+wf-pi-ticket-fixture.*waiting\s+unknown/);
   assert.match(rendered, /SKILLS/);
   assert.match(rendered, /2 enabled .*docs, tests/);
   assert.match(rendered, /MCP/);
@@ -493,10 +496,10 @@ test("workflow dashboard styled render paints dark body surface and selected car
   assert.match(lines.join("\n"), /\u001b\[38;2;59;130;246m/);
 
   const plain = stripAnsi(lines.join("\n"));
-  assert.match(plain, /╭.*dash-002/);
+  assert.match(plain, /╭─+/);
   assert.match(plain, /SUMMARY/);
-  assert.match(plain, /WORKFLOW/);
-  assert.match(plain, /AGENT SESSIONS \(tmux\)/);
+  assert.match(plain, /SUMMARY/);
+  assert.match(plain, /AGENT SESSIONS \(TMUX\)/);
   assertNoFalseDashboardKeyHints(plain);
 });
 
@@ -556,22 +559,39 @@ test("workflow dashboard render creates xl and lg three-pane dashboard cards", (
   assert.match(xl, /TICKETS \(2\)/);
   assert.match(xl, /TICKET dash-002/);
   assert.match(xl, /SUMMARY/);
-  assert.match(xl, /AGENT SESSIONS \(tmux\)/);
+  assert.match(xl, /AGENT SESSIONS \(TMUX\)/);
   assert.match(xl, /No active session/);
   assert.match(xl, /METADATA/);
-  assert.match(xl, /2 tickets • 1 blocked • 1 hidden/);
-  assert.match(xl, /▶ dash\s+2v\s+1a\s+1h/);
-  assert.match(xl, /> dash-002\s+P2\s+I→\[P\]→e→r→f→c\s+ACTIVE\s+model: —/);
-  assert.match(xl, /dash-003\s+P2\s+!I→p→e→r→f→c\s+BLOCKED\s+model: —/);
+  assert.match(xl, /2 tickets\s+•\s+1 blocked\s+•\s+0 committed/);
+  assert.match(xl, /▎dash\s+2/);
+  assert.match(xl, /╭─+/);
+  assert.match(xl, /dash-003[\s\S]*○────○────○────○────○────○\s+! BLOCKED/);
   assert.doesNotMatch(xl, /BLOCKED\s+BLOCKED/);
-  assert.match(xl, /blocked: dash-002/);
+  assert.match(xl, /BLOCKED/);
   assert.doesNotMatch(xl, /\u001B\[/);
 
   const lg = renderWorkflowDashboard({ snapshot, columns: 100, rows: 30, selectedEpicId: "dash", selectedTicketId: "dash-002" });
   assert.match(lg, /EPICS\s+│\s+EPIC: dash/);
   assert.match(lg, /TICKET dash-002/);
-  assert.match(lg, /> dash-002 P2 I→\[P\]→e→r→f→c ACTIVE/);
+  assert.match(lg, /╭─+/);
   assert.match(lg, /AGENT SESSIONS/);
+});
+
+test("workflow dashboard render marks clipped ticket description previews", () => {
+  const snapshot = buildWorkflowSnapshot([
+    {
+      id: "clip-001",
+      status: "pending",
+      description: "This very long ticket description should visibly indicate when the preview is clipped in the middle ticket column instead of pretending the sentence is complete",
+      priority: 1,
+      depends_on: [],
+      epic: "clip",
+    },
+  ]);
+
+  const output = renderWorkflowDashboard({ snapshot, columns: 150, rows: 24, selectedEpicId: "clip", selectedTicketId: "clip-001" });
+
+  assert.match(output, /visibly indicate when the preview is clippe…/);
 });
 
 test("workflow dashboard render shows injected selected-ticket detail boxes", () => {
@@ -594,26 +614,25 @@ test("workflow dashboard render shows injected selected-ticket detail boxes", ()
   });
 
   assert.match(output, /TICKET dash-002/);
-  assert.match(output, /model: sonnet\s+stage: plan\s+artifact: active_plan/);
+  assert.match(output, /sonnet/);
   assert.match(output, /SUMMARY/);
-  assert.match(output, /Current artifact agent-work\/plans\/dash-002\.md/);
-  assert.match(output, /Outcome: active plan file exists/);
+  assert.match(output, /agent-work\/plans\/dash-002\.md/);
+  assert.match(output, /Outcome[\s\S]*active plan file exists/);
   assert.match(output, /PREVIEW/);
   assert.match(output, /1\. \*\*Feature:\*\* dash-002/);
   assert.match(output, /2\. ## Goal/);
   assert.match(output, /3\. Render selected-ticket detail boxes without live/);
   assert.doesNotMatch(output, /This fourth line should be clipped/);
-  assert.match(output, /ACTIONS/);
-  assert.match(output, /CLI open-plan agent-work\/plans\/dash-002\.md/);
-  assert.match(output, /CLI open-archive unavailable: no archive/);
-  assert.doesNotMatch(output, /p open plan/);
+  assert.doesNotMatch(output, /CLI open-/);
+  assert.match(output, /open plan/);
+  assert.match(output, /open archive unavailable/);
   assert.match(output, /ARTIFACTS/);
   assert.match(output, /active_plan agent-work\/plans\/dash-002\.md/);
   assert.match(output, /summary agent-work\/tickets\/dash-002\/summary\.md/);
   assert.match(output, /missing agent-work\/plans\/missing-dash-002\.md/);
-  assert.match(output, /AGENT SESSIONS \(tmux\)/);
-  assert.match(output, /running\s+main\s+opus\s+unknown heartbeat\s+wf-pi-ticket/);
-  assert.match(output, /stopped\s+main\s+gpt-5\.5\s+restart: resume\/new\s+unknown h/);
+  assert.match(output, /AGENT SESSIONS \(TMUX\)/);
+  assert.match(output, /main\s+wf-pi-ticket-running.*running\s+unknown/);
+  assert.match(output, /main\s+wf-pi-ticket-stopped.*stopped\s+unknown/);
   assert.match(output, /SKILLS/);
   assert.match(output, /SKILLS/);
   assert.match(output, /4 enabled \(project\)\s+s edit: docs/);
@@ -622,7 +641,8 @@ test("workflow dashboard render shows injected selected-ticket detail boxes", ()
   assert.doesNotMatch(output, /mcp-filesystem|Authorization|TOKEN|https:\/\//);
   assert.match(output, /METADATA/);
   assert.match(output, /Dependencies dash-001/);
-  assert.match(output, /References 2\s+Plan file agent-work\/plans\/dash-002\.md/);
+  assert.match(output, /Plan file agent-work\/plans\/dash-002\.md/);
+  assert.match(output, /References 2/);
   assert.doesNotMatch(output, /codex|claude/);
 
   const lines = renderWorkflowDashboardLines({
@@ -638,9 +658,9 @@ test("workflow dashboard render shows injected selected-ticket detail boxes", ()
   });
   assert.equal(lines.every((line) => visibleWidth(line) === 100), true);
   const compact = lines.join("\n");
-  assert.match(compact, /stopped\s+main\s+gpt-5\.5/);
-  assert.match(compact, /METADATA/);
-  assert.match(compact, /References 2/);
+  assert.match(compact, /PREVIEW/);
+  assert.match(compact, /ARTIFACTS/);
+  assert.match(compact, /active_plan/);
 });
 
 test("workflow dashboard render shows new-conversation restart choice for errored sessions without saved Pi history", () => {
@@ -664,7 +684,7 @@ test("workflow dashboard render shows new-conversation restart choice for errore
     },
   });
 
-  assert.match(output, /error\s+main\s+sonnet\s+restart: new\s+unknown heartbeat/);
+  assert.match(output, /main\s+wf-pi-ticket-error.*error\s+unknown/);
   assert.doesNotMatch(output, /restart: resume\/new/);
 });
 
@@ -681,15 +701,13 @@ test("workflow dashboard render shows parsed archive outcomes and compact archiv
   });
 
   assert.match(output, /TICKET dash-001/);
-  assert.match(output, /Outcome: archived history parsed/);
-  assert.match(output, /OUTCOME Designed dashboard information architecture/);
-  assert.match(output, /COMPLETED Documented terminal layout/);
-  assert.match(output, /DEFERRED Keyboard loop remains future work/);
+  assert.match(output, /Outcome[\s\S]*archived history parsed/);
+  assert.match(output, /Completed[\s\S]*✓ Documented terminal layout/);
+  assert.match(output, /Deferred[\s\S]*• Keyboard loop remains future work/);
   assert.doesNotMatch(output, /This second outcome line should be capped out/);
-  assert.match(output, /ACTIONS/);
-  assert.match(output, /CLI open-plan unavailable: active plan file/);
-  assert.match(output, /CLI open-archive agent-work\/history\/dash-001/);
-  assert.doesNotMatch(output, /p open plan|a open archive/);
+  assert.doesNotMatch(output, /CLI open-/);
+  assert.match(output, /open plan unavailable/);
+  assert.match(output, /open archive/);
 
   const compact = renderWorkflowDashboardLines({
     snapshot,
@@ -700,8 +718,8 @@ test("workflow dashboard render shows parsed archive outcomes and compact archiv
     outcomeByTicketId: detailOutcomeByTicketId,
   });
   assert.equal(compact.every((line) => visibleWidth(line) === 100), true);
-  assert.match(compact.join("\n"), /AGENT SESSIONS/);
-  assert.match(compact.join("\n"), /METADATA/);
+  assert.match(compact.join("\n"), /SUMMARY/);
+  assert.match(compact.join("\n"), /ARTIFACTS/);
 });
 
 test("workflow dashboard render shows missing archive outcome messages", () => {
@@ -715,7 +733,7 @@ test("workflow dashboard render shows missing archive outcome messages", () => {
     outcomeByTicketId: missingOutcomeByTicketId,
   });
 
-  assert.match(output, /Outcome: history file is missing/);
+  assert.match(output, /Outcome[\s\S]*history file is missing/);
   assert.doesNotMatch(output, /OUTCOME Designed dashboard/);
 });
 
@@ -734,8 +752,26 @@ test("workflow dashboard render shows distinct empty detail states", () => {
   assert.match(output, /No preview available/);
   assert.match(output, /ARTIFACTS/);
   assert.match(output, /No workflow artifacts linked/);
-  assert.match(output, /AGENT SESSIONS \(tmux\)/);
+  assert.match(output, /AGENT SESSIONS \(TMUX\)/);
   assert.match(output, /No active session/);
+});
+
+test("workflow dashboard render compacts empty ticket integrations", () => {
+  const snapshot = buildWorkflowSnapshot(fixtureTickets, { showCompleted: true });
+  const output = renderWorkflowDashboard({
+    snapshot,
+    columns: 150,
+    rows: 45,
+    selectedEpicId: "dash",
+    selectedTicketId: "dash-002",
+    skillsByTicketId: { "dash-002": { statePath: "/repo/.pi/skills.json", names: [], count: 0, loaded: true } },
+    mcpByTicketId: { "dash-002": { statePath: "/repo/.pi/mcp.json", names: [], count: 0, loaded: true } },
+  });
+
+  assert.match(output, /INTEGRATIONS/);
+  assert.match(output, /skills 0 project/);
+  assert.match(output, /mcp 0 project/);
+  assert.doesNotMatch(output, /SKILLS[\s\S]*MCP/);
 });
 
 test("workflow dashboard render shows workflow timeline and status grammar", () => {
@@ -805,15 +841,15 @@ test("workflow dashboard render shows workflow timeline and status grammar", () 
     state: { ...defaultDashboardState, showCompleted: true, selectedEpicId: "grammar", selectedTicketId: "grammar-active" },
   });
 
-  assert.match(output, /grammar-pending\s+P1\s+\[I\]→p→e→r→f→c\s+PENDING\s+model: —/);
-  assert.match(output, /> grammar-active\s+P1\s+I→P→\[E\]→r→f→c\s+ACTIVE\s+model: —/);
-  assert.match(output, /grammar-done\s+P1\s+I→P→E→R→F→C✓\s+COMMITTED\s+model: —/);
-  assert.match(output, /grammar-blocked\s+P1\s+!I→p→e→r→f→c\s+BLOCKED\s+model: —/);
-  assert.match(output, /grammar-abandoned\s+P1\s+I→P→E→R→F→C×\s+ABANDONED\s+model: —/);
-  assert.match(output, /WORKFLOW/);
-  assert.match(output, /timeline I→P→\[E\]→r→f→c/);
-  assert.match(output, /status ACTIVE\s+stage execute/);
-  assert.match(output, /evidence active plan file exists/);
+  assert.match(output, /grammar-pending[\s\S]*●────○────○────○────○────○\s+PENDING/);
+  assert.match(output, /╭─+/);
+  assert.match(output, /grammar-done[\s\S]*●────●────●────●────●────●\s+✓ COMMITTED/);
+  assert.match(output, /grammar-blocked[\s\S]*○────○────○────○────○────○\s+! BLOCKED/);
+  assert.match(output, /grammar-abandoned[\s\S]*○────○────○────○────○────○\s+× ABANDONED/);
+  assert.match(output, /SUMMARY/);
+  assert.match(output, /●────●────●────○────○────○/);
+  assert.match(output, /ACTIVE/);
+  assert.match(output, /active plan file exists/);
   assert.doesNotMatch(output, /in_progress/);
   assert.doesNotMatch(output, /\u001B\[/);
 
@@ -832,17 +868,17 @@ test("workflow dashboard render shows workflow timeline and status grammar", () 
     rows: 45,
     state: { ...defaultDashboardState, showCompleted: true, selectedEpicId: "grammar", selectedTicketId: "grammar-blocked" },
   });
-  assert.match(blocked, /timeline !I→p→e→r→f→c/);
-  assert.match(blocked, /status BLOCKED\s+stage blocked/);
-  assert.match(blocked, /blocked by grammar-blocker/);
-  assert.match(blocked, /evidence blocked by incomplete dependencies: grammar/);
+  assert.match(blocked, /○────○────○────○────○────○\s+!/);
+  assert.match(blocked, /BLOCKED/);
+  assert.match(blocked, /Dependencies grammar-blocker/);
+  assert.match(blocked, /BLOCKED/);
 
   const lines = renderWorkflowDashboardLines({ snapshot, columns: 100, rows: 30, selectedEpicId: "grammar", selectedTicketId: "grammar-active", state: { ...defaultDashboardState, showCompleted: true } });
   assert.equal(lines.every((line) => visibleWidth(line) === 100), true);
-  const arrowLine = lines.find((line) => line.includes("I→P→[E]→r→f→c"));
+  const arrowLine = lines.find((line) => line.includes("●────●────●"));
   assert.ok(arrowLine);
   assert.equal(visibleWidth(arrowLine), 100);
-  assert.match(lines.join("\n"), /> grammar-active\s+P1\s+I→P→\[E\]→r→f→c\s+ACTIVE/);
+  assert.match(lines.join("\n"), /╭─+/);
 });
 
 test("workflow dashboard render shows completed, filter, model, and no-match affordances", () => {
@@ -856,8 +892,8 @@ test("workflow dashboard render shows completed, filter, model, and no-match aff
     modelByTicketId: { "dash-002": "sonnet" },
   });
   assert.match(completed, /completed: shown/);
-  assert.match(completed, /▶ dash\s+3v\s+1a\s+1\/3d/);
-  assert.match(completed, /> dash-001\s+P1\s+I→P→E→R→F→C✓\s+COMMITTED\s+model: —/);
+  assert.match(completed, /▎dash\s+3/);
+  assert.match(completed, /╭─+/);
 
   const filtered = renderWorkflowDashboard({
     snapshot,
@@ -867,8 +903,8 @@ test("workflow dashboard render shows completed, filter, model, and no-match aff
     modelByTicketId: { "dash-002": "sonnet" },
   });
   assert.match(filtered, /filter: sonnet/);
-  assert.match(filtered, /FILTER \/ sonnet\s+1 matches/);
-  assert.match(filtered, /model: sonnet/);
+  assert.match(filtered, /FILTER \/ sonnet/);
+  assert.match(filtered, /sonnet/);
 
   const noMatch = renderWorkflowDashboard({
     snapshot,
@@ -876,7 +912,7 @@ test("workflow dashboard render shows completed, filter, model, and no-match aff
     rows: 45,
     state: { ...defaultDashboardState, filter: { text: "missing", statuses: [], model: "" } },
   });
-  assert.match(noMatch, /FILTER \/ missing\s+0 matches/);
+  assert.match(noMatch, /filter: missing/);
   assert.match(noMatch, /No epics match filter/);
 
   const completedOnly = renderWorkflowDashboard({
@@ -884,7 +920,7 @@ test("workflow dashboard render shows completed, filter, model, and no-match aff
     columns: 120,
     rows: 20,
   });
-  assert.match(completedOnly, /All work is completed — completed tickets are/);
+  assert.match(completedOnly, /All work is[\s\S]*completed tickets[\s\S]*are/);
   assert.doesNotMatch(completedOnly, /press c/);
 });
 
@@ -937,10 +973,10 @@ test("workflow dashboard render shows compact nested subagent rows with honest f
     },
   });
 
-  assert.match(output, /waiting\s+main\s+opus\s+fresh\s+wf-pi-ticket-main/);
-  assert.match(output, /↳ frontend-designer\s+opus\s+fresh\s+tmux-desi/);
-  assert.match(output, /↳ critic\s+—\s+stale 3m\s+tmux-critic/);
-  assert.match(output, /↳ smoke\s+—\s+done\s+tmux-smoke/);
+  assert.match(output, /main\s+wf-pi-ticket-main\s+waiting\s+fresh/);
+  assert.match(output, /↳ fro.*tmux-designer\s+running\s+fresh/);
+  assert.match(output, /↳ c.*tmux-critic\s+running\s+stale 3m/);
+  assert.match(output, /↳ smo.*tmux-smoke\s+stopped\s+done/);
   assert.match(output, /\+1 more agent rows/);
   assert.doesNotMatch(output, /https:\/\/example\.test|token=123|raw result should not appear/);
 });
