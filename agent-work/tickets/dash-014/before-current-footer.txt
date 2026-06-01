@@ -1,0 +1,4 @@
+Before/current baseline captured from pre-implementation dashboard behavior:
+- Normal footer advertised ? help, movement, completed, new, artifact, send, skills, mcp, quit.
+- It did not advertise Enter open or r restart because those keys were not implemented.
+- Help listed CLI open-ticket and restart-ticket as the way to manage ticket sessions, making the CLI the primary session path.

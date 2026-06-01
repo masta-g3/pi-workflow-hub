@@ -664,6 +664,12 @@ test("dashboard TUI toggles dashboard help and suppresses normal actions while o
         new Map([["flow-007", [{ id: "session-1", status: "waiting", tmuxSession: "wf-pi-ticket-session-1" }]]]),
       ),
     createWatcher: () => ({ async start() {}, stop() {} }),
+    async openTicketSession() {
+      throw new Error("should not open while help is visible");
+    },
+    async restartTicketSession() {
+      throw new Error("should not restart while help is visible");
+    },
   });
 
   await controller.ready;
@@ -674,6 +680,10 @@ test("dashboard TUI toggles dashboard help and suppresses normal actions while o
   input.send("p");
   assert.match(chunks.at(-1) ?? "", /WF DASHBOARD HELP/);
   assert.doesNotMatch(chunks.at(-1) ?? "", /send to flow-007/);
+  input.send("r");
+  input.send("\r");
+  assert.match(chunks.at(-1) ?? "", /WF DASHBOARD HELP/);
+  assert.doesNotMatch(chunks.at(-1) ?? "", /opening flow-007|restart flow-007/);
 
   input.send("?");
   assert.doesNotMatch(chunks.at(-1) ?? "", /WF DASHBOARD HELP/);
@@ -681,6 +691,249 @@ test("dashboard TUI toggles dashboard help and suppresses normal actions while o
   assert.match(chunks.at(-1) ?? "", /WF DASHBOARD HELP/);
   input.send("\u001b");
   assert.doesNotMatch(chunks.at(-1) ?? "", /WF DASHBOARD HELP/);
+  controller.stop();
+});
+
+test("dashboard TUI opens selected ticket session with Enter", async () => {
+  const chunks: string[] = [];
+  const input = new FakeInput();
+  const openReady = deferred<unknown>();
+  const calls: unknown[] = [];
+  let restartCalls = 0;
+  const controller = startDashboardTui({
+    cwd: "/repo",
+    columns: 120,
+    rows: 30,
+    input,
+    output: { write: (chunk) => chunks.push(chunk) },
+    env: { TMUX: "/tmp/tmux" },
+    dashboardCommand: "node /cli.js tui",
+    readData: async () => data("Open target"),
+    createWatcher: () => ({ async start() {}, stop() {} }),
+    async openTicketSession(request) {
+      calls.push(request);
+      return openReady.promise;
+    },
+    async restartTicketSession() {
+      restartCalls += 1;
+    },
+  });
+
+  await controller.ready;
+  input.send("\r");
+  assert.match(stripAnsi(chunks.at(-1) ?? ""), /opening flow-007/);
+  input.send("r");
+  assert.match(stripAnsi(chunks.at(-1) ?? ""), /open already in progress/);
+  assert.equal(restartCalls, 0);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0], {
+    cwd: "/repo",
+    ticketId: "flow-007",
+    insideTmux: true,
+    dashboardCommand: "node /cli.js tui",
+    env: { TMUX: "/tmp/tmux" },
+  });
+
+  openReady.resolve({ id: "session-1" });
+  await waitUntil(() => /opened flow-007/.test(stripAnsi(chunks.at(-1) ?? "")));
+  controller.stop();
+});
+
+test("dashboard TUI reports open unavailable without a selected ticket", async () => {
+  const chunks: string[] = [];
+  const input = new FakeInput();
+  let calls = 0;
+  const controller = startDashboardTui({
+    cwd: "/repo",
+    columns: 120,
+    rows: 30,
+    input,
+    output: { write: (chunk) => chunks.push(chunk) },
+    readData: async () => ({
+      ...data("No ticket"),
+      snapshot: buildWorkflowSnapshot([], { showCompleted: false }),
+      state: { ...defaultDashboardState },
+    }),
+    createWatcher: () => ({ async start() {}, stop() {} }),
+    async openTicketSession() {
+      calls += 1;
+    },
+  });
+
+  await controller.ready;
+  input.send("\r");
+  assert.match(stripAnsi(chunks.at(-1) ?? ""), /open unavailable: no selected ticket/);
+  assert.equal(calls, 0);
+  controller.stop();
+});
+
+test("dashboard TUI reports open failures and allows retry", async () => {
+  const chunks: string[] = [];
+  const input = new FakeInput();
+  let calls = 0;
+  const controller = startDashboardTui({
+    cwd: "/repo",
+    columns: 120,
+    rows: 30,
+    input,
+    output: { write: (chunk) => chunks.push(chunk) },
+    readData: async () => data("Open target"),
+    createWatcher: () => ({ async start() {}, stop() {} }),
+    async openTicketSession() {
+      calls += 1;
+      if (calls === 1) throw new Error("ticket session is not running; choose `wf-pi restart-ticket flow-007 resume` or `wf-pi restart-ticket flow-007 new`");
+      return { id: "session-1" };
+    },
+  });
+
+  await controller.ready;
+  input.send("\r");
+  await waitUntil(() => /open failed: ticket session is not running; press r then resume or new/.test(stripAnsi(chunks.at(-1) ?? "")));
+  input.send("\r");
+  await waitUntil(() => /opened flow-007/.test(stripAnsi(chunks.at(-1) ?? "")));
+  assert.equal(calls, 2);
+  controller.stop();
+});
+
+test("dashboard TUI restarts selected ticket session from footer choices", async () => {
+  const chunks: string[] = [];
+  const input = new FakeInput();
+  const calls: unknown[] = [];
+  const controller = startDashboardTui({
+    cwd: "/repo",
+    columns: 120,
+    rows: 30,
+    input,
+    output: { write: (chunk) => chunks.push(chunk) },
+    env: { TMUX: "/tmp/tmux" },
+    dashboardCommand: "node /cli.js tui",
+    readData: async () => data("Restart target"),
+    createWatcher: () => ({ async start() {}, stop() {} }),
+    async restartTicketSession(request) {
+      calls.push(request);
+      return { id: "session-1" };
+    },
+  });
+
+  await controller.ready;
+  input.send("r");
+  assert.match(stripAnsi(chunks.at(-1) ?? ""), /restart flow-007: r\/enter resume saved history/);
+  input.send("\u001b");
+  assert.doesNotMatch(stripAnsi(chunks.at(-1) ?? ""), /restart flow-007/);
+  assert.equal(calls.length, 0);
+
+  input.send("r");
+  input.send("\r");
+  await waitUntil(() => /restarted flow-007 from saved history/.test(stripAnsi(chunks.at(-1) ?? "")));
+  input.send("r");
+  input.send("n");
+  await waitUntil(() => /restarted flow-007 with new conversation/.test(stripAnsi(chunks.at(-1) ?? "")));
+
+  assert.deepEqual(calls, [
+    {
+      cwd: "/repo",
+      ticketId: "flow-007",
+      mode: "resume",
+      insideTmux: true,
+      dashboardCommand: "node /cli.js tui",
+      env: { TMUX: "/tmp/tmux" },
+    },
+    {
+      cwd: "/repo",
+      ticketId: "flow-007",
+      mode: "new-conversation",
+      insideTmux: true,
+      dashboardCommand: "node /cli.js tui",
+      env: { TMUX: "/tmp/tmux" },
+    },
+  ]);
+  controller.stop();
+});
+
+test("dashboard TUI does not open while restart is in progress", async () => {
+  const chunks: string[] = [];
+  const input = new FakeInput();
+  const restartReady = deferred<unknown>();
+  let restartCalls = 0;
+  let openCalls = 0;
+  const controller = startDashboardTui({
+    cwd: "/repo",
+    columns: 120,
+    rows: 30,
+    input,
+    output: { write: (chunk) => chunks.push(chunk) },
+    readData: async () => data("Restart target"),
+    createWatcher: () => ({ async start() {}, stop() {} }),
+    async restartTicketSession() {
+      restartCalls += 1;
+      return restartReady.promise;
+    },
+    async openTicketSession() {
+      openCalls += 1;
+    },
+  });
+
+  await controller.ready;
+  input.send("r");
+  input.send("\r");
+  assert.match(stripAnsi(chunks.at(-1) ?? ""), /restarting flow-007 from saved history/);
+  input.send("\r");
+  assert.match(stripAnsi(chunks.at(-1) ?? ""), /restart already in progress/);
+  assert.equal(restartCalls, 1);
+  assert.equal(openCalls, 0);
+
+  restartReady.resolve({ id: "session-1" });
+  await waitUntil(() => /restarted flow-007 from saved history/.test(stripAnsi(chunks.at(-1) ?? "")));
+  controller.stop();
+});
+
+test("dashboard TUI reports restart unavailable and missing saved history", async () => {
+  const emptyChunks: string[] = [];
+  const emptyInput = new FakeInput();
+  let emptyCalls = 0;
+  const emptyController = startDashboardTui({
+    cwd: "/repo",
+    columns: 120,
+    rows: 30,
+    input: emptyInput,
+    output: { write: (chunk) => emptyChunks.push(chunk) },
+    readData: async () => ({
+      ...data("No ticket"),
+      snapshot: buildWorkflowSnapshot([], { showCompleted: false }),
+      state: { ...defaultDashboardState },
+    }),
+    createWatcher: () => ({ async start() {}, stop() {} }),
+    async restartTicketSession() {
+      emptyCalls += 1;
+    },
+  });
+
+  await emptyController.ready;
+  emptyInput.send("r");
+  assert.match(stripAnsi(emptyChunks.at(-1) ?? ""), /restart unavailable: no selected ticket/);
+  assert.equal(emptyCalls, 0);
+  emptyController.stop();
+
+  const chunks: string[] = [];
+  const input = new FakeInput();
+  const controller = startDashboardTui({
+    cwd: "/repo",
+    columns: 120,
+    rows: 30,
+    input,
+    output: { write: (chunk) => chunks.push(chunk) },
+    readData: async () => data("Restart target"),
+    createWatcher: () => ({ async start() {}, stop() {} }),
+    async restartTicketSession() {
+      throw new Error("Pi session history is not saved yet");
+    },
+  });
+
+  await controller.ready;
+  input.send("r");
+  input.send("r");
+  await waitUntil(() => /restart unavailable: Pi session history is not saved yet/.test(stripAnsi(chunks.at(-1) ?? "")));
+  assert.doesNotMatch(stripAnsi(chunks.at(-1) ?? ""), /restarted flow-007/);
   controller.stop();
 });
 
@@ -893,7 +1146,7 @@ test("dashboard TUI hides and restores cursor and quits with q in normal mode", 
   assert.equal(chunks.filter((chunk) => chunk === "\x1b[?25h").length, 1);
 });
 
-test("dashboard TUI keeps normal-mode q, completed, and new keys scoped out of send and picker modes", async () => {
+test("dashboard TUI keeps normal-mode keys scoped out of send and picker modes", async () => {
   const chunks: string[] = [];
   const input = new FakeInput();
   const controller = startDashboardTui({
@@ -908,6 +1161,12 @@ test("dashboard TUI keeps normal-mode q, completed, and new keys scoped out of s
         new Map([["flow-007", [{ id: "session-1", status: "waiting", tmuxSession: "wf-pi-ticket-session-1" }]]]),
       ),
     createWatcher: () => ({ async start() {}, stop() {} }),
+    async openTicketSession() {
+      throw new Error("should not open from send or picker modes");
+    },
+    async restartTicketSession() {
+      throw new Error("should not restart from send or picker modes");
+    },
     skills: {
       async listSkillPool() {
         return [{ name: "quality", path: "/pool/quality" }];
@@ -923,14 +1182,14 @@ test("dashboard TUI keeps normal-mode q, completed, and new keys scoped out of s
 
   await controller.ready;
   input.send("p");
-  input.send("qcn");
-  assert.match(chunks.at(-1) ?? "", /send to flow-007: qcn█/);
+  input.send("qcnr");
+  assert.match(chunks.at(-1) ?? "", /send to flow-007: qcnr█/);
   input.send("\u001b");
 
   input.send("s");
   await new Promise((resolve) => setImmediate(resolve));
-  input.send("qcn");
-  assert.match(chunks.at(-1) ?? "", /search: qcn█/);
+  input.send("qcnr");
+  assert.match(chunks.at(-1) ?? "", /search: qcnr█/);
   assert.match(chunks.at(-1) ?? "", /Skills for project/);
   input.send("\u001b");
 

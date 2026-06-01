@@ -1,0 +1,30 @@
+╭ wf dashboard                                                  project: pending-sweep                                  sync: ✓ synced now  live: ● 1╮
+│                           WF DASHBOARD HELP                                                                                                        │
+│                                                                                                                                                    │
+│                           KEYS                                                                                                                     │
+│                           Normal: ↑/↓ or j/k move ticket · ←/→ move epic · c completed · q/Ctrl-C quit                                             │
+│                           Global: ? help     n new ticket     o open selected plan/archive artifact                                                │
+│                           Session: Enter open/switch selected ticket session · r restart/resume/new · p send live session                          │
+│                                   s skills     m mcp                                                                                               │
+│                           Create: n new ticket · tab/↑↓ field · enter create · esc cancel                                                          │
+│                           Send: enter send · esc cancel · one-line prompt only                                                                     │
+│                           Restart: r/enter resume saved history · n new conversation · esc cancel                                                  │
+│                           Picker: ↑/↓ or j/k move · ←/→ or tab column · space toggle · type filter                                                 │
+│                                   enter apply · esc cancel                                                                                         │
+│                                                                                                                                                    │
+│                           STATUS LEGEND                                                                                                            │
+│                           PENDING ready or waiting to start                                                                                        │
+│                           ACTIVE in progress                                                                                                       │
+│                           BLOCKED incomplete dependencies                                                                                          │
+│                           COMMITTED done and archived/committed                                                                                    │
+│                           ABANDONED terminal but not successful                                                                                    │
+│                           SUPERSEDED terminal but not successful                                                                                   │
+│                                                                                                                                                    │
+│                           TIMELINE LEGEND                                                                                                          │
+│                           I P E R F C = init/prime · plan · execute · review · reflect · commit                                                    │
+│                           ● filled nodes show reached/current stages · ○ dim nodes show future or dropped stages                                   │
+│                           ✓ committed · × abandoned/superseded · ! blocked before next phase                                                       │
+│                                                                                                                                                    │
+│                           Only listed keys are interactive in this TUI.                                                                            │
+│                                                                                                                                                    │
+╰ ? close help      Esc close      Ctrl-C quit                                                                                                       ╯

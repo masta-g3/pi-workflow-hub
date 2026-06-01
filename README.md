@@ -63,13 +63,15 @@ pi -e ./dist/src/extension/index.js
 | `↑↓` / `j` / `k` | Move selected ticket within the visible epic. |
 | `←→` | Move selected epic. |
 | `c` | Toggle completed tickets. |
+| `Enter` | Open, switch to, or attach the selected ticket's Pi/tmux session. |
+| `r` | Restart the selected ticket session: resume saved history or start a new conversation. |
 | `o` | Open the selected ticket artifact, preferring an active plan and otherwise an archive/history artifact. |
 | `p` | Send a one-line prompt to the selected ticket's existing live session. |
 | `s` / `m` | Open the project Skills or MCP picker. |
 | `?` | Show help and status legend. |
 | `q` / `Ctrl-C` | Quit the dashboard. |
 
-Use CLI commands for opening/restarting tickets and workflow dispatch actions.
+The CLI still supports ticket/session commands, but the dashboard is the primary open/resume/restart surface. Use CLI commands for workflow dispatch actions or non-interactive scripts.
 
 ## Common commands
 
@@ -93,10 +95,10 @@ Workflow actions are `prime`, `plan-md`, `execute`, `review`, `reflect`, and `co
 
 ## How sessions work
 
-- `wf-pi open-ticket <ticket-id>` creates or attaches one workflow-owned Pi/tmux session for that ticket.
+- In the dashboard, Enter creates or attaches one workflow-owned Pi/tmux session for the selected ticket; `wf-pi open-ticket <ticket-id>` provides the same behavior from scripts.
 - First launch snapshots current project Skills/MCP state into the ticket registry and launch environment.
 - Running sessions do not hot-reload Skills or MCP changes; restart the ticket when the dashboard says `restart to apply`.
-- If registry state exists but tmux is gone, restart explicitly with `resume` or `new`.
+- If registry state exists but tmux is gone, restart explicitly with dashboard `r` (`resume` or `new`) or `wf-pi restart-ticket`.
 - Workflow-owned Pi sessions write heartbeat/status data under `agent-work/tickets/<ticket-id>/`.
 
 ## Development and package checks

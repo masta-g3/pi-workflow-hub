@@ -116,6 +116,8 @@ Implemented normal-mode keys:
 | `↑/↓`, `j/k` | Move selected ticket within the current visible epic. |
 | `←/→` | Move selected epic. |
 | `c` | Toggle completed visibility and refresh dashboard data so completed-only epics can appear. |
+| `Enter` | Open, switch to, or attach the selected ticket's Pi/tmux session. |
+| `r` | Open restart choices for the selected ticket: resume saved Pi history or start a new conversation. |
 | `n` | Open a footer form to create a new pending workflow ticket. |
 | `o` | Open the selected ticket's artifact in `$VISUAL` or `$EDITOR`, preferring an active plan and otherwise an archive/history artifact. |
 | `p` | Open a one-line prompt for the selected ticket's existing sendable live session. |
@@ -142,6 +144,14 @@ Prompt mode:
 | Enter | Send the prompt. |
 | Esc | Cancel. |
 
+Restart choice mode:
+
+| Key | Action |
+| --- | --- |
+| `Enter`, `r`, `1` | Restart the selected ticket session by resuming saved Pi history. |
+| `n`, `2` | Restart the selected ticket session with a new Pi conversation. |
+| Esc | Cancel. |
+
 Skills/MCP picker mode:
 
 | Key | Action |
@@ -153,7 +163,7 @@ Skills/MCP picker mode:
 | Enter | Apply the selection. |
 | Esc | Cancel. |
 
-The live TUI hides the terminal cursor while it owns the terminal and restores it on exit. The `o` artifact shortcut uses the same safe artifact action resolution as the CLI helpers and leaves artifact paths in the right-pane `ARTIFACTS` section rather than duplicating them in footer messages. Not implemented in the live TUI: text filtering, Enter-to-open ticket sessions, restart keys, and workflow dispatch hotkeys. Use the CLI commands below for those operations.
+The live TUI hides the terminal cursor while it owns the terminal and restores it on exit. Enter and `r` use the same safe session open/restart behavior as the CLI helpers, temporarily release raw terminal control when attaching outside tmux, and return from ticket sessions to the dashboard with `Ctrl-Q` inside tmux. The `o` artifact shortcut uses the same safe artifact action resolution as the CLI helpers and leaves artifact paths in the right-pane `ARTIFACTS` section rather than duplicating them in footer messages. Not implemented in the live TUI: text filtering and workflow dispatch hotkeys. Use the CLI commands below for those operations.
 
 ## CLI command reference
 
@@ -191,17 +201,19 @@ wf-pi dispatch <ticket-id> commit --yes
 
 ### Open or attach
 
+From the dashboard, select a ticket and press Enter. From a script or shell, use:
+
 ```bash
 wf-pi open-ticket <ticket-id>
 ```
 
 On first launch, wf-pi reads the selected ticket, creates `agent-work/tickets/<ticket-id>/session.json`, starts a `wf-pi-ticket-*` tmux session in the project root, and launches Pi with the workflow extension. It snapshots current project Skills/MCP state into the registry and environment.
 
-If the recorded tmux session is live, `open-ticket` attaches/switches to it. Attaching does not reload changed Skills or MCP servers.
+If the recorded tmux session is live, `Enter` or `open-ticket` attaches/switches to it. Attaching does not reload changed Skills or MCP servers.
 
 ### Restart
 
-If the registry exists but the tmux session is missing, wf-pi does not silently relaunch it. Restart explicitly:
+If the registry exists but the tmux session is missing, wf-pi does not silently relaunch it. From the dashboard, select the ticket and press `r`, then choose resume or new. From a script or shell, use:
 
 ```bash
 wf-pi restart-ticket <ticket-id> resume
@@ -328,7 +340,7 @@ Common issues:
 | --- | --- |
 | `No agent-work/features.yaml found` | Run wf-pi from a workflow project checkout or create the minimal feature file above. |
 | tmux required error | Install tmux, or use `wf-pi tui` for direct rendering. |
-| dispatch not sent | Ensure `open-ticket` has created a registry row and the recorded tmux session is live. |
+| dispatch not sent | Open the selected ticket from the dashboard with Enter, or run `open-ticket`, and ensure the recorded tmux session is live. |
 | Skills/MCP changed but session lacks tools | Restart the ticket session with `resume` or `new`. |
 | missing archive/plan path | Check the ticket's `plan_file` and whether the referenced file exists under `agent-work/plans/` or `agent-work/history/`. |
 

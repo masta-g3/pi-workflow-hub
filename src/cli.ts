@@ -88,7 +88,7 @@ export async function runCli(input: CliInput, deps: CliDeps = realCliDeps): Prom
       await runDashboard(input, deps);
       return;
     case "tui":
-      await deps.runDashboardTui({ cwd: input.cwd });
+      await deps.runDashboardTui({ cwd: input.cwd, dashboardCommand: cliTuiCommand({ nodePath: input.nodePath, cliPath: input.cliFile }) });
       return;
     case "open-plan":
       await runOpenArtifactPath(input.cwd, input.argv[1], "open-plan", deps);

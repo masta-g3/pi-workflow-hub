@@ -24,9 +24,12 @@ import {
 import { readDashboardRefreshData, readSelectedDashboardActiveTheme, type DashboardRefreshData, type ReadDashboardRefreshDataInput } from "./dashboard-refresh.js";
 import { configureDashboardStatusBar, configureTicketSessionStatusBar } from "../core/tmux.js";
 import { createDashboardRefreshWatcher, type DashboardRefreshWatcher, type RefreshTimerApi } from "./refresh-watch.js";
+import { openTicketSession, restartTicketSession, type OpenTicketSessionOptions, type RestartTicketSessionOptions } from "./ticket-session.js";
+import { cliTuiCommand } from "../core/cli-command.js";
 
 export interface RunDashboardTuiInput {
   cwd: string;
+  dashboardCommand?: string;
 }
 
 export interface DashboardTuiOutput {
@@ -111,6 +114,10 @@ export interface StartDashboardTuiOptions {
   sendPromptToTicketSession?: typeof sendPromptToTicketSession;
   createFeatureTicket?: (input: CreateDashboardTicketRequest) => Promise<CreateDashboardTicketResult>;
   openArtifactPath?: (input: OpenDashboardArtifactRequest) => Promise<void>;
+  openTicketSession?: (input: OpenTicketSessionOptions) => Promise<unknown>;
+  restartTicketSession?: (input: RestartTicketSessionOptions) => Promise<unknown>;
+  env?: Record<string, string | undefined>;
+  dashboardCommand?: string;
   skills?: DashboardSkillsDeps;
   mcp?: DashboardMcpDeps;
 }
@@ -138,6 +145,10 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
   const sendPrompt = options.sendPromptToTicketSession ?? sendPromptToTicketSession;
   const createTicket = options.createFeatureTicket ?? defaultCreateFeatureTicket;
   const openArtifact = options.openArtifactPath ?? defaultOpenArtifactPath;
+  const openTicket = options.openTicketSession ?? openTicketSession;
+  const restartTicket = options.restartTicketSession ?? restartTicketSession;
+  const env = options.env ?? process.env;
+  const dashboardCommand = options.dashboardCommand ?? currentDashboardCommand();
   const syncThemeChrome = options.syncThemeChrome ?? defaultThemeChromeSync;
   const timers = options.timers ?? realStatusRefreshTimers;
   const skillsDeps = options.skills ?? defaultSkillsDeps;
@@ -157,8 +168,11 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
   let sending = false;
   let creating = false;
   let opening = false;
+  let openingSession = false;
+  let restartingSession = false;
   let createPriorityEdited = false;
   let sendTargetId: string | undefined;
+  let restartTargetId: string | undefined;
   let pickerTargetId: string | undefined;
   let pickerMode: "skills" | "mcp" | undefined;
   let picker: PickerState | undefined;
@@ -356,6 +370,7 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
       if (picker) handlePickerInput(token);
       else if (footer.type === "send") handleSendInput(token);
       else if (footer.type === "create") handleCreateInput(token);
+      else if (footer.type === "restart") handleRestartInput(token);
       else handleNormalInput(token);
     }
   }
@@ -411,6 +426,14 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
       openCreateForm();
       return;
     }
+    if (char === "\r" || char === "\n") {
+      openSelectedTicketSession();
+      return;
+    }
+    if (char === "r") {
+      openRestartChoice();
+      return;
+    }
     if (char === "o") {
       openSelectedArtifact();
       return;
@@ -437,6 +460,117 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
     sendTargetId = ticket.id;
     footer = { type: "send", target: ticket.id, value: "" };
     render();
+  }
+
+  function openSelectedTicketSession(): void {
+    helpOpen = false;
+    if (openingSession) {
+      showMessage("open already in progress");
+      return;
+    }
+    if (restartingSession) {
+      showMessage("restart already in progress");
+      return;
+    }
+    const ticket = selectedTicket();
+    if (!ticket) {
+      showMessage("open unavailable: no selected ticket");
+      return;
+    }
+
+    openingSession = true;
+    footer = { type: "message", message: `opening ${ticket.id}...` };
+    render();
+    const request: OpenTicketSessionOptions = {
+      cwd: options.cwd,
+      ticketId: ticket.id,
+      insideTmux: Boolean(env.TMUX),
+      dashboardCommand,
+      env,
+    };
+    const task = () => openTicket(request);
+    void (options.openTicketSession ? task() : withReleasedTerminal(task))
+      .then(() => {
+        openingSession = false;
+        showMessage(`opened ${ticket.id}`);
+      })
+      .catch((error: unknown) => {
+        openingSession = false;
+        showMessage(sessionActionErrorMessage("open", error));
+      });
+  }
+
+  function openRestartChoice(): void {
+    helpOpen = false;
+    if (restartingSession) {
+      showMessage("restart already in progress");
+      return;
+    }
+    if (openingSession) {
+      showMessage("open already in progress");
+      return;
+    }
+    const ticket = selectedTicket();
+    if (!ticket) {
+      showMessage("restart unavailable: no selected ticket");
+      return;
+    }
+
+    restartTargetId = ticket.id;
+    footer = { type: "restart", target: ticket.id };
+    render();
+  }
+
+  function handleRestartInput(char: string): void {
+    if (footer.type !== "restart" || restartingSession) return;
+    if (char === "\u001b") {
+      footer = { type: "normal" };
+      restartTargetId = undefined;
+      render();
+      return;
+    }
+    if (char === "\r" || char === "\n" || char === "r" || char === "1") {
+      restartSelectedTicketSession("resume");
+      return;
+    }
+    if (char === "n" || char === "2") {
+      restartSelectedTicketSession("new-conversation");
+    }
+  }
+
+  function restartSelectedTicketSession(mode: RestartTicketSessionOptions["mode"]): void {
+    const ticketId = restartTargetId;
+    if (!ticketId) {
+      showMessage("restart unavailable: no selected ticket");
+      return;
+    }
+
+    restartingSession = true;
+    footer = {
+      type: "message",
+      message: mode === "resume" ? `restarting ${ticketId} from saved history...` : `starting new conversation for ${ticketId}...`,
+    };
+    render();
+    const request: RestartTicketSessionOptions = {
+      cwd: options.cwd,
+      ticketId,
+      mode,
+      insideTmux: Boolean(env.TMUX),
+      dashboardCommand,
+      env,
+    };
+    const task = () => restartTicket(request);
+    void (options.restartTicketSession ? task() : withReleasedTerminal(task))
+      .then(() => {
+        restartingSession = false;
+        restartTargetId = undefined;
+        showMessage(mode === "resume" ? `restarted ${ticketId} from saved history` : `restarted ${ticketId} with new conversation`);
+      })
+      .catch((error: unknown) => {
+        restartingSession = false;
+        restartTargetId = undefined;
+        showMessage(sessionActionErrorMessage("restart", error));
+      });
   }
 
   function handleSendInput(char: string): void {
@@ -517,11 +651,11 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
       });
   }
 
-  async function withReleasedTerminal(task: () => Promise<void>): Promise<void> {
+  async function withReleasedTerminal<T>(task: () => Promise<T>): Promise<T> {
     output.write("\x1b[?25h");
     if (options.input?.isTTY && options.input.setRawMode) options.input.setRawMode(false);
     try {
-      await task();
+      return await task();
     } finally {
       if (!stopped) {
         if (options.input?.isTTY && options.input.setRawMode) options.input.setRawMode(true);
@@ -816,7 +950,7 @@ export function startDashboardTui(options: StartDashboardTuiOptions): DashboardT
 }
 
 export async function runDashboardTui(input: RunDashboardTuiInput): Promise<void> {
-  const controller = startDashboardTui({ cwd: input.cwd, input: process.stdin });
+  const controller = startDashboardTui({ cwd: input.cwd, input: process.stdin, dashboardCommand: input.dashboardCommand });
   let stopRequested = false;
   let requestStop!: () => void;
   const stopSignal = new Promise<void>((resolve) => {
@@ -964,6 +1098,24 @@ function projectName(cwd: string): string {
 
 function sendResultMessage(result: SendPromptToTicketSessionResult): string {
   return result.sent ? `sent → ${result.ticketId}` : `not sent: ${result.reason}${result.status ? ` (${result.status})` : ""}`;
+}
+
+function sessionActionErrorMessage(action: "open" | "restart", error: unknown): string {
+  const message = errorMessage(error);
+  if (action === "open" && message.startsWith("ticket session is not running; choose `wf-pi restart-ticket")) {
+    return "open failed: ticket session is not running; press r then resume or new";
+  }
+  if (action === "restart" && message === "Pi session history is not saved yet") {
+    return "restart unavailable: Pi session history is not saved yet";
+  }
+  if (action === "restart" && message === "no existing session; use open-ticket first") {
+    return "restart unavailable: no existing session; press Enter to open first";
+  }
+  return `${action} failed: ${message}`;
+}
+
+function currentDashboardCommand(): string {
+  return cliTuiCommand({ nodePath: process.execPath, cliPath: process.argv[1] ?? "wf-pi" });
 }
 
 const defaultSkillsDeps: DashboardSkillsDeps = {

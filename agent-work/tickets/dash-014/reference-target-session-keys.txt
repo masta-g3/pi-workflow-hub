@@ -1,0 +1,4 @@
+Reference/target visual expectation for dash-014:
+- Normal dashboard footer advertises implemented session keys: Enter open and r restart.
+- Dashboard help presents session work as dashboard-first: Enter open/switch, r restart/resume/new, p send live session.
+- No CLI-first open-ticket/restart-ticket instruction appears in dashboard help.

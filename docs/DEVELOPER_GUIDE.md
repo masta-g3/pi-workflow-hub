@@ -102,7 +102,7 @@ sequenceDiagram
     participant Ext as wf-pi extension
     participant Heartbeat as heartbeat.json
 
-    User->>CLI: wf-pi open-ticket <id>
+    User->>CLI: dashboard Enter or wf-pi open-ticket <id>
     CLI->>Features: read selected ticket
     CLI->>Registry: create/read workflow session row
     CLI->>Tmux: create or attach wf-pi-ticket-* session
@@ -117,10 +117,10 @@ sequenceDiagram
 
 Important boundaries:
 
-- `open-ticket` can create the first registry row and tmux session.
+- Dashboard Enter and `open-ticket` can create the first registry row and tmux session.
 - `dispatch` requires an existing live session and never starts/restarts sessions.
 - `send` is separate from workflow dispatch and never mutates `lastDispatch`.
-- `restart-ticket resume|new` is explicit; a missing tmux session is not silently relaunched by `open-ticket`.
+- Dashboard `r` and `restart-ticket resume|new` are explicit selected-ticket restarts; a missing tmux session is not silently relaunched by open.
 - Extension heartbeats are written only when `WF_PI_TICKET_ID` and `WF_PI_SESSION_ID` identify a workflow-owned session.
 
 ## Workflow stage and artifacts

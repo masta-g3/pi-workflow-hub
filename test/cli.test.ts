@@ -133,7 +133,7 @@ test("tui command runs the direct dashboard TUI against the provided cwd", async
   await runCli({ argv: ["tui"], cwd: project, env: {}, nodePath: "/node", cliFile: "/cli.js" }, fake);
 
   assert.deepEqual(fake.dashboards, []);
-  assert.deepEqual(fake.tuiRuns, [{ cwd: project }]);
+  assert.deepEqual(fake.tuiRuns, [{ cwd: project, dashboardCommand: "'/node' '/cli.js' tui" }]);
   assert.deepEqual(fake.output, []);
 });
 

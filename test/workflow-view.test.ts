@@ -246,7 +246,9 @@ test("workflow dashboard styled render paints dark chrome, surface, cards, and s
   assert.match(stripped, /TICKET dash-002/);
   assert.match(stripped, /ACTIVE/);
   assert.match(stripped, /●────●────○────○────○────○/);
-  assert.doesNotMatch(stripped, /enter open|spawn agent|\/filter|r refresh/i);
+  assert.match(stripped, /Enter open/);
+  assert.match(stripped, /r restart/);
+  assert.doesNotMatch(stripped, /spawn agent|\/filter|r refresh/i);
 });
 
 const semanticStyles: DashboardStyles = {
@@ -279,13 +281,14 @@ test("workflow dashboard render includes top strip, footer, and resize banners",
   assert.match(footer, /↑↓\/jk move/);
   assert.match(footer, /←→ epic/);
   assert.match(footer, /c completed/);
+  assert.match(footer, /Enter open/);
+  assert.match(footer, /r restart/);
   assert.match(footer, /n new/);
   assert.match(footer, /o artifact/);
   assert.match(footer, /p send/);
   assert.match(footer, /s skills/);
   assert.match(footer, /m mcp/);
   assert.match(footer, /q\/Ctrl-C quit/);
-  assert.doesNotMatch(footer, /enter open/i);
   assert.doesNotMatch(footer, /n create/);
   assert.doesNotMatch(footer, /\/ filter/);
   assert.doesNotMatch(footer, /spawn agent/);
@@ -303,9 +306,7 @@ test("workflow dashboard render includes top strip, footer, and resize banners",
 
 function assertNoFalseDashboardKeyHints(output: string): void {
   assert.doesNotMatch(output, /\/ filter/);
-  assert.doesNotMatch(output, /enter open/i);
   assert.doesNotMatch(output, /n create/);
-  assert.doesNotMatch(output, /r restart/);
   assert.doesNotMatch(output, /workflow hotkey/i);
 }
 
@@ -328,14 +329,15 @@ test("workflow dashboard render shows help and legends only on supported layouts
     assert.match(output, /q\/Ctrl-C quit/);
     assert.match(output, /n new ticket/);
     assert.match(output, /o open selected plan\/archive artifact/);
-    assert.match(output, /p send/);
+    assert.match(output, /Session: Enter open\/switch selected ticket session · r restart\/resume\/new · p send live session/);
     assert.match(output, /s skills/);
     assert.match(output, /m mcp/);
     assert.match(output, /Send: enter send · esc cancel/);
+    assert.match(output, /Restart: r\/enter resume saved history · n new conversation · esc cancel/);
     assert.match(output, /Picker: ↑\/↓ or j\/k move/);
     assert.match(output, /type filter/);
     assert.match(output, /enter apply · esc cancel/);
-    assert.match(output, /CLI: wf-pi open-ticket · restart-ticket · dispatch · open-plan · open-archive/);
+    assert.doesNotMatch(output, /CLI: wf-pi open-ticket · restart-ticket/);
     assert.match(output, /PENDING/);
     assert.match(output, /ACTIVE/);
     assert.match(output, /BLOCKED/);
@@ -347,7 +349,7 @@ test("workflow dashboard render shows help and legends only on supported layouts
     assert.match(output, /✓ committed/);
     assert.match(output, /× abandoned/);
     assert.match(output, /! blocked/);
-    assert.match(output, /Only listed single-letter keys are interactive/);
+    assert.match(output, /Only listed keys are interactive/);
     assertNoFalseDashboardKeyHints(output);
 
     const helpFooter = lines.at(-1) ?? "";
